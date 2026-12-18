@@ -4,7 +4,7 @@
 
 BPMN diagrams for people and agents. 100% Rust and open source: a core library, a built-in MCP server and a native editor for macOS, Windows and Linux.
 
-> **Version 0.2.1**: event types (timer, message, signal, error, conditional, terminate), the editor and validation in Spanish and English with a settings menu, and an AppImage for Linux. See [CHANGELOG](CHANGELOG.md) · [Roadmap and ideas](TODO.md) · [How to run and extend it](CONTRIBUTING.md) (these documents are in Spanish).
+> **Version 0.3.0**: timer and condition expressions, data objects and annotations, sublanes, multi-select with align, copy and paste, a light or dark theme and colours per kind of element with checked contrast. See [CHANGELOG](CHANGELOG.md) · [Roadmap and ideas](TODO.md) · [How to run and extend it](CONTRIBUTING.md) (these documents are in Spanish).
 
 [![CI](https://github.com/manfredengler/bpmn-craft/actions/workflows/ci.yml/badge.svg)](https://github.com/manfredengler/bpmn-craft/actions/workflows/ci.yml) [![Release](https://img.shields.io/github/v/release/manfredengler/bpmn-craft)](https://github.com/manfredengler/bpmn-craft/releases/latest)
 
@@ -26,7 +26,7 @@ Principles: **minimal** (one model, one tool registry, one module per format), *
 
 ## Scope
 
-**Included (v0.2.1)**
+**Included (v0.3.0)**
 
 - BPMN elements: start, intermediate and end events, with a message, timer, signal, error, conditional or terminate trigger; tasks (user, service, script, manual, send, receive, business rule); call activity; subprocesses (collapsed or expanded with content); exclusive, parallel, inclusive and event-based gateways; sequence flows (with conditions) and message flows; timer and condition expressions; data objects, data stores and annotations; pools, lanes and sublanes.
 - Import and export: BPMN 2.0 (Bizagi, Camunda, Flowable, Signavio, bpmn.io), Mermaid, Excalidraw and n8n. Export to SVG.
@@ -147,6 +147,10 @@ A native Rust editor ([egui](https://github.com/emilk/egui)), with no webview an
 ![The editor in English with a task selected and its properties panel](docs/media/editor-en.webp)
 
 ![Event types: timer, conditional, message, signal and terminate](docs/media/eventos.webp)
+
+| Colours per kind, light theme | Shape and icon only, orange accent, multi-select |
+|---|---|
+| ![Complaint process with data objects, an annotation and sublanes in the light theme](docs/media/colores.webp) | ![Three tasks selected with the align panel](docs/media/seleccion.webp) |
 
 - **Add**: pick a type in the palette. If something is selected, the new element is connected after it.
 - **Connect**: drag the blue dot of the selected element onto another one, or onto empty space to create a connected task. Between different pools it creates a message flow.

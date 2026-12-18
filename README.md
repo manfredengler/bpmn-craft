@@ -4,7 +4,7 @@
 
 Diagramas BPMN para personas y agentes. 100% Rust y open source: núcleo, servidor MCP incorporado y editor nativo para macOS, Windows y Linux.
 
-> **Versión 0.2.1**: tipos de evento (temporizador, mensaje, señal, error, condición, terminación), editor y validación en español e inglés con menú de configuración, y AppImage para Linux. Ver [CHANGELOG](CHANGELOG.md) · [Pendientes e ideas](TODO.md) · [Cómo ejecutar y extender](CONTRIBUTING.md)
+> **Versión 0.3.0**: expresiones de temporizadores y condiciones, objetos de datos y anotaciones, subcarriles, selección múltiple con alinear, copiar y pegar, tema claro u oscuro y colores por tipo de elemento con contraste verificado. Ver [CHANGELOG](CHANGELOG.md) · [Pendientes e ideas](TODO.md) · [Cómo ejecutar y extender](CONTRIBUTING.md)
 
 [![CI](https://github.com/manfredengler/bpmn-craft/actions/workflows/ci.yml/badge.svg)](https://github.com/manfredengler/bpmn-craft/actions/workflows/ci.yml) [![Release](https://img.shields.io/github/v/release/manfredengler/bpmn-craft)](https://github.com/manfredengler/bpmn-craft/releases/latest)
 
@@ -26,7 +26,7 @@ Principios: **minimalista** (un modelo, un registro de tools, un módulo por for
 
 ## Alcance
 
-**Incluye (v0.2.1)**
+**Incluye (v0.3.0)**
 
 - Elementos BPMN: eventos de inicio, intermedios y de fin, con disparador de mensaje, temporizador, señal, error, condición o terminación; tareas (usuario, servicio, script, manual, envío, recepción, regla de negocio); llamada a proceso; subprocesos (cerrados o abiertos con contenido); compuertas exclusiva, paralela, inclusiva y basada en eventos; flujos de secuencia (con condición) y de mensaje; expresiones de temporizadores y condiciones; objetos y almacenes de datos y anotaciones; pools, carriles y subcarriles.
 - Import y export: BPMN 2.0 (Bizagi, Camunda, Flowable, Signavio, bpmn.io), Mermaid, Excalidraw y n8n. Export a SVG.
@@ -149,6 +149,10 @@ Editor nativo en Rust ([egui](https://github.com/emilk/egui)), sin webview ni No
 | ![Proceso a medio construir](docs/media/agente.webp) | ![Tarea seleccionada con su panel de propiedades](docs/media/editor.webp) | ![Subproceso seleccionado](docs/media/subproceso.webp) |
 
 ![Tipos de evento: temporizador, condición, mensaje, señal y terminación](docs/media/eventos.webp)
+
+| Colores por tipo, tema claro | Solo forma e ícono, acento naranja, selección múltiple |
+|---|---|
+| ![Reclamo con objetos de datos, anotación y subcarriles en tema claro](docs/media/colores.webp) | ![Tres tareas seleccionadas con el panel de alinear](docs/media/seleccion.webp) |
 
 - **Agregar**: elige un tipo en la paleta. Si hay algo seleccionado, el nuevo elemento queda conectado después.
 - **Conectar**: arrastra el punto azul del elemento seleccionado hasta otro, o hasta un espacio vacío para crear una tarea conectada. Entre pools distintos se crea un message flow.

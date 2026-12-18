@@ -6,7 +6,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-cargo test -q -p bpmn-craft-desktop --release -- --ignored demo_frames
+cargo test -q -p bpmn-craft-desktop --release -- --ignored demo_frames look_and_feel
 src=target/demo; tmp=$src/tmp; rm -rf "$tmp"; mkdir -p "$tmp" docs/media local
 FADE=0.5
 ff() { ffmpeg -hide_banner -loglevel error -y "$@"; }
@@ -78,4 +78,6 @@ cwebp -quiet -q 80 -resize 1600 0 $src/shots/subprocess.png -o docs/media/subpro
 cwebp -quiet -q 80 -resize 1600 0 $src/shots/build_04.png -o docs/media/agente.webp
 cwebp -quiet -q 80 -resize 1600 0 $src/shots/events.png -o docs/media/eventos.webp
 cwebp -quiet -q 80 -resize 1600 0 $src/shots/english.png -o docs/media/editor-en.webp
+cwebp -quiet -q 80 -resize 1600 0 $src/looks/light.png -o docs/media/colores.webp
+cwebp -quiet -q 80 -resize 1600 0 $src/looks/plain-orange.png -o docs/media/seleccion.webp
 ls -lh docs/media local/demo-mobile.mp4

@@ -2,7 +2,7 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versiones según [SemVer](https://semver.org/lang/es/). Mientras la versión sea 0.x, el formato JSON interno y las tools MCP pueden cambiar entre versiones menores.
 
-## [Sin publicar]
+## [0.3.0] - 2026-12-18
 
 Fidelidad BPMN, edición más rápida y accesibilidad visual (0.3).
 
@@ -117,6 +117,7 @@ Primera versión pública.
 - n8n pierde los message flows y los nombres de los pools; las uniones paralelas pasan como `No Op`, no como `Merge`.
 - Los emoji de los marcadores de tarea están probados en macOS; en Windows y Linux falta verificarlos.
 
+[0.3.0]: https://github.com/manfredengler/bpmn-craft/releases/tag/v0.3.0
 [0.2.1]: https://github.com/manfredengler/bpmn-craft/releases/tag/v0.2.1
 [0.2.0]: https://github.com/manfredengler/bpmn-craft/releases/tag/v0.2.0
 [0.1.1]: https://github.com/manfredengler/bpmn-craft/releases/tag/v0.1.1
