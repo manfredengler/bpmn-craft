@@ -2,8 +2,10 @@ flowchart LR
 %% title: Alta de cliente
   subgraph empresa["Empresa"]
   %% bpmn: empresa participant
+  %% bpmn-size: empresa 1154 -
     subgraph ventas["Ventas"]
     %% bpmn: ventas lane
+    %% bpmn-size: ventas - 140
       s(("Solicitud recibida"))
       %% bpmn: s startEvent
       rev["Revisar solicitud"]
@@ -17,6 +19,7 @@ flowchart LR
     end
     subgraph ops["Operaciones"]
     %% bpmn: ops lane
+    %% bpmn-size: ops - 188
       subgraph reg["Registrar cliente"]
       %% bpmn: reg subProcess
         rs(("rs"))
@@ -36,6 +39,7 @@ flowchart LR
   end
   subgraph cliente["Cliente"]
   %% bpmn: cliente participant
+  %% bpmn-size: cliente 1124 120
   end
   cliente -.->|"Formulario"| s
   bien -.->|"Correo"| cliente

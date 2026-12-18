@@ -14,7 +14,7 @@ repository = "https://github.com/manfredengler/bpmn-craft"
 bpmn-craft-core = { path = "crates/core" }
 anyhow = "1"
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+serde_json = { version = "1", features = ["float_roundtrip"] }
 quick-xml = "0.41"
 
 # Lints shared by every crate (each crate opts in with `[lints] workspace = true`).

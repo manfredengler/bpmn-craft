@@ -4,7 +4,7 @@
 //! nesting from `subProcess`; pool and lane bounds are recomputed from their content.
 
 use crate::{Diagram, Direction, Flow, Kind, Lane, Node, Pool, Repeat, TimeKind, Trigger};
-use anyhow::{Context, Result};
+use anyhow::Result;
 use quick_xml::Reader;
 use quick_xml::events::{BytesStart, Event};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -20,6 +20,7 @@ const IGNORED: &[&str] = &[
     "outgoing",
     "documentation",
     "extensionElements",
+    "n8n",
     // Read as text: expressions, annotation text, data association ends.
     "conditionExpression",
     "timeDuration",
@@ -61,6 +62,8 @@ enum Slot {
     AnnotationText,
     AssocSource,
     AssocTarget,
+    /// The n8n node a node stands for (bpmn-craft's own extension).
+    N8n,
 }
 
 fn attr(e: &BytesStart, key: &str) -> Option<String> {
@@ -101,10 +104,28 @@ struct Reading {
 }
 
 pub fn parse(xml: &str) -> Result<Diagram> {
+    match parse_partial(xml) {
+        (d, None) => Ok(d),
+        (_, Some((at, e))) => Err(anyhow::anyhow!("invalid BPMN XML at byte {at}: {e}")),
+    }
+}
+
+/// Reads up to the first XML error: what came before it, and where and what the error is.
+pub fn parse_partial(xml: &str) -> (Diagram, Option<(usize, String)>) {
     let mut r = Reader::from_str(xml);
     let mut st = Reading::default();
     loop {
-        match r.read_event().context("invalid BPMN XML")? {
+        let ev = match r.read_event() {
+            Ok(ev) => ev,
+            Err(e) => {
+                let at = usize::try_from(r.error_position()).unwrap_or(0);
+                // Close what was open so the elements read so far are whole.
+                st.open.clear();
+                st.slot = None;
+                return (st.finish(), Some((at, e.to_string())));
+            }
+        };
+        match ev {
             Event::Start(e) => st.open(&e, false),
             Event::Empty(e) => st.open(&e, true),
             Event::Text(t) if st.slot.is_some() => st.buf += &t.xml_content(quick_xml::XmlVersion::Implicit1_0).unwrap_or_default(),
@@ -121,7 +142,7 @@ pub fn parse(xml: &str) -> Result<Diagram> {
             _ => {}
         }
     }
-    Ok(st.finish())
+    (st.finish(), None)
 }
 
 impl Reading {
@@ -171,6 +192,12 @@ impl Reading {
             Slot::AnnotationText => {
                 if let Some(n) = last.filter(|n| n.kind == Kind::TextAnnotation) {
                     n.name = text;
+                }
+            }
+            Slot::N8n => {
+                let open = self.open.last().cloned();
+                if let Some(n) = self.d.nodes.iter_mut().rev().find(|n| Some(&n.id) == open.as_ref()) {
+                    n.n8n = text;
                 }
             }
             Slot::Loop | Slot::Completion => {
@@ -247,6 +274,7 @@ impl Reading {
                 "conditionExpression" => Some(Slot::FlowCondition),
                 "loopCondition" | "loopCardinality" => Some(Slot::Loop),
                 "completionCondition" => Some(Slot::Completion),
+                "n8n" => Some(Slot::N8n),
                 "text" => Some(Slot::AnnotationText),
                 "sourceRef" => Some(Slot::AssocSource),
                 "targetRef" => Some(Slot::AssocTarget),
@@ -501,7 +529,7 @@ fn esc(s: &str) -> String {
 pub fn write(d: &Diagram) -> String {
     let mut x = format!(
         r#"<?xml version="1.0" encoding="UTF-8"?>
-<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="Definitions_1" name="{}" targetNamespace="https://github.com/bpmn-craft" exporter="bpmn-craft" exporterVersion="{}">
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:craft="https://github.com/manfredengler/bpmn-craft" id="Definitions_1" name="{}" targetNamespace="https://github.com/bpmn-craft" exporter="bpmn-craft" exporterVersion="{}">
 "#,
         esc(&d.name),
         env!("CARGO_PKG_VERSION")
@@ -660,11 +688,23 @@ fn attributes(d: &Diagram, n: &Node) -> String {
 }
 
 /// The end of a data reference's start tag, with its `dataState` if it has one.
+/// The end of an element that may hold bpmn-craft's n8n extension and a data state.
 fn data_state(n: &Node, tag: &str) -> String {
-    if n.state.is_empty() {
-        " />".into()
+    let state = if n.state.is_empty() {
+        String::new()
     } else {
-        format!("><bpmn:dataState id=\"{}_state\" name=\"{}\" /></bpmn:{tag}>", esc(&n.id), esc(&n.state))
+        format!("<bpmn:dataState id=\"{}_state\" name=\"{}\" />", esc(&n.id), esc(&n.state))
+    };
+    let inner = format!("{}{state}", ext(n));
+    if inner.is_empty() { " />".into() } else { format!(">{inner}</bpmn:{tag}>") }
+}
+
+/// bpmn-craft's extension: the n8n node a node stands for.
+fn ext(n: &Node) -> String {
+    if n.n8n.is_empty() {
+        String::new()
+    } else {
+        format!("<bpmn:extensionElements><craft:n8n>{}</craft:n8n></bpmn:extensionElements>", esc(&n.n8n))
     }
 }
 
@@ -721,17 +761,23 @@ fn scope(d: &Diagram, parent: Option<&str>, keep: &dyn Fn(&Node) -> bool, depth:
                 continue;
             }
             Kind::TextAnnotation => {
-                x.push_str(&format!("{ind}<bpmn:textAnnotation id=\"{id}\"><bpmn:text>{name}</bpmn:text></bpmn:textAnnotation>\n"));
+                x.push_str(&format!(
+                    "{ind}<bpmn:textAnnotation id=\"{id}\">{}<bpmn:text>{name}</bpmn:text></bpmn:textAnnotation>\n",
+                    ext(n)
+                ));
                 continue;
             }
             Kind::Group => {
-                x.push_str(&format!("{ind}<bpmn:group id=\"{id}\" categoryValueRef=\"{id}_value\" />\n"));
+                x.push_str(&format!("{ind}<bpmn:group id=\"{id}\" categoryValueRef=\"{id}_value\"{}\n", data_state(n, "group")));
                 continue;
             }
             _ => {}
         }
         let tag = if n.kind == Kind::EventSubProcess { "subProcess" } else { n.kind.tag() };
         x.push_str(&format!("{ind}<bpmn:{tag} id=\"{id}\" name=\"{name}\"{}>\n", attributes(d, n)));
+        if !n.n8n.is_empty() {
+            x.push_str(&format!("{ind}  {}\n", ext(n)));
+        }
         for f in d.flows.iter().filter(|f| f.is_sequence() && f.target == n.id) {
             x.push_str(&format!("{ind}  <bpmn:incoming>{}</bpmn:incoming>\n", esc(&f.id)));
         }
@@ -938,7 +984,7 @@ pub(crate) mod tests {
         assert_eq!(n("t").lane.as_deref(), Some("cobr"));
         assert_eq!(n("e").lane.as_deref(), Some("cont"));
         assert_eq!(n("doc").lane.as_deref(), Some("cobr"), "an artifact sits in the lane of what it is linked to");
-        assert!(d.validate().is_empty(), "{:?}", d.validate());
+        assert_eq!(d.validate(), ["la compuerta `gw` tiene 1 salida(s) sin nombre ni condición"], "only a warning");
     }
 
     #[test]
@@ -960,7 +1006,7 @@ pub(crate) mod tests {
         assert!(crate::svg::write(&back).contains("Factura"));
         let n8n = crate::n8n::parse(&crate::n8n::write(&back)).unwrap();
         assert_eq!(n8n.node("s").unwrap().expr, "0 0 9 * * ?", "n8n keeps the expression in its note");
-        assert!(n8n.node("doc").is_none(), "n8n has no data objects");
+        check_camunda_like(&n8n);
     }
 
     #[test]

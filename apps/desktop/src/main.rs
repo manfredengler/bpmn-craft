@@ -289,6 +289,8 @@ struct Editor {
     editing: Option<(String, String)>,
     /// The last copy, and how many times it was pasted (each paste lands a step further).
     clip: Option<(Diagram, u32)>,
+    /// Where the open file is wrongly written: what was read up to there is what is shown.
+    load_issues: Vec<core::Issue>,
 }
 
 impl Default for Editor {
@@ -314,6 +316,7 @@ impl Default for Editor {
             band: None,
             editing: None,
             clip: None,
+            load_issues: Vec::new(),
         }
     }
 }
@@ -396,12 +399,20 @@ impl Editor {
     }
 
     fn open(&mut self, p: PathBuf) {
-        match core::load(&p) {
-            Ok(d) => {
-                let warn = (!d.unsupported.is_empty()).then(|| {
-                    tf!("Abierto en solo lectura para este archivo: contiene {} que el editor aún no modela. Usa «Guardar como…» para un archivo nuevo.", "Opened read-only for this file: it contains {} that the editor does not model yet. Use “Save as…” to write a new file.", d.unsupported.join(", "))
-                });
-                *self = Editor { doc: d, mtime: mtime(&p), path: Some(p), prefs: self.prefs, ..Editor::default() };
+        match core::load_tolerant(&p) {
+            Ok((d, load_issues)) => {
+                let warn = if let Some(i) = load_issues.first() {
+                    Some(tf!(
+                        "{}. Usa «Guardar como…» para guardar lo que se ve en un archivo nuevo.",
+                        "{}. Use “Save as…” to save what is shown to a new file.",
+                        i.text(lang())
+                    ))
+                } else {
+                    (!d.unsupported.is_empty()).then(|| {
+                        tf!("Abierto en solo lectura para este archivo: contiene {} que el editor aún no modela. Usa «Guardar como…» para un archivo nuevo.", "Opened read-only for this file: it contains {} that the editor does not model yet. Use “Save as…” to write a new file.", d.unsupported.join(", "))
+                    })
+                };
+                *self = Editor { doc: d, mtime: mtime(&p), path: Some(p), prefs: self.prefs, load_issues, ..Editor::default() };
                 match warn {
                     Some(w) => self.fail(w),
                     None => self.say(t("Abierto", "Opened")),
@@ -425,8 +436,10 @@ impl Editor {
             }
             return;
         }
-        if let Ok(d) = core::load(&p) {
+        // An agent may be halfway through writing: show what it wrote well so far.
+        if let Ok((d, load_issues)) = core::load_tolerant(&p) {
             self.undo.push(std::mem::replace(&mut self.doc, d));
+            self.load_issues = load_issues;
             self.mtime = now;
             if let Sel::Node(id) | Sel::Flow(id) | Sel::Container(id) = &self.sel
                 && self.doc.node(id).is_none()
@@ -470,6 +483,7 @@ impl Editor {
                 let svg = p.extension().is_some_and(|e| e.eq_ignore_ascii_case("svg"));
                 if !svg {
                     self.doc.unsupported.clear(); // the new file holds exactly what we wrote
+                    self.load_issues.clear();
                     self.mtime = mtime(&p);
                     self.path = Some(p.clone());
                     self.dirty = false;
@@ -646,6 +660,55 @@ impl Editor {
     }
 
     /// Selects `id`; with `add` (Shift or ⌘/Ctrl held) toggles it in the current selection.
+    /// Every problem: where the file is wrongly written, then the model's own.
+    fn issues(&self) -> Vec<core::Issue> {
+        let mut v = self.load_issues.clone();
+        v.extend(self.doc.check());
+        v
+    }
+
+    /// Errors (wrongly written) first and in red, apart from warnings (unfinished, advised) in
+    /// amber. Clicking one selects what it is about.
+    fn issues_panel(&mut self, ui: &mut egui::Ui) {
+        let issues = self.issues();
+        if issues.is_empty() {
+            ui.label(egui::RichText::new(t("Sin problemas", "No problems")).strong());
+            return;
+        }
+        let mut go = None;
+        for (sev, title, color) in [
+            (core::Severity::Error, t("Errores ({})", "Errors ({})"), ui.visuals().error_fg_color),
+            (core::Severity::Warning, t("Advertencias ({})", "Warnings ({})"), ui.visuals().warn_fg_color),
+        ] {
+            let these: Vec<&core::Issue> = issues.iter().filter(|i| i.severity == sev).collect();
+            if these.is_empty() {
+                continue;
+            }
+            ui.label(egui::RichText::new(title.replace("{}", &these.len().to_string())).strong().color(color));
+            for i in these {
+                let mark = if sev == core::Severity::Error { "✖" } else { "⚠" };
+                let text = egui::RichText::new(format!("{mark} {}", i.text(lang())));
+                let text = if sev == core::Severity::Error { text.color(color).strong() } else { text.color(color) };
+                if ui.add(egui::Label::new(text).wrap().sense(Sense::click())).clicked() {
+                    go = i.subject().map(String::from);
+                }
+            }
+        }
+        if let Some(id) = go {
+            self.select_subject(&id);
+        }
+    }
+
+    fn select_subject(&mut self, id: &str) {
+        if self.doc.node(id).is_some() {
+            self.sel = Sel::Node(id.into());
+        } else if self.doc.flows.iter().any(|f| f.id == id) {
+            self.sel = Sel::Flow(id.into());
+        } else if self.doc.pool(id).is_some() || self.doc.lane(id).is_some() {
+            self.sel = Sel::Container(id.into());
+        }
+    }
+
     fn pick(&mut self, id: &str, add: bool) {
         if !add {
             self.sel = Sel::Node(id.into());
@@ -943,11 +1006,7 @@ impl Editor {
             }
             ui.add_space(8.0);
             ui.separator();
-            let issues = self.doc.validate_in(lang());
-            ui.label(egui::RichText::new(if issues.is_empty() { t("Sin problemas", "No problems").to_string() } else { tf!("Problemas ({})", "Problems ({})", issues.len()) }).strong());
-            for i in issues {
-                ui.label(egui::RichText::new(i).color(ui.visuals().warn_fg_color));
-            }
+            self.issues_panel(ui);
             ui.add_space(8.0);
             ui.separator();
             ui.label(egui::RichText::new(t("Elementos", "Elements")).strong());
@@ -1725,6 +1784,7 @@ impl Editor {
         let (ink, accent, fill, dark) = (vis.strong_text_color(), self.prefs.accent(), vis.window_fill, vis.dark_mode);
         let mut connect: Option<(String, Pos2)> = None;
         let mut dropped: Vec<String> = Vec::new();
+        let issues = self.issues();
         // Groups behind everything, outer subprocesses before their children, boundary events
         // over their activity: later ones draw, and take clicks, on top.
         for i in self.doc.draw_order() {
@@ -1751,6 +1811,7 @@ impl Editor {
                 self.prefs.fill(n.kind, fill, dark)
             };
             draw_node(painter, rect, &n, &label, body, ink, stroke, self.zoom, expanded);
+            mark_issues(ui, painter, &r, rect, issues.iter().filter(|i| i.subject() == Some(n.id.as_str())), self.zoom);
 
             // Connection handle on the one selected node: drag it to another node.
             if self.sel == Sel::Node(n.id.clone()) {
@@ -1852,6 +1913,26 @@ fn arrow_head(painter: &egui::Painter, from: Pos2, to: Pos2, color: Color32, zoo
         color,
         Stroke::NONE,
     ));
+}
+
+/// A red dot for an error, a smaller amber one for a warning, at the top right; hovering lists them.
+fn mark_issues<'a>(
+    ui: &egui::Ui,
+    painter: &egui::Painter,
+    r: &egui::Response,
+    rect: Rect,
+    mine: impl Iterator<Item = &'a core::Issue>,
+    zoom: f32,
+) {
+    let mine: Vec<&core::Issue> = mine.collect();
+    let Some(worst) = mine.iter().map(|i| i.severity).min() else { return };
+    let (color, size) = match worst {
+        core::Severity::Error => (ui.visuals().error_fg_color, 6.0),
+        core::Severity::Warning => (ui.visuals().warn_fg_color, 4.5),
+    };
+    painter.circle(rect.right_top() + vec2(-2.0, 2.0) * zoom, size * zoom.max(0.6), color, Stroke::new(1.0, ui.visuals().window_fill));
+    let text = mine.iter().map(|i| i.text(lang())).collect::<Vec<_>>().join("\n");
+    r.clone().on_hover_text(text);
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -2368,6 +2449,11 @@ impl Editor {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// What is wrongly written; warnings (unfinished, advised) are expected mid-edit.
+    fn errors(d: &Diagram) -> Vec<String> {
+        d.check().into_iter().filter(|i| i.severity == core::Severity::Error).map(|i| i.es).collect()
+    }
     use egui_kittest::{
         Harness,
         kittest::{NodeT, Queryable},
@@ -2403,7 +2489,11 @@ mod tests {
     #[ignore = "switches the UI language; run alone: cargo test -p bpmn-craft-desktop -- --ignored no_text_overflows"]
     fn no_text_overflows() {
         let size = vec2(800.0, 600.0);
-        let doc = core::load(Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/catalogo.bpmn"))).unwrap();
+        let mut doc = core::load(Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/catalogo.bpmn"))).unwrap();
+        // An error and a warning, so the problem list is checked too.
+        let (_, load_issues) =
+            core::parse_tolerant(Path::new("x.bpmn"), "<bpmn:definitions><bpmn:process id=\"p\"><bpmn:task id=\"a\" <<").unwrap();
+        doc.nodes.iter_mut().find(|n| n.kind == Kind::UserTask).unwrap().name.clear();
         let mut sels: Vec<Sel> = vec![Sel::None, Sel::Nodes(doc.nodes.iter().take(3).map(|n| n.id.clone()).collect())];
         sels.extend(doc.nodes.iter().map(|n| Sel::Node(n.id.clone())));
         sels.extend(doc.flows.iter().map(|f| Sel::Flow(f.id.clone())));
@@ -2411,9 +2501,10 @@ mod tests {
         let mut bad = Vec::new();
         for english in [false, true] {
             ENGLISH.store(english, Ordering::Relaxed);
-            let mut h = Harness::builder()
-                .with_size(size)
-                .build_ui_state(|ui, e: &mut Editor| e.draw(ui), Editor { doc: doc.clone(), ..Editor::default() });
+            let mut h = Harness::builder().with_size(size).build_ui_state(
+                |ui, e: &mut Editor| e.draw(ui),
+                Editor { doc: doc.clone(), load_issues: load_issues.clone(), ..Editor::default() },
+            );
             for sel in &sels {
                 h.state_mut().sel = sel.clone();
                 h.run_steps(3);
@@ -2545,7 +2636,7 @@ mod tests {
         h.get_by_label("Fin").click();
         h.run_steps(3);
         assert_eq!(h.state().doc.flows.len(), 2);
-        assert!(h.state().doc.validate().is_empty(), "{:?}", h.state().doc.validate());
+        assert!(errors(&h.state().doc).is_empty(), "{:?}", errors(&h.state().doc));
 
         // Rename the task right on the canvas.
         let r = node_at(&h, "Tarea, Tarea");
@@ -2623,7 +2714,7 @@ mod tests {
         h.run_steps(2);
         type_and_enter(&mut h, "pedido válido");
         assert_eq!(h.state().doc.flows.iter().find(|x| x.id == f).unwrap().name, "pedido válido");
-        assert!(h.state().doc.validate().is_empty(), "{:?}", h.state().doc.validate());
+        assert!(errors(&h.state().doc).is_empty(), "{:?}", errors(&h.state().doc));
     }
 
     /// The rest of what hands do on the canvas and the panel: zoom and pan, area selection,
@@ -2789,6 +2880,32 @@ mod tests {
         for (stem, counts) in by_stem {
             assert!(counts.windows(2).all(|w| w[0] == w[1]), "{stem}: {counts:?}");
         }
+    }
+
+    /// A file broken halfway opens with what was read up to the break: the error says where,
+    /// apart from and above the warnings, and clicking a problem selects its element.
+    #[test]
+    fn a_broken_file_shows_what_is_well_written_and_lists_errors_apart() {
+        let text = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/compra.bpmn")).unwrap();
+        let cut = text.find("<bpmn:endEvent").unwrap();
+        let p = std::env::temp_dir().join(format!("bpmn-craft-broken-{}.bpmn", std::process::id()));
+        std::fs::write(&p, format!("{}<bpmn:task id=\"x\" <<", &text[..cut])).unwrap();
+        let mut e = editor();
+        e.open(p.clone());
+        std::fs::remove_file(&p).ok();
+        assert!(e.status.1, "the break is told: {}", e.status.0);
+        assert!(e.doc.nodes.len() >= 3, "what came before the break is shown");
+        assert!(core::ensure_editable(&e.doc).is_err(), "saving in place would drop the rest");
+        let mut h = Harness::builder().with_size(vec2(1280.0, 800.0)).build_ui_state(|ui, e: &mut Editor| e.draw(ui), e);
+        h.run_steps(3);
+        let errs = h.state().issues().iter().filter(|i| i.severity == core::Severity::Error).count();
+        assert!(h.query_by_label(&format!("Errores ({errs})")).is_some());
+        assert!(h.query_by_label_contains("Advertencias (").is_some(), "no end event: a warning");
+        h.get_by_label_contains("falta un evento de fin");
+        let warn = h.state().issues().into_iter().find(|i| i.subject().is_some_and(|s| h.state().doc.node(s).is_some())).unwrap();
+        h.get_by_label_contains(warn.text(core::Lang::Es)).click();
+        h.run_steps(2);
+        assert_eq!(h.state().sel, Sel::Node(warn.subject().unwrap().into()));
     }
 
     /// With "Keep earlier versions" on, each save keeps the replaced file; the Versions menu
@@ -2967,8 +3084,9 @@ mod tests {
         h.run_steps(3);
         let d = &h.state().doc;
         assert_eq!(d.sublanes(&lane).count(), 1);
-        // The added timer has no outgoing flow yet; nothing else, and nothing about lanes.
-        assert_eq!(d.validate().len(), 1, "{:?}", d.validate());
+        // The added timer has no outgoing flow and no time yet: two warnings, nothing about lanes.
+        assert_eq!(d.validate().len(), 2, "{:?}", d.validate());
+        assert!(errors(d).is_empty());
     }
 
     #[test]
@@ -3033,7 +3151,7 @@ mod tests {
         let grew = after.get("atencion").unwrap().h - before.get("atencion").unwrap().h;
         assert!((grew - 60.0 / zoom).abs() < 2.0, "grew {grew}, wanted {}", 60.0 / zoom);
         assert!((h.state().doc.node("t6").unwrap().y.unwrap() - below - grew).abs() < 1e-6, "the lane below kept its elements");
-        assert!(h.state().doc.validate().is_empty(), "{:?}", h.state().doc.validate());
+        assert!(errors(&h.state().doc).is_empty(), "{:?}", errors(&h.state().doc));
 
         let edge = h.get_by_label("Ancho de Empresa").rect().center();
         drag(&mut h, edge, edge + vec2(80.0, 0.0));
@@ -3124,7 +3242,7 @@ mod tests {
         assert_eq!((d.pools.len(), d.lanes.len()), (1, 2));
         let (l1, l2) = (d.lanes[0].id.clone(), d.lanes[1].id.clone());
         assert!(d.nodes.iter().all(|n| n.lane.as_deref() == Some(l1.as_str())));
-        assert!(d.validate().is_empty(), "{:?}", d.validate());
+        assert!(errors(d).is_empty(), "{:?}", errors(d));
         assert!(h.query_by_label(&format!("Carril {l2}")).is_some());
 
         // Drag "a" down into the empty second lane: it changes lane and sits inside it.
@@ -3219,6 +3337,17 @@ mod demo {
             h.run_steps(4);
             h.render().unwrap().save(out("looks").join(format!("{name}.png"))).unwrap();
         }
+        // Problems: an error stands out over warnings, on the canvas and in the list.
+        let mut unfinished = doc.clone();
+        unfinished.nodes.iter_mut().find(|n| n.id == "analizar").unwrap().name.clear();
+        unfinished.flows.retain(|f| f.source != "reembolso");
+        unfinished.nodes.iter_mut().find(|n| n.id == "reembolso").unwrap().parent = Some("revisar".into());
+        let mut h = Harness::builder().with_size(vec2(1280.0, 800.0)).with_pixels_per_point(2.0).wgpu().build_ui_state(
+            |ui, e: &mut Editor| e.draw(ui),
+            Editor { doc: unfinished, prefs: Prefs { theme: 1, ..Prefs::default() }, ..Editor::default() },
+        );
+        h.run_steps(4);
+        h.render().unwrap().save(out("looks").join("problems.png")).unwrap();
         // Every BPMN element the editor draws, in one process.
         let all = core::load(Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/catalogo.bpmn"))).unwrap();
         for (name, prefs) in

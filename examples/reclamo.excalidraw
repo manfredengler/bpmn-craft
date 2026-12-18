@@ -1316,6 +1316,8 @@
       "customData": {
         "association": true,
         "condition": "",
+        "default": false,
+        "direction": null,
         "message": false
       },
       "elbowed": false,
@@ -1372,6 +1374,8 @@
       "customData": {
         "association": true,
         "condition": "",
+        "default": false,
+        "direction": null,
         "message": false
       },
       "elbowed": false,
@@ -1428,6 +1432,8 @@
       "customData": {
         "association": false,
         "condition": "",
+        "default": false,
+        "direction": null,
         "message": false
       },
       "elbowed": true,
@@ -1484,6 +1490,8 @@
       "customData": {
         "association": false,
         "condition": "",
+        "default": false,
+        "direction": null,
         "message": false
       },
       "elbowed": true,
@@ -1581,6 +1589,8 @@
       "customData": {
         "association": false,
         "condition": "${simple}",
+        "default": false,
+        "direction": null,
         "message": false
       },
       "elbowed": true,
@@ -1678,6 +1688,8 @@
       "customData": {
         "association": false,
         "condition": "${!simple}",
+        "default": false,
+        "direction": null,
         "message": false
       },
       "elbowed": true,
@@ -1742,6 +1754,8 @@
       "customData": {
         "association": false,
         "condition": "",
+        "default": false,
+        "direction": null,
         "message": false
       },
       "elbowed": true,
@@ -1798,6 +1812,8 @@
       "customData": {
         "association": false,
         "condition": "",
+        "default": false,
+        "direction": null,
         "message": false
       },
       "elbowed": true,
@@ -1862,6 +1878,8 @@
       "customData": {
         "association": false,
         "condition": "",
+        "default": false,
+        "direction": null,
         "message": false
       },
       "elbowed": true,
@@ -1926,6 +1944,8 @@
       "customData": {
         "association": false,
         "condition": "",
+        "default": false,
+        "direction": null,
         "message": false
       },
       "elbowed": true,
@@ -1982,6 +2002,8 @@
       "customData": {
         "association": true,
         "condition": "",
+        "default": false,
+        "direction": null,
         "message": false
       },
       "elbowed": false,

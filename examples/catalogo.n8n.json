@@ -318,7 +318,7 @@
         [
           {
             "index": 0,
-            "node": "pg",
+            "node": "ts",
             "type": "main"
           }
         ]
@@ -330,6 +330,17 @@
           {
             "index": 0,
             "node": "¿Completo?",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Sin stock": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "pg",
             "type": "main"
           }
         ]
@@ -378,6 +389,17 @@
           {
             "index": 0,
             "node": "Preparar envío",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "te": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "pg",
             "type": "main"
           }
         ]
@@ -434,64 +456,128 @@
   "name": "Catálogo BPMN 2.0",
   "nodes": [
     {
+      "id": "bpmn-Empresa",
+      "name": "Empresa",
+      "notes": "bpmn:participant:empresa w=2892",
+      "parameters": {
+        "content": "## Empresa",
+        "height": 1402,
+        "width": 2892
+      },
+      "position": [
+        100,
+        70
+      ],
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1
+    },
+    {
+      "id": "bpmn-Cliente",
+      "name": "Cliente",
+      "notes": "bpmn:participant:cliente w=2892 h=120 flow=0,m1,s1,m,Pedido,,0,",
+      "parameters": {
+        "content": "## Cliente",
+        "height": 120,
+        "width": 2892
+      },
+      "position": [
+        100,
+        1512
+      ],
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1
+    },
+    {
+      "id": "bpmn-Atención",
+      "name": "Atención",
+      "notes": "bpmn:lane:atencion pool=empresa h=686",
+      "parameters": {
+        "content": "### Atención",
+        "height": 686,
+        "width": 2862
+      },
+      "position": [
+        130,
+        70
+      ],
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1
+    },
+    {
+      "id": "bpmn-Operaciones",
+      "name": "Operaciones",
+      "notes": "bpmn:lane:operaciones pool=empresa h=716",
+      "parameters": {
+        "content": "### Operaciones",
+        "height": 716,
+        "width": 2862
+      },
+      "position": [
+        130,
+        756
+      ],
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1
+    },
+    {
       "id": "bpmn-s1",
       "name": "Pedido recibido",
-      "notes": "bpmn:startEvent:s1 pool=empresa lane=atencion event=message",
+      "notes": "bpmn:startEvent:s1 pool=empresa lane=atencion event=message flow=14,f_s1_t1,t1,s,,,0,",
       "parameters": {},
       "position": [
-        328.0,
-        122.0
+        328,
+        122
       ],
       "type": "n8n-nodes-base.manualTrigger",
-      "typeVersion": 1.0
+      "typeVersion": 1
     },
     {
       "id": "bpmn-s2",
       "name": "Pedido por canal o fecha",
-      "notes": "bpmn:startEvent:s2 pool=empresa lane=atencion event=multiple parts=message,timer",
+      "notes": "bpmn:startEvent:s2 pool=empresa lane=atencion event=multiple parts=message,timer flow=15,f_s2_t1,t1,s,,,0,",
       "parameters": {},
       "position": [
-        328.0,
-        242.0
+        328,
+        242
       ],
       "type": "n8n-nodes-base.manualTrigger",
-      "typeVersion": 1.0
+      "typeVersion": 1
     },
     {
       "id": "bpmn-t1",
       "name": "Revisar pedido",
-      "notes": "bpmn:userTask:t1 pool=empresa lane=atencion",
+      "notes": "bpmn:userTask:t1 pool=empresa lane=atencion flow=2,f_t1_do1,do1,a,,,0, flow=16,f_t1_g1,g1,s,,,0,",
       "parameters": {},
       "position": [
-        677.0,
-        100.0
+        677,
+        100
       ],
       "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1.0
+      "typeVersion": 1
     },
     {
       "id": "bpmn-g1",
       "name": "¿Completo?",
-      "notes": "bpmn:inclusiveGateway:g1 pool=empresa lane=atencion",
+      "notes": "bpmn:inclusiveGateway:g1 pool=empresa lane=atencion flow=17,f_g1_t2,t2,s,sí,${completo},0, flow=18,f_g1_t3,t3,s,no,,1,",
       "parameters": {},
       "position": [
-        952.0,
-        115.0
+        952,
+        115
       ],
       "type": "n8n-nodes-base.if",
-      "typeVersion": 2.0
+      "typeVersion": 2
     },
     {
       "id": "bpmn-t3",
       "name": "Pedir datos",
-      "notes": "bpmn:manualTask:t3 pool=empresa lane=atencion",
+      "notes": "bpmn:manualTask:t3 pool=empresa lane=atencion flow=19,f_t3_lt,lt,s,,,0,",
       "parameters": {},
       "position": [
-        1052.0,
-        100.0
+        1052,
+        100
       ],
       "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1.0
+      "typeVersion": 1
     },
     {
       "id": "bpmn-lt",
@@ -499,47 +585,47 @@
       "notes": "bpmn:intermediateThrowEvent:lt pool=empresa lane=atencion event=link",
       "parameters": {},
       "position": [
-        1497.0,
-        122.0
+        1497,
+        122
       ],
       "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1.0
+      "typeVersion": 1
     },
     {
       "id": "bpmn-lc",
       "name": "A revisión 2",
-      "notes": "bpmn:intermediateCatchEvent:lc named=10 pool=empresa lane=atencion event=link",
+      "notes": "bpmn:intermediateCatchEvent:lc pool=empresa lane=atencion event=link named=10 flow=20,f_lc_t1,t1,s,,,0,",
       "parameters": {},
       "position": [
-        328.0,
-        362.0
+        328,
+        362
       ],
       "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1.0
+      "typeVersion": 1
     },
     {
       "id": "bpmn-t2",
       "name": "Validar pago",
-      "notes": "bpmn:serviceTask:t2 pool=empresa lane=atencion",
+      "notes": "bpmn:serviceTask:t2 pool=empresa lane=atencion flow=24,f_t2_tx,tx,s,,,0,",
       "parameters": {},
       "position": [
-        1052.0,
-        220.0
+        1052,
+        220
       ],
       "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1.0
+      "typeVersion": 1
     },
     {
       "id": "bpmn-b1",
       "name": "Pago rechazado",
-      "notes": "bpmn:boundaryEvent:b1 pool=empresa lane=atencion event=error attached=t2",
+      "notes": "bpmn:boundaryEvent:b1 pool=empresa lane=atencion event=error attached=t2 flow=21,f_b1_e2,e2,s,,,0,",
       "parameters": {},
       "position": [
-        1102.0,
-        282.0
+        1102,
+        282
       ],
       "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1.0
+      "typeVersion": 1
     },
     {
       "id": "bpmn-e2",
@@ -547,35 +633,35 @@
       "notes": "bpmn:endEvent:e2 pool=empresa lane=atencion event=error",
       "parameters": {},
       "position": [
-        1497.0,
-        242.0
+        1497,
+        242
       ],
       "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1.0
+      "typeVersion": 1
     },
     {
       "id": "bpmn-b2",
       "name": "2 h",
-      "notes": "bpmn:boundaryEvent:b2 pool=empresa lane=atencion event=timer attached=t2 nonInterrupting time=timeDuration expr=PT2H",
+      "notes": "bpmn:boundaryEvent:b2 pool=empresa lane=atencion event=timer attached=t2 nonInterrupting time=timeDuration flow=22,f_b2_t4,t4,s,,,0, expr=PT2H",
       "parameters": {},
       "position": [
-        1056.0,
-        282.0
+        1056,
+        282
       ],
       "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1.0
+      "typeVersion": 1
     },
     {
       "id": "bpmn-t4",
       "name": "Avisar demora",
-      "notes": "bpmn:sendTask:t4 pool=empresa lane=atencion",
+      "notes": "bpmn:sendTask:t4 pool=empresa lane=atencion flow=23,f_t4_e3,e3,s,,,0,",
       "parameters": {},
       "position": [
-        1465.0,
-        340.0
+        1465,
+        340
       ],
       "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1.0
+      "typeVersion": 1
     },
     {
       "id": "bpmn-e3",
@@ -583,83 +669,83 @@
       "notes": "bpmn:endEvent:e3 pool=empresa lane=atencion",
       "parameters": {},
       "position": [
-        1885.0,
-        122.0
+        1885,
+        122
       ],
       "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1.0
+      "typeVersion": 1
     },
     {
       "id": "bpmn-tx",
       "name": "Reservar y cobrar",
-      "notes": "bpmn:transaction:tx pool=empresa lane=atencion",
+      "notes": "bpmn:transaction:tx pool=empresa lane=atencion flow=26,f_tx_pg,pg,s,,,0,",
       "parameters": {},
       "position": [
-        1202.0,
-        460.0
+        1202,
+        460
       ],
       "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1.0
+      "typeVersion": 1
     },
     {
       "id": "bpmn-ts",
       "name": "ts",
-      "notes": "bpmn:startEvent:ts named=0 parent=tx",
+      "notes": "bpmn:startEvent:ts parent=tx named=0 flow=4,f_ts_r1,r1,s,,,0,",
       "parameters": {},
       "position": [
-        1254.0,
-        510.0
+        1254,
+        510
       ],
-      "type": "n8n-nodes-base.manualTrigger",
-      "typeVersion": 1.0
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1
     },
     {
       "id": "bpmn-r1",
       "name": "Reservar stock",
-      "notes": "bpmn:scriptTask:r1 parent=tx repeat=parallel loop=${items.size()} completion=${sinStock}",
+      "notes": "bpmn:scriptTask:r1 parent=tx repeat=parallel loop=${items.size()} completion=${sinStock} flow=5,f_r1_gx,gx,s,,,0,",
       "parameters": {},
       "position": [
-        1372.0,
-        488.0
+        1372,
+        488
       ],
       "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1.0
+      "typeVersion": 1
     },
     {
       "id": "bpmn-gx",
       "name": "¿Hay stock?",
-      "notes": "bpmn:exclusiveGateway:gx parent=tx",
+      "notes": "bpmn:exclusiveGateway:gx parent=tx flow=6,f_gx_r2,r2,s,sí,${stock%20>%200},0, flow=7,f_gx_tc,tc,s,no,,1,",
       "parameters": {},
       "position": [
-        1522.0,
-        503.0
+        1522,
+        503
       ],
       "type": "n8n-nodes-base.if",
-      "typeVersion": 2.0
+      "typeVersion": 2
     },
     {
       "id": "bpmn-r2",
       "name": "Cobrar",
-      "notes": "bpmn:task:r2 parent=tx repeat=sequential loop=3",
+      "notes": "bpmn:task:r2 parent=tx repeat=sequential loop=3 flow=8,f_r2_te,te,s,,,0,",
       "parameters": {},
       "position": [
-        1622.0,
-        488.0
+        1622,
+        488
       ],
       "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1.0
+      "typeVersion": 1
     },
     {
       "id": "bpmn-bcomp",
       "name": "bcomp",
-      "notes": "bpmn:boundaryEvent:bcomp named=0 parent=tx event=compensate attached=r2",
+      "notes": "bpmn:boundaryEvent:bcomp parent=tx event=compensate attached=r2 named=0 flow=9,f_bcomp_comp,comp,a,,,0,One",
       "parameters": {},
       "position": [
-        1672.0,
-        550.0
+        1672,
+        550
       ],
       "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1.0
+      "typeVersion": 1
     },
     {
       "id": "bpmn-comp",
@@ -667,23 +753,23 @@
       "notes": "bpmn:task:comp parent=tx compensation",
       "parameters": {},
       "position": [
-        1222.0,
-        608.0
+        1222,
+        608
       ],
       "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1.0
+      "typeVersion": 1
     },
     {
       "id": "bpmn-te",
       "name": "te",
-      "notes": "bpmn:endEvent:te named=0 parent=tx",
+      "notes": "bpmn:endEvent:te parent=tx named=0",
       "parameters": {},
       "position": [
-        1772.0,
-        510.0
+        1772,
+        510
       ],
       "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1.0
+      "typeVersion": 1
     },
     {
       "id": "bpmn-tc",
@@ -691,23 +777,23 @@
       "notes": "bpmn:endEvent:tc parent=tx event=cancel",
       "parameters": {},
       "position": [
-        1654.0,
-        630.0
+        1654,
+        630
       ],
       "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1.0
+      "typeVersion": 1
     },
     {
       "id": "bpmn-bc",
       "name": "Cancelado",
-      "notes": "bpmn:boundaryEvent:bc pool=empresa lane=atencion event=cancel attached=tx",
+      "notes": "bpmn:boundaryEvent:bc pool=empresa lane=atencion event=cancel attached=tx flow=25,f_bc_e4,e4,s,,,0,",
       "parameters": {},
       "position": [
-        1778.0,
-        690.0
+        1778,
+        690
       ],
       "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1.0
+      "typeVersion": 1
     },
     {
       "id": "bpmn-e4",
@@ -715,59 +801,59 @@
       "notes": "bpmn:endEvent:e4 pool=empresa lane=atencion event=compensate",
       "parameters": {},
       "position": [
-        1885.0,
-        242.0
+        1885,
+        242
       ],
       "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1.0
+      "typeVersion": 1
     },
     {
       "id": "bpmn-pg",
       "name": "pg",
-      "notes": "bpmn:parallelGateway:pg named=0 pool=empresa lane=operaciones",
+      "notes": "bpmn:parallelGateway:pg pool=empresa lane=operaciones named=0 flow=27,f_pg_t5,t5,s,,,0, flow=28,f_pg_t6,t6,s,,,0, flow=29,f_pg_ah,ah,s,,,0,",
       "parameters": {},
       "position": [
-        1878.0,
-        807.0
+        1878,
+        807
       ],
       "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1.0
+      "typeVersion": 1
     },
     {
       "id": "bpmn-t5",
       "name": "Facturar",
-      "notes": "bpmn:subProcess:t5 pool=empresa lane=operaciones",
+      "notes": "bpmn:subProcess:t5 pool=empresa lane=operaciones flow=30,f_t5_cg,cg,s,,,0,",
       "parameters": {},
       "position": [
-        1998.0,
-        792.0
+        1998,
+        792
       ],
       "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1.0
+      "typeVersion": 1
     },
     {
       "id": "bpmn-t6",
       "name": "Calcular envío",
-      "notes": "bpmn:businessRuleTask:t6 pool=empresa lane=operaciones repeat=loop loop=${!cotizado}",
+      "notes": "bpmn:businessRuleTask:t6 pool=empresa lane=operaciones repeat=loop loop=${!cotizado} flow=31,f_t6_cg,cg,s,,,0,",
       "parameters": {},
       "position": [
-        1998.0,
-        960.0
+        1998,
+        960
       ],
       "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1.0
+      "typeVersion": 1
     },
     {
       "id": "bpmn-ah",
       "name": "Preparar envío",
-      "notes": "bpmn:adHocSubProcess:ah pool=empresa lane=operaciones",
+      "notes": "bpmn:adHocSubProcess:ah pool=empresa lane=operaciones flow=32,f_ah_cg,cg,s,,,0,",
       "parameters": {},
       "position": [
-        1978.0,
-        1104.0
+        1978,
+        1104
       ],
       "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1.0
+      "typeVersion": 1
     },
     {
       "id": "bpmn-a1",
@@ -775,11 +861,11 @@
       "notes": "bpmn:task:a1 parent=ah",
       "parameters": {},
       "position": [
-        1998.0,
-        1132.0
+        1998,
+        1132
       ],
       "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1.0
+      "typeVersion": 1
     },
     {
       "id": "bpmn-a2",
@@ -787,119 +873,119 @@
       "notes": "bpmn:task:a2 parent=ah",
       "parameters": {},
       "position": [
-        1998.0,
-        1252.0
+        1998,
+        1252
       ],
       "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1.0
+      "typeVersion": 1
     },
     {
       "id": "bpmn-cg",
       "name": "Esperar lo esencial",
-      "notes": "bpmn:complexGateway:cg pool=empresa lane=operaciones",
+      "notes": "bpmn:complexGateway:cg pool=empresa lane=operaciones flow=33,f_cg_listo,listo,s,,,0,",
       "parameters": {},
       "position": [
-        2168.0,
-        807.0
+        2168,
+        807
       ],
-      "type": "n8n-nodes-base.if",
-      "typeVersion": 2.0
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1
     },
     {
       "id": "bpmn-listo",
       "name": "Pedido listo",
-      "notes": "bpmn:intermediateThrowEvent:listo pool=empresa lane=operaciones",
+      "notes": "bpmn:intermediateThrowEvent:listo pool=empresa lane=operaciones flow=34,f_listo_ca,ca,s,,,0,",
       "parameters": {},
       "position": [
-        2268.0,
-        814.0
+        2268,
+        814
       ],
       "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1.0
+      "typeVersion": 1
     },
     {
       "id": "bpmn-ca",
       "name": "Despachar",
-      "notes": "bpmn:callActivity:ca pool=empresa lane=operaciones",
+      "notes": "bpmn:callActivity:ca pool=empresa lane=operaciones flow=35,f_ca_ipm,ipm,s,,,0,",
       "parameters": {},
       "position": [
-        2354.0,
-        792.0
+        2354,
+        792
       ],
       "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1.0
+      "typeVersion": 1
     },
     {
       "id": "bpmn-ipm",
       "name": "Confirmaciones",
-      "notes": "bpmn:intermediateCatchEvent:ipm pool=empresa lane=operaciones event=parallelMultiple parts=message,signal",
+      "notes": "bpmn:intermediateCatchEvent:ipm pool=empresa lane=operaciones event=parallelMultiple parts=message,signal flow=36,f_ipm_eb,eb,s,,,0,",
       "parameters": {},
       "position": [
-        2504.0,
-        814.0
+        2504,
+        814
       ],
       "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1.0
+      "typeVersion": 1
     },
     {
       "id": "bpmn-eb",
       "name": "eb",
-      "notes": "bpmn:eventBasedGateway:eb named=0 pool=empresa lane=operaciones",
+      "notes": "bpmn:eventBasedGateway:eb pool=empresa lane=operaciones named=0 flow=37,f_eb_rt,rt,s,,,0, flow=38,f_eb_ic2,ic2,s,,,0,",
       "parameters": {},
       "position": [
-        2590.0,
-        807.0
+        2590,
+        807
       ],
       "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1.0
+      "typeVersion": 1
     },
     {
       "id": "bpmn-rt",
       "name": "Recibir confirmación",
-      "notes": "bpmn:receiveTask:rt pool=empresa lane=operaciones",
+      "notes": "bpmn:receiveTask:rt pool=empresa lane=operaciones flow=39,f_rt_e1,e1,s,,,0,",
       "parameters": {},
       "position": [
-        2690.0,
-        792.0
+        2690,
+        792
       ],
       "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1.0
+      "typeVersion": 1
     },
     {
       "id": "bpmn-e1",
       "name": "Entregado",
-      "notes": "bpmn:endEvent:e1 pool=empresa lane=operaciones event=message",
+      "notes": "bpmn:endEvent:e1 pool=empresa lane=operaciones event=message flow=1,m2,cliente,m,Entrega,,0,",
       "parameters": {},
       "position": [
-        2840.0,
-        814.0
+        2840,
+        814
       ],
       "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1.0
+      "typeVersion": 1
     },
     {
       "id": "bpmn-ic2",
       "name": "7 días",
-      "notes": "bpmn:intermediateCatchEvent:ic2 pool=empresa lane=operaciones event=timer time=timeDuration expr=P7D",
+      "notes": "bpmn:intermediateCatchEvent:ic2 pool=empresa lane=operaciones event=timer time=timeDuration flow=40,f_ic2_th,th,s,,,0, expr=P7D",
       "parameters": {},
       "position": [
-        2722.0,
-        982.0
+        2722,
+        982
       ],
       "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1.0
+      "typeVersion": 1
     },
     {
       "id": "bpmn-th",
       "name": "Escalar",
-      "notes": "bpmn:intermediateThrowEvent:th pool=empresa lane=operaciones event=escalation",
+      "notes": "bpmn:intermediateThrowEvent:th pool=empresa lane=operaciones event=escalation flow=41,f_th_e5,e5,s,,,0,",
       "parameters": {},
       "position": [
-        2840.0,
-        982.0
+        2840,
+        982
       ],
       "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1.0
+      "typeVersion": 1
     },
     {
       "id": "bpmn-e5",
@@ -907,11 +993,11 @@
       "notes": "bpmn:endEvent:e5 pool=empresa lane=operaciones event=terminate",
       "parameters": {},
       "position": [
-        2926.0,
-        814.0
+        2926,
+        814
       ],
       "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1.0
+      "typeVersion": 1
     },
     {
       "id": "bpmn-es",
@@ -919,35 +1005,35 @@
       "notes": "bpmn:eventSubProcess:es pool=empresa lane=operaciones",
       "parameters": {},
       "position": [
-        190.0,
-        768.0
+        190,
+        768
       ],
       "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1.0
+      "typeVersion": 1
     },
     {
       "id": "bpmn-es_s",
       "name": "Cliente cancela",
-      "notes": "bpmn:startEvent:es_s parent=es event=conditional nonInterrupting time=timeDate expr=${cliente.cancela}",
+      "notes": "bpmn:startEvent:es_s parent=es event=conditional nonInterrupting flow=10,f_es_s_es_t,es_t,s,,,0, expr=${cliente.cancela}",
       "parameters": {},
       "position": [
-        210.0,
-        818.0
+        210,
+        818
       ],
-      "type": "n8n-nodes-base.manualTrigger",
-      "typeVersion": 1.0
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1
     },
     {
       "id": "bpmn-es_t",
       "name": "Registrar cancelación",
-      "notes": "bpmn:task:es_t parent=es",
+      "notes": "bpmn:task:es_t parent=es flow=11,f_es_t_es_e,es_e,s,,,0,",
       "parameters": {},
       "position": [
-        296.0,
-        796.0
+        296,
+        796
       ],
       "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1.0
+      "typeVersion": 1
     },
     {
       "id": "bpmn-es_e",
@@ -955,11 +1041,11 @@
       "notes": "bpmn:endEvent:es_e parent=es event=signal",
       "parameters": {},
       "position": [
-        446.0,
-        818.0
+        446,
+        818
       ],
       "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1.0
+      "typeVersion": 1
     },
     {
       "id": "bpmn-es2",
@@ -967,35 +1053,35 @@
       "notes": "bpmn:eventSubProcess:es2 pool=empresa lane=operaciones",
       "parameters": {},
       "position": [
-        190.0,
-        936.0
+        190,
+        936
       ],
       "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1.0
+      "typeVersion": 1
     },
     {
       "id": "bpmn-es2_s",
       "name": "Escalado",
-      "notes": "bpmn:startEvent:es2_s parent=es2 event=escalation",
+      "notes": "bpmn:startEvent:es2_s parent=es2 event=escalation flow=12,f_es2_s_es2_t,es2_t,s,,,0,",
       "parameters": {},
       "position": [
-        210.0,
-        986.0
+        210,
+        986
       ],
-      "type": "n8n-nodes-base.manualTrigger",
-      "typeVersion": 1.0
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1
     },
     {
       "id": "bpmn-es2_t",
       "name": "Atender escalamiento",
-      "notes": "bpmn:userTask:es2_t parent=es2",
+      "notes": "bpmn:userTask:es2_t parent=es2 flow=13,f_es2_t_es2_e,es2_e,s,,,0,",
       "parameters": {},
       "position": [
-        296.0,
-        964.0
+        296,
+        964
       ],
       "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1.0
+      "typeVersion": 1
     },
     {
       "id": "bpmn-es2_e",
@@ -1003,23 +1089,87 @@
       "notes": "bpmn:endEvent:es2_e parent=es2 event=multiple parts=message,signal",
       "parameters": {},
       "position": [
-        446.0,
-        986.0
+        446,
+        986
       ],
       "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1.0
+      "typeVersion": 1
+    },
+    {
+      "id": "bpmn-do1",
+      "name": "do1",
+      "notes": "bpmn:dataObjectReference:do1 pool=empresa lane=atencion collection state=pendiente",
+      "parameters": {
+        "content": "Ítems del pedido",
+        "height": 80,
+        "width": 150
+      },
+      "position": [
+        709,
+        235
+      ],
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1
+    },
+    {
+      "id": "bpmn-ds",
+      "name": "ds",
+      "notes": "bpmn:dataStoreReference:ds pool=empresa lane=atencion state=en%20línea flow=3,f_ds_t2,t2,a,,,0,",
+      "parameters": {
+        "content": "ERP",
+        "height": 80,
+        "width": 150
+      },
+      "position": [
+        1077,
+        355
+      ],
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1
+    },
+    {
+      "id": "bpmn-nota",
+      "name": "nota",
+      "notes": "bpmn:textAnnotation:nota pool=empresa lane=atencion flow=47,f_nota_t1,t1,a,,,0,",
+      "parameters": {
+        "content": "Revisar en menos de 24 h",
+        "height": 80,
+        "width": 150
+      },
+      "position": [
+        802,
+        240
+      ],
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1
+    },
+    {
+      "id": "bpmn-grupo",
+      "name": "grupo",
+      "notes": "bpmn:group:grupo pool=empresa size=916x640 at=1012,180",
+      "parameters": {
+        "content": "Cobro",
+        "height": 640,
+        "width": 916
+      },
+      "position": [
+        1012,
+        180
+      ],
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1
     },
     {
       "id": "bpmn-rr",
       "name": "Recibir reclamo",
-      "notes": "bpmn:receiveTask:rr pool=empresa lane=operaciones instantiate",
+      "notes": "bpmn:receiveTask:rr pool=empresa lane=operaciones instantiate flow=42,f_rr_er,er,s,,,0,",
       "parameters": {},
       "position": [
-        296.0,
-        1188.0
+        296,
+        1188
       ],
       "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1.0
+      "typeVersion": 1
     },
     {
       "id": "bpmn-er",
@@ -1027,47 +1177,47 @@
       "notes": "bpmn:endEvent:er pool=empresa lane=operaciones",
       "parameters": {},
       "position": [
-        709.0,
-        814.0
+        709,
+        814
       ],
       "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1.0
+      "typeVersion": 1
     },
     {
       "id": "bpmn-gi",
       "name": "Pago y firma",
-      "notes": "bpmn:eventBasedGateway:gi pool=empresa lane=operaciones instantiate parallelStart",
+      "notes": "bpmn:eventBasedGateway:gi pool=empresa lane=operaciones instantiate parallelStart flow=43,f_gi_cp,cp,s,,,0, flow=44,f_gi_cf,cf,s,,,0,",
       "parameters": {},
       "position": [
-        321.0,
-        1392.0
+        321,
+        1392
       ],
       "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1.0
+      "typeVersion": 1
     },
     {
       "id": "bpmn-cp",
       "name": "Pago recibido",
-      "notes": "bpmn:intermediateCatchEvent:cp pool=empresa lane=operaciones event=message",
+      "notes": "bpmn:intermediateCatchEvent:cp pool=empresa lane=operaciones event=message flow=45,f_cp_ep,ep,s,,,0,",
       "parameters": {},
       "position": [
-        709.0,
-        982.0
+        709,
+        982
       ],
       "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1.0
+      "typeVersion": 1
     },
     {
       "id": "bpmn-cf",
       "name": "Firma recibida",
-      "notes": "bpmn:intermediateCatchEvent:cf pool=empresa lane=operaciones event=message",
+      "notes": "bpmn:intermediateCatchEvent:cf pool=empresa lane=operaciones event=message flow=46,f_cf_ef,ef,s,,,0,",
       "parameters": {},
       "position": [
-        709.0,
-        1210.0
+        709,
+        1210
       ],
       "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1.0
+      "typeVersion": 1
     },
     {
       "id": "bpmn-ep",
@@ -1075,11 +1225,11 @@
       "notes": "bpmn:endEvent:ep pool=empresa lane=operaciones",
       "parameters": {},
       "position": [
-        959.0,
-        814.0
+        959,
+        814
       ],
       "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1.0
+      "typeVersion": 1
     },
     {
       "id": "bpmn-ef",
@@ -1087,11 +1237,11 @@
       "notes": "bpmn:endEvent:ef pool=empresa lane=operaciones",
       "parameters": {},
       "position": [
-        959.0,
-        982.0
+        959,
+        982
       ],
       "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1.0
+      "typeVersion": 1
     }
   ],
   "pinData": {},

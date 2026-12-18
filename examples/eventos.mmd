@@ -2,8 +2,10 @@ flowchart LR
 %% title: Cobro mensual
   s(("Inicio de mes"))
   %% bpmn: s startEvent:timer
+  %% bpmn-expr: s timeCycle R/P1M
   c>"Hay saldo"]
   %% bpmn: c intermediateCatchEvent:conditional
+  %% bpmn-expr: c timeCycle ${saldo > 0}
   f["Generar factura"]
   %% bpmn: f serviceTask
   m>"Factura enviada"]
@@ -16,6 +18,7 @@ flowchart LR
   %% bpmn: ok endEvent:message
   t>"15 días"]
   %% bpmn: t intermediateCatchEvent:timer
+  %% bpmn-expr: t timeDuration P15D
   a>"Aviso a cobranza"]
   %% bpmn: a intermediateThrowEvent:signal
   x["Suspender cuenta"]

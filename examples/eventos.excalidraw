@@ -58,7 +58,9 @@
       ],
       "customData": {
         "bpmn": "startEvent",
-        "event": "timer"
+        "event": "timer",
+        "expr": "R/P1M",
+        "time": "cycle"
       },
       "fillStyle": "solid",
       "frameId": null,
@@ -141,7 +143,9 @@
       ],
       "customData": {
         "bpmn": "intermediateCatchEvent",
-        "event": "conditional"
+        "event": "conditional",
+        "expr": "${saldo > 0}",
+        "time": null
       },
       "fillStyle": "solid",
       "frameId": null,
@@ -636,7 +640,9 @@
       ],
       "customData": {
         "bpmn": "intermediateCatchEvent",
-        "event": "timer"
+        "event": "timer",
+        "expr": "P15D",
+        "time": "duration"
       },
       "fillStyle": "solid",
       "frameId": null,
@@ -909,6 +915,10 @@
       "backgroundColor": "transparent",
       "boundElements": [],
       "customData": {
+        "association": false,
+        "condition": "",
+        "default": false,
+        "direction": null,
         "message": false
       },
       "elbowed": true,
@@ -963,6 +973,10 @@
       "backgroundColor": "transparent",
       "boundElements": [],
       "customData": {
+        "association": false,
+        "condition": "",
+        "default": false,
+        "direction": null,
         "message": false
       },
       "elbowed": true,
@@ -1017,6 +1031,10 @@
       "backgroundColor": "transparent",
       "boundElements": [],
       "customData": {
+        "association": false,
+        "condition": "",
+        "default": false,
+        "direction": null,
         "message": false
       },
       "elbowed": true,
@@ -1071,6 +1089,10 @@
       "backgroundColor": "transparent",
       "boundElements": [],
       "customData": {
+        "association": false,
+        "condition": "",
+        "default": false,
+        "direction": null,
         "message": false
       },
       "elbowed": true,
@@ -1125,6 +1147,10 @@
       "backgroundColor": "transparent",
       "boundElements": [],
       "customData": {
+        "association": false,
+        "condition": "",
+        "default": false,
+        "direction": null,
         "message": false
       },
       "elbowed": true,
@@ -1179,6 +1205,10 @@
       "backgroundColor": "transparent",
       "boundElements": [],
       "customData": {
+        "association": false,
+        "condition": "",
+        "default": false,
+        "direction": null,
         "message": false
       },
       "elbowed": true,
@@ -1241,6 +1271,10 @@
       "backgroundColor": "transparent",
       "boundElements": [],
       "customData": {
+        "association": false,
+        "condition": "",
+        "default": false,
+        "direction": null,
         "message": false
       },
       "elbowed": true,
@@ -1295,6 +1329,10 @@
       "backgroundColor": "transparent",
       "boundElements": [],
       "customData": {
+        "association": false,
+        "condition": "",
+        "default": false,
+        "direction": null,
         "message": false
       },
       "elbowed": true,
@@ -1349,6 +1387,10 @@
       "backgroundColor": "transparent",
       "boundElements": [],
       "customData": {
+        "association": false,
+        "condition": "",
+        "default": false,
+        "direction": null,
         "message": false
       },
       "elbowed": true,
@@ -1411,6 +1453,10 @@
       "backgroundColor": "transparent",
       "boundElements": [],
       "customData": {
+        "association": false,
+        "condition": "",
+        "default": false,
+        "direction": null,
         "message": false
       },
       "elbowed": true,
