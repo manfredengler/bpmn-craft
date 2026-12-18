@@ -73,36 +73,33 @@
 <rect x="1012" y="180" width="916" height="640" rx="10" fill="none" stroke="#3f3f46" stroke-width="1.5" stroke-dasharray="8 4 2 4"/>
 <text x="1020" y="198" font-size="12">Cobro</text>
 <circle cx="346" cy="140" r="18" fill="#e8f6ed" stroke="#2b7148" stroke-width="1.5" filter="url(#lift)"/>
-<text x="346" y="140" font-size="15" text-anchor="middle" dominant-baseline="central">✉</text>
+<path transform="translate(337 131) scale(0.0703125)" d="M224,48H32a8,8,0,0,0-8,8V192a16,16,0,0,0,16,16H216a16,16,0,0,0,16-16V56A8,8,0,0,0,224,48ZM203.43,64,128,133.15,52.57,64ZM216,192H40V74.19l82.59,75.71a8,8,0,0,0,10.82,0L216,74.19V192Z" fill="#2b7148"/>
 <text x="346" y="172" font-size="12" text-anchor="middle">Pedido recibido</text>
 <circle cx="346" cy="260" r="18" fill="#e8f6ed" stroke="#2b7148" stroke-width="1.5" filter="url(#lift)"/>
-<text x="346" y="260" font-size="15" text-anchor="middle" dominant-baseline="central">⬠</text>
 <text x="346" y="292" font-size="12" text-anchor="middle">Pedido por canal o fecha</text>
 <rect x="677" y="100" width="100" height="80" rx="10" fill="#e9effd" stroke="#325199" stroke-width="1.5" filter="url(#lift)"/>
-<text x="683" y="117" font-size="13">👤</text>
+<path transform="translate(682.5 105.5) scale(0.0546875)" d="M230.92,212c-15.23-26.33-38.7-45.21-66.09-54.16a72,72,0,1,0-73.66,0C63.78,166.78,40.31,185.66,25.08,212a8,8,0,1,0,13.85,8c18.84-32.56,52.14-52,89.07-52s70.23,19.44,89.07,52a8,8,0,1,0,13.85-8ZM72,96a56,56,0,1,1,56,56A56.06,56.06,0,0,1,72,96Z" fill="#325199"/>
 <text x="727" y="144" font-size="12" text-anchor="middle">Revisar pedido</text>
 <polygon points="977,115 1002,140 977,165 952,140" fill="#faf3e6" stroke="#856525" stroke-width="1.5"/>
 <circle cx="977" cy="140" r="10" fill="none" stroke="#856525" stroke-width="2.5"/>
 <text x="977" y="179" font-size="12" text-anchor="middle">¿Completo?</text>
 <rect x="1052" y="100" width="100" height="80" rx="10" fill="#e9effd" stroke="#325199" stroke-width="1.5" filter="url(#lift)"/>
-<text x="1058" y="117" font-size="13">✋</text>
+<path transform="translate(1057.5 105.5) scale(0.0546875)" d="M188,48a27.75,27.75,0,0,0-12,2.71V44a28,28,0,0,0-54.65-8.6A28,28,0,0,0,80,60v64l-3.82-6.13a28,28,0,0,0-48.6,27.82c16,33.77,28.93,57.72,43.72,72.69C86.24,233.54,103.2,240,128,240a88.1,88.1,0,0,0,88-88V76A28,28,0,0,0,188,48Zm12,104a72.08,72.08,0,0,1-72,72c-20.38,0-33.51-4.88-45.33-16.85C69.44,193.74,57.26,171,41.9,138.58a6.36,6.36,0,0,0-.3-.58,12,12,0,0,1,20.79-12,1.76,1.76,0,0,0,.14.23l18.67,30A8,8,0,0,0,96,152V60a12,12,0,0,1,24,0v60a8,8,0,0,0,16,0V44a12,12,0,0,1,24,0v76a8,8,0,0,0,16,0V76a12,12,0,0,1,24,0Z" fill="#325199"/>
 <text x="1102" y="144" font-size="12" text-anchor="middle">Pedir datos</text>
 <circle cx="1515" cy="140" r="18" fill="#fbf1e6" stroke="#8c5b26" stroke-width="1.5" filter="url(#lift)"/>
 <circle cx="1515" cy="140" r="15" fill="none" stroke="#8c5b26" stroke-width="1.5"/>
-<text x="1515" y="140" font-size="15" text-anchor="middle" dominant-baseline="central">➜</text>
 <text x="1515" y="172" font-size="12" text-anchor="middle">A revisión</text>
 <circle cx="346" cy="380" r="18" fill="#fbf1e6" stroke="#8c5b26" stroke-width="1.5" filter="url(#lift)"/>
 <circle cx="346" cy="380" r="15" fill="none" stroke="#8c5b26" stroke-width="1.5"/>
-<text x="346" y="380" font-size="15" text-anchor="middle" dominant-baseline="central">➜</text>
 <text x="346" y="412" font-size="12" text-anchor="middle">A revisión</text>
 <rect x="1052" y="220" width="100" height="80" rx="10" fill="#e9effd" stroke="#325199" stroke-width="1.5" filter="url(#lift)"/>
-<text x="1058" y="237" font-size="13">⚙</text>
+<path transform="translate(1057.5 225.5) scale(0.0546875)" d="M128,80a48,48,0,1,0,48,48A48.05,48.05,0,0,0,128,80Zm0,80a32,32,0,1,1,32-32A32,32,0,0,1,128,160Zm109.94-52.79a8,8,0,0,0-3.89-5.4l-29.83-17-.12-33.62a8,8,0,0,0-2.83-6.08,111.91,111.91,0,0,0-36.72-20.67,8,8,0,0,0-6.46.59L128,41.85,97.88,25a8,8,0,0,0-6.47-.6A112.1,112.1,0,0,0,54.73,45.15a8,8,0,0,0-2.83,6.07l-.15,33.65-29.83,17a8,8,0,0,0-3.89,5.4,106.47,106.47,0,0,0,0,41.56,8,8,0,0,0,3.89,5.4l29.83,17,.12,33.62a8,8,0,0,0,2.83,6.08,111.91,111.91,0,0,0,36.72,20.67,8,8,0,0,0,6.46-.59L128,214.15,158.12,231a7.91,7.91,0,0,0,3.9,1,8.09,8.09,0,0,0,2.57-.42,112.1,112.1,0,0,0,36.68-20.73,8,8,0,0,0,2.83-6.07l.15-33.65,29.83-17a8,8,0,0,0,3.89-5.4A106.47,106.47,0,0,0,237.94,107.21Zm-15,34.91-28.57,16.25a8,8,0,0,0-3,3c-.58,1-1.19,2.06-1.81,3.06a7.94,7.94,0,0,0-1.22,4.21l-.15,32.25a95.89,95.89,0,0,1-25.37,14.3L134,199.13a8,8,0,0,0-3.91-1h-.19c-1.21,0-2.43,0-3.64,0a8.08,8.08,0,0,0-4.1,1l-28.84,16.1A96,96,0,0,1,67.88,201l-.11-32.2a8,8,0,0,0-1.22-4.22c-.62-1-1.23-2-1.8-3.06a8.09,8.09,0,0,0-3-3.06l-28.6-16.29a90.49,90.49,0,0,1,0-28.26L61.67,97.63a8,8,0,0,0,3-3c.58-1,1.19-2.06,1.81-3.06a7.94,7.94,0,0,0,1.22-4.21l.15-32.25a95.89,95.89,0,0,1,25.37-14.3L122,56.87a8,8,0,0,0,4.1,1c1.21,0,2.43,0,3.64,0a8.08,8.08,0,0,0,4.1-1l28.84-16.1A96,96,0,0,1,188.12,55l.11,32.2a8,8,0,0,0,1.22,4.22c.62,1,1.23,2,1.8,3.06a8.09,8.09,0,0,0,3,3.06l28.6,16.29A90.49,90.49,0,0,1,222.9,142.12Z" fill="#325199"/>
 <text x="1102" y="264" font-size="12" text-anchor="middle">Validar pago</text>
 <circle cx="1515" cy="260" r="18" fill="#fce9e9" stroke="#8e3336" stroke-width="3.5" filter="url(#lift)"/>
-<text x="1515" y="260" font-size="15" text-anchor="middle" dominant-baseline="central">⚡</text>
+<path transform="translate(1506 251) scale(0.0703125)" d="M213.85,125.46l-112,120a8,8,0,0,1-13.69-7l14.66-73.33L45.19,143.49a8,8,0,0,1-3-13l112-120a8,8,0,0,1,13.69,7L153.18,90.9l57.63,21.61a8,8,0,0,1,3,12.95Z" fill="#8e3336"/>
 <text x="1515" y="292" font-size="12" text-anchor="middle">Pedido anulado</text>
 <rect x="1465" y="340" width="100" height="80" rx="10" fill="#e9effd" stroke="#325199" stroke-width="1.5" filter="url(#lift)"/>
-<text x="1471" y="357" font-size="13">✉</text>
+<path transform="translate(1470.5 345.5) scale(0.0546875)" d="M224,48H32a8,8,0,0,0-8,8V192a16,16,0,0,0,16,16H216a16,16,0,0,0,16-16V56A8,8,0,0,0,224,48Zm-8,144H40V74.19l82.59,75.71a8,8,0,0,0,10.82,0L216,74.19V192Z" fill="#325199"/>
 <text x="1515" y="384" font-size="12" text-anchor="middle">Avisar demora</text>
 <circle cx="1903" cy="140" r="18" fill="#fce9e9" stroke="#8e3336" stroke-width="3.5" filter="url(#lift)"/>
 <text x="1903" y="172" font-size="12" text-anchor="middle">Aviso enviado</text>
@@ -110,19 +107,19 @@
 <rect x="1206" y="464" width="618" height="240" rx="8" fill="none" stroke="#5e3d9a" stroke-width="1.5"/>
 <text x="1210" y="478" font-size="12">Reservar y cobrar</text>
 <circle cx="1903" cy="260" r="18" fill="#fce9e9" stroke="#8e3336" stroke-width="3.5" filter="url(#lift)"/>
-<text x="1903" y="260" font-size="15" text-anchor="middle" dominant-baseline="central">⏪</text>
+<path transform="translate(1894 251) scale(0.0703125)" d="M232,71.84V184.16a15.92,15.92,0,0,1-24.48,13.34L128,146.86v37.3a15.92,15.92,0,0,1-24.48,13.34L15.33,141.34a15.8,15.8,0,0,1,0-26.68L103.52,58.5A15.91,15.91,0,0,1,128,71.84v37.3L207.52,58.5A15.91,15.91,0,0,1,232,71.84Z" fill="#8e3336"/>
 <text x="1903" y="292" font-size="12" text-anchor="middle">Revertir</text>
 <polygon points="1903,807 1928,832 1903,857 1878,832" fill="#faf3e6" stroke="#856525" stroke-width="1.5"/>
 <path d="M1903 821V843M1892 832H1914" stroke="#856525" stroke-width="3"/>
 <rect x="1998" y="792" width="100" height="80" rx="10" fill="#f2ebfd" stroke="#5e3d9a" stroke-width="1.5" filter="url(#lift)"/>
-<text x="2048" y="866" font-size="13" text-anchor="middle">➕</text>
+<rect x="2043" y="857" width="10" height="10" fill="none" stroke="#5e3d9a"/><path d="M2045 862h6M2048 859v6" fill="none" stroke="#5e3d9a" stroke-width="1.5"/>
 <text x="2048" y="836" font-size="12" text-anchor="middle">Facturar</text>
 <rect x="1998" y="960" width="100" height="80" rx="10" fill="#e9effd" stroke="#325199" stroke-width="1.5" filter="url(#lift)"/>
-<text x="2004" y="977" font-size="13">📋</text>
-<text x="2048" y="1034" font-size="13" text-anchor="middle">↻</text>
+<path transform="translate(2003.5 965.5) scale(0.0546875)" d="M224,48H32a8,8,0,0,0-8,8V192a16,16,0,0,0,16,16H216a16,16,0,0,0,16-16V56A8,8,0,0,0,224,48ZM40,112H80v32H40Zm56,0H216v32H96ZM216,64V96H40V64ZM40,160H80v32H40Zm176,32H96V160H216v32Z" fill="#325199"/>
+<path transform="translate(2042 1024) scale(0.046875)" d="M240,56v48a8,8,0,0,1-8,8H184a8,8,0,0,1,0-16H211.4L184.81,71.64l-.25-.24a80,80,0,1,0-1.67,114.78,8,8,0,0,1,11,11.63A95.44,95.44,0,0,1,128,224h-1.32A96,96,0,1,1,195.75,60L224,85.8V56a8,8,0,1,1,16,0Z" fill="#325199"/>
 <text x="2048" y="1004" font-size="12" text-anchor="middle">Calcular envío</text>
 <rect x="1978" y="1104" width="140" height="248" rx="10" fill="none" stroke="#5e3d9a" stroke-width="1.5"/>
-<text x="2048" y="1346" font-size="13" text-anchor="middle">~</text>
+<path d="M2043 1342q2.5 -4 5 0t5 0" fill="none" stroke="#5e3d9a" stroke-width="1.5"/>
 <text x="1986" y="1122" font-size="12">Preparar envío</text>
 <polygon points="2193,807 2218,832 2193,857 2168,832" fill="#faf3e6" stroke="#856525" stroke-width="1.5"/>
 <path d="M2185 824L2201 840M2201 824L2185 840M2193 821V843M2182 832H2204" stroke="#856525" stroke-width="3"/>
@@ -134,25 +131,23 @@
 <text x="2404" y="836" font-size="12" text-anchor="middle">Despachar</text>
 <circle cx="2522" cy="832" r="18" fill="#fbf1e6" stroke="#8c5b26" stroke-width="1.5" filter="url(#lift)"/>
 <circle cx="2522" cy="832" r="15" fill="none" stroke="#8c5b26" stroke-width="1.5"/>
-<text x="2522" y="832" font-size="15" text-anchor="middle" dominant-baseline="central">✚</text>
 <text x="2522" y="864" font-size="12" text-anchor="middle">Confirmaciones</text>
 <polygon points="2615,807 2640,832 2615,857 2590,832" fill="#faf3e6" stroke="#856525" stroke-width="1.5"/>
 <circle cx="2615" cy="832" r="12" fill="none" stroke="#856525" stroke-width="1.5"/>
 <circle cx="2615" cy="832" r="9" fill="none" stroke="#856525" stroke-width="1.5"/>
 <polygon points="2615,825.5 2621.1818673559187,829.9913895365628 2618.820604139901,837.2586104634372 2611.179395860099,837.2586104634372 2608.8181326440813,829.9913895365628" fill="none" stroke="#856525" stroke-width="1.5"/>
 <rect x="2690" y="792" width="100" height="80" rx="10" fill="#e9effd" stroke="#325199" stroke-width="1.5" filter="url(#lift)"/>
-<text x="2696" y="809" font-size="13">📨</text>
+<path transform="translate(2695.5 797.5) scale(0.0546875)" d="M224,48H32a8,8,0,0,0-8,8V192a16,16,0,0,0,16,16H216a16,16,0,0,0,16-16V56A8,8,0,0,0,224,48ZM203.43,64,128,133.15,52.57,64ZM216,192H40V74.19l82.59,75.71a8,8,0,0,0,10.82,0L216,74.19V192Z" fill="#325199"/>
 <text x="2740" y="836" font-size="12" text-anchor="middle">Recibir confirmación</text>
 <circle cx="2858" cy="832" r="18" fill="#fce9e9" stroke="#8e3336" stroke-width="3.5" filter="url(#lift)"/>
-<text x="2858" y="832" font-size="15" text-anchor="middle" dominant-baseline="central">✉</text>
+<path transform="translate(2849 823) scale(0.0703125)" d="M224,48H32a8,8,0,0,0-8,8V192a16,16,0,0,0,16,16H216a16,16,0,0,0,16-16V56A8,8,0,0,0,224,48Zm-8,144H40V74.19l82.59,75.71a8,8,0,0,0,10.82,0L216,74.19V192Z" fill="#8e3336"/>
 <text x="2858" y="864" font-size="12" text-anchor="middle">Entregado</text>
 <circle cx="2740" cy="1000" r="18" fill="#fbf1e6" stroke="#8c5b26" stroke-width="1.5" filter="url(#lift)"/>
 <circle cx="2740" cy="1000" r="15" fill="none" stroke="#8c5b26" stroke-width="1.5"/>
-<text x="2740" y="1000" font-size="15" text-anchor="middle" dominant-baseline="central">🕓</text>
+<path transform="translate(2731 991) scale(0.0703125)" d="M128,24A104,104,0,1,0,232,128,104.11,104.11,0,0,0,128,24Zm0,192a88,88,0,1,1,88-88A88.1,88.1,0,0,1,128,216Zm64-88a8,8,0,0,1-8,8H128a8,8,0,0,1-8-8V72a8,8,0,0,1,16,0v48h48A8,8,0,0,1,192,128Z" fill="#8c5b26"/>
 <text x="2740" y="1032" font-size="12" text-anchor="middle">7 días</text>
 <circle cx="2858" cy="1000" r="18" fill="#fbf1e6" stroke="#8c5b26" stroke-width="1.5" filter="url(#lift)"/>
 <circle cx="2858" cy="1000" r="15" fill="none" stroke="#8c5b26" stroke-width="1.5"/>
-<text x="2858" y="1000" font-size="15" text-anchor="middle" dominant-baseline="central">⇧</text>
 <text x="2858" y="1032" font-size="12" text-anchor="middle">Escalar</text>
 <circle cx="2944" cy="832" r="18" fill="#fce9e9" stroke="#8e3336" stroke-width="3.5" filter="url(#lift)"/>
 <circle cx="2944" cy="832" r="11" fill="#8e3336"/>
@@ -172,7 +167,7 @@
 <path d="M814 240H802V280H814" fill="none" stroke="#3f3f46" stroke-width="1.5"/>
 <text x="808" y="264" font-size="12" text-anchor="start">Revisar en menos de 24 h</text>
 <rect x="296" y="1188" width="100" height="80" rx="10" fill="#e9effd" stroke="#325199" stroke-width="1.5" filter="url(#lift)"/>
-<text x="302" y="1205" font-size="13">📨</text>
+<path transform="translate(301.5 1193.5) scale(0.0546875)" d="M224,48H32a8,8,0,0,0-8,8V192a16,16,0,0,0,16,16H216a16,16,0,0,0,16-16V56A8,8,0,0,0,224,48ZM203.43,64,128,133.15,52.57,64ZM216,192H40V74.19l82.59,75.71a8,8,0,0,0,10.82,0L216,74.19V192Z" fill="#325199"/>
 <circle cx="308.5" cy="1200.5" r="9" fill="none" stroke="#325199" stroke-width="1"/>
 <text x="346" y="1232" font-size="12" text-anchor="middle">Recibir reclamo</text>
 <circle cx="727" cy="832" r="18" fill="#fce9e9" stroke="#8e3336" stroke-width="3.5" filter="url(#lift)"/>
@@ -183,11 +178,11 @@
 <text x="346" y="1456" font-size="12" text-anchor="middle">Pago y firma</text>
 <circle cx="727" cy="1000" r="18" fill="#fbf1e6" stroke="#8c5b26" stroke-width="1.5" filter="url(#lift)"/>
 <circle cx="727" cy="1000" r="15" fill="none" stroke="#8c5b26" stroke-width="1.5"/>
-<text x="727" y="1000" font-size="15" text-anchor="middle" dominant-baseline="central">✉</text>
+<path transform="translate(718 991) scale(0.0703125)" d="M224,48H32a8,8,0,0,0-8,8V192a16,16,0,0,0,16,16H216a16,16,0,0,0,16-16V56A8,8,0,0,0,224,48ZM203.43,64,128,133.15,52.57,64ZM216,192H40V74.19l82.59,75.71a8,8,0,0,0,10.82,0L216,74.19V192Z" fill="#8c5b26"/>
 <text x="727" y="1032" font-size="12" text-anchor="middle">Pago recibido</text>
 <circle cx="727" cy="1228" r="18" fill="#fbf1e6" stroke="#8c5b26" stroke-width="1.5" filter="url(#lift)"/>
 <circle cx="727" cy="1228" r="15" fill="none" stroke="#8c5b26" stroke-width="1.5"/>
-<text x="727" y="1228" font-size="15" text-anchor="middle" dominant-baseline="central">✉</text>
+<path transform="translate(718 1219) scale(0.0703125)" d="M224,48H32a8,8,0,0,0-8,8V192a16,16,0,0,0,16,16H216a16,16,0,0,0,16-16V56A8,8,0,0,0,224,48ZM203.43,64,128,133.15,52.57,64ZM216,192H40V74.19l82.59,75.71a8,8,0,0,0,10.82,0L216,74.19V192Z" fill="#8c5b26"/>
 <text x="727" y="1260" font-size="12" text-anchor="middle">Firma recibida</text>
 <circle cx="977" cy="832" r="18" fill="#fce9e9" stroke="#8e3336" stroke-width="3.5" filter="url(#lift)"/>
 <text x="977" y="864" font-size="12" text-anchor="middle">Pagado</text>
@@ -195,56 +190,52 @@
 <text x="977" y="1032" font-size="12" text-anchor="middle">Firmado</text>
 <circle cx="1120" cy="300" r="18" fill="#fbf1e6" stroke="#8c5b26" stroke-width="1.5" filter="url(#lift)"/>
 <circle cx="1120" cy="300" r="15" fill="none" stroke="#8c5b26" stroke-width="1.5"/>
-<text x="1120" y="300" font-size="15" text-anchor="middle" dominant-baseline="central">⚡</text>
+<path transform="translate(1111 291) scale(0.0703125)" d="M215.79,118.17a8,8,0,0,0-5-5.66L153.18,90.9l14.66-73.33a8,8,0,0,0-13.69-7l-112,120a8,8,0,0,0,3,13l57.63,21.61L88.16,238.43a8,8,0,0,0,13.69,7l112-120A8,8,0,0,0,215.79,118.17ZM109.37,214l10.47-52.38a8,8,0,0,0-5-9.06L62,132.71l84.62-90.66L136.16,94.43a8,8,0,0,0,5,9.06l52.8,19.8Z" fill="#8c5b26"/>
 <text x="1120" y="332" font-size="12" text-anchor="middle">Pago rechazado</text>
 <circle cx="1074" cy="300" r="18" fill="#fbf1e6" stroke="#8c5b26" stroke-width="1.5" stroke-dasharray="5 3" filter="url(#lift)"/>
 <circle cx="1074" cy="300" r="15" fill="none" stroke="#8c5b26" stroke-width="1.5" stroke-dasharray="5 3"/>
-<text x="1074" y="300" font-size="15" text-anchor="middle" dominant-baseline="central">🕓</text>
+<path transform="translate(1065 291) scale(0.0703125)" d="M128,24A104,104,0,1,0,232,128,104.11,104.11,0,0,0,128,24Zm0,192a88,88,0,1,1,88-88A88.1,88.1,0,0,1,128,216Zm64-88a8,8,0,0,1-8,8H128a8,8,0,0,1-8-8V72a8,8,0,0,1,16,0v48h48A8,8,0,0,1,192,128Z" fill="#8c5b26"/>
 <text x="1074" y="332" font-size="12" text-anchor="middle">2 h</text>
 <circle cx="1796" cy="708" r="18" fill="#fbf1e6" stroke="#8c5b26" stroke-width="1.5" filter="url(#lift)"/>
 <circle cx="1796" cy="708" r="15" fill="none" stroke="#8c5b26" stroke-width="1.5"/>
-<text x="1796" y="708" font-size="15" text-anchor="middle" dominant-baseline="central">✕</text>
 <text x="1796" y="740" font-size="12" text-anchor="middle">Cancelado</text>
 <circle cx="1272" cy="528" r="18" fill="#e8f6ed" stroke="#2b7148" stroke-width="1.5" filter="url(#lift)"/>
 <rect x="1372" y="488" width="100" height="80" rx="10" fill="#e9effd" stroke="#325199" stroke-width="1.5" filter="url(#lift)"/>
-<text x="1378" y="505" font-size="13">📜</text>
-<text x="1422" y="562" font-size="13" text-anchor="middle">⦀</text>
+<path transform="translate(1377.5 493.5) scale(0.0546875)" d="M96,104a8,8,0,0,1,8-8h64a8,8,0,0,1,0,16H104A8,8,0,0,1,96,104Zm8,40h64a8,8,0,0,0,0-16H104a8,8,0,0,0,0,16Zm128,48a32,32,0,0,1-32,32H88a32,32,0,0,1-32-32V64a16,16,0,0,0-32,0c0,5.74,4.83,9.62,4.88,9.66h0A8,8,0,0,1,24,88a7.89,7.89,0,0,1-4.79-1.61h0C18.05,85.54,8,77.61,8,64A32,32,0,0,1,40,32H176a32,32,0,0,1,32,32V168h8a8,8,0,0,1,4.8,1.6C222,170.46,232,178.39,232,192ZM96.26,173.48A8.07,8.07,0,0,1,104,168h88V64a16,16,0,0,0-16-16H67.69A31.71,31.71,0,0,1,72,64V192a16,16,0,0,0,32,0c0-5.74-4.83-9.62-4.88-9.66A7.82,7.82,0,0,1,96.26,173.48ZM216,192a12.58,12.58,0,0,0-3.23-8h-94a26.92,26.92,0,0,1,1.21,8,31.82,31.82,0,0,1-4.29,16H200A16,16,0,0,0,216,192Z" fill="#325199"/>
+<path d="M1418.5 553v10M1422 553v10M1425.5 553v10" fill="none" stroke="#325199" stroke-width="1.5"/>
 <text x="1422" y="532" font-size="12" text-anchor="middle">Reservar stock</text>
 <polygon points="1547,503 1572,528 1547,553 1522,528" fill="#faf3e6" stroke="#856525" stroke-width="1.5"/>
 <path d="M1539 520L1555 536M1555 520L1539 536" stroke="#856525" stroke-width="3"/>
 <text x="1547" y="567" font-size="12" text-anchor="middle">¿Hay stock?</text>
 <rect x="1622" y="488" width="100" height="80" rx="10" fill="#e9effd" stroke="#325199" stroke-width="1.5" filter="url(#lift)"/>
-<text x="1672" y="562" font-size="13" text-anchor="middle">≡</text>
+<path d="M1667 554.5h10M1667 558h10M1667 561.5h10" fill="none" stroke="#325199" stroke-width="1.5"/>
 <text x="1672" y="532" font-size="12" text-anchor="middle">Cobrar</text>
 <rect x="1222" y="608" width="100" height="80" rx="10" fill="#e9effd" stroke="#325199" stroke-width="1.5" filter="url(#lift)"/>
-<text x="1272" y="682" font-size="13" text-anchor="middle">⏪</text>
+<path transform="translate(1266 672) scale(0.046875)" d="M223.77,58a16,16,0,0,0-16.25.53L128,109.14V71.84A15.91,15.91,0,0,0,103.52,58.5L15.33,114.66a15.8,15.8,0,0,0,0,26.68l88.19,56.16A15.91,15.91,0,0,0,128,184.16v-37.3l79.52,50.64A15.91,15.91,0,0,0,232,184.16V71.84A15.83,15.83,0,0,0,223.77,58ZM112,183.93,24.18,128,112,72.06Zm104,0L128.18,128,216,72.06Z" fill="#325199"/>
 <text x="1272" y="652" font-size="12" text-anchor="middle">Devolver pago</text>
 <circle cx="1790" cy="528" r="18" fill="#fce9e9" stroke="#8e3336" stroke-width="3.5" filter="url(#lift)"/>
 <circle cx="1672" cy="648" r="18" fill="#fce9e9" stroke="#8e3336" stroke-width="3.5" filter="url(#lift)"/>
-<text x="1672" y="648" font-size="15" text-anchor="middle" dominant-baseline="central">✕</text>
 <text x="1672" y="680" font-size="12" text-anchor="middle">Sin stock</text>
 <rect x="1998" y="1132" width="100" height="80" rx="10" fill="#e9effd" stroke="#325199" stroke-width="1.5" filter="url(#lift)"/>
 <text x="2048" y="1176" font-size="12" text-anchor="middle">Embalar</text>
 <rect x="1998" y="1252" width="100" height="80" rx="10" fill="#e9effd" stroke="#325199" stroke-width="1.5" filter="url(#lift)"/>
 <text x="2048" y="1296" font-size="12" text-anchor="middle">Etiquetar</text>
 <circle cx="228" cy="836" r="18" fill="#e8f6ed" stroke="#2b7148" stroke-width="1.5" stroke-dasharray="5 3" filter="url(#lift)"/>
-<text x="228" y="836" font-size="15" text-anchor="middle" dominant-baseline="central">📄</text>
+<path transform="translate(219 827) scale(0.0703125)" d="M213.66,82.34l-56-56A8,8,0,0,0,152,24H56A16,16,0,0,0,40,40V216a16,16,0,0,0,16,16H200a16,16,0,0,0,16-16V88A8,8,0,0,0,213.66,82.34ZM160,51.31,188.69,80H160ZM200,216H56V40h88V88a8,8,0,0,0,8,8h48V216Zm-32-80a8,8,0,0,1-8,8H96a8,8,0,0,1,0-16h64A8,8,0,0,1,168,136Zm0,32a8,8,0,0,1-8,8H96a8,8,0,0,1,0-16h64A8,8,0,0,1,168,168Z" fill="#2b7148"/>
 <text x="228" y="868" font-size="12" text-anchor="middle">Cliente cancela</text>
 <rect x="296" y="796" width="100" height="80" rx="10" fill="#e9effd" stroke="#325199" stroke-width="1.5" filter="url(#lift)"/>
 <text x="346" y="840" font-size="12" text-anchor="middle">Registrar cancelación</text>
 <circle cx="464" cy="836" r="18" fill="#fce9e9" stroke="#8e3336" stroke-width="3.5" filter="url(#lift)"/>
-<text x="464" y="836" font-size="15" text-anchor="middle" dominant-baseline="central">🔺</text>
+<path transform="translate(455 827) scale(0.0703125)" d="M236.78,211.81A24.34,24.34,0,0,1,215.45,224H40.55a24.34,24.34,0,0,1-21.33-12.19,23.51,23.51,0,0,1,0-23.72L106.65,36.22a24.76,24.76,0,0,1,42.7,0L236.8,188.09A23.51,23.51,0,0,1,236.78,211.81Z" fill="#8e3336"/>
 <text x="464" y="868" font-size="12" text-anchor="middle">Cancelación avisada</text>
 <circle cx="228" cy="1004" r="18" fill="#e8f6ed" stroke="#2b7148" stroke-width="1.5" filter="url(#lift)"/>
-<text x="228" y="1004" font-size="15" text-anchor="middle" dominant-baseline="central">⇧</text>
 <text x="228" y="1036" font-size="12" text-anchor="middle">Escalado</text>
 <rect x="296" y="964" width="100" height="80" rx="10" fill="#e9effd" stroke="#325199" stroke-width="1.5" filter="url(#lift)"/>
-<text x="302" y="981" font-size="13">👤</text>
+<path transform="translate(301.5 969.5) scale(0.0546875)" d="M230.92,212c-15.23-26.33-38.7-45.21-66.09-54.16a72,72,0,1,0-73.66,0C63.78,166.78,40.31,185.66,25.08,212a8,8,0,1,0,13.85,8c18.84-32.56,52.14-52,89.07-52s70.23,19.44,89.07,52a8,8,0,1,0,13.85-8ZM72,96a56,56,0,1,1,56,56A56.06,56.06,0,0,1,72,96Z" fill="#325199"/>
 <text x="346" y="1008" font-size="12" text-anchor="middle">Atender escalamiento</text>
 <circle cx="464" cy="1004" r="18" fill="#fce9e9" stroke="#8e3336" stroke-width="3.5" filter="url(#lift)"/>
-<text x="464" y="1004" font-size="15" text-anchor="middle" dominant-baseline="central">⬠</text>
 <text x="464" y="1036" font-size="12" text-anchor="middle">Avisos enviados</text>
 <circle cx="1690" cy="568" r="18" fill="#fbf1e6" stroke="#8c5b26" stroke-width="1.5" filter="url(#lift)"/>
 <circle cx="1690" cy="568" r="15" fill="none" stroke="#8c5b26" stroke-width="1.5"/>
-<text x="1690" y="568" font-size="15" text-anchor="middle" dominant-baseline="central">⏪</text>
+<path transform="translate(1681 559) scale(0.0703125)" d="M223.77,58a16,16,0,0,0-16.25.53L128,109.14V71.84A15.91,15.91,0,0,0,103.52,58.5L15.33,114.66a15.8,15.8,0,0,0,0,26.68l88.19,56.16A15.91,15.91,0,0,0,128,184.16v-37.3l79.52,50.64A15.91,15.91,0,0,0,232,184.16V71.84A15.83,15.83,0,0,0,223.77,58ZM112,183.93,24.18,128,112,72.06Zm104,0L128.18,128,216,72.06Z" fill="#8c5b26"/>
 </svg>

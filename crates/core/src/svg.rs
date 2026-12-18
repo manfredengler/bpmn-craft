@@ -210,10 +210,8 @@ fn outline(n: &crate::Node, r: crate::Rect, expanded: bool) -> String {
         if n.event == Some(crate::Trigger::Terminate) {
             body += &format!("<circle cx=\"{cx}\" cy=\"{cy}\" r=\"11\" fill=\"#222\"/>\n");
         } else if let Some(t) = n.event {
-            body += &format!(
-                "<text x=\"{cx}\" y=\"{cy}\" font-size=\"15\" text-anchor=\"middle\" dominant-baseline=\"central\">{}</text>\n",
-                t.marker()
-            );
+            let throws = matches!(k, Kind::IntermediateThrowEvent | Kind::EndEvent);
+            body += &icon(t.marker(), throws, cx, cy, 18.0);
         }
     } else if k.is_gateway() {
         body += &format!(
@@ -284,32 +282,54 @@ fn activity(n: &crate::Node, r: crate::Rect, expanded: bool) -> String {
             h - 8.0
         );
     }
-    if !k.marker().is_empty() {
-        body += &format!("<text x=\"{}\" y=\"{}\" font-size=\"13\">{}</text>\n", x + 6.0, y + 17.0, k.marker());
-    }
+    body += &icon(k.marker(), k == Kind::SendTask, x + 12.5, y + 12.5, 14.0);
     if n.instantiate {
         // A receive task that starts the process: its envelope inside a start event's ring.
         body += &format!("<circle cx=\"{}\" cy=\"{}\" r=\"9\" fill=\"none\" stroke=\"#222\" stroke-width=\"1\"/>\n", x + 12.5, y + 12.5);
     }
-    let mut marks: Vec<&str> = Vec::new();
-    if let Some(r) = n.repeat {
-        marks.push(match r {
-            crate::Repeat::Loop => "↻",
-            crate::Repeat::Parallel => "⦀",
-            crate::Repeat::Sequential => "≡",
-        });
-    }
+    // Along the bottom edge, centred, as the editor draws them.
+    let mut marks: Vec<u8> = Vec::new();
+    marks.extend(n.repeat.map(|r| match r {
+        crate::Repeat::Loop => b'l',
+        crate::Repeat::Parallel => b'p',
+        crate::Repeat::Sequential => b's',
+    }));
     if k.is_subprocess() && !expanded {
-        marks.push("➕");
+        marks.push(b'+');
     }
     if k == Kind::AdHocSubProcess {
-        marks.push("~");
+        marks.push(b'~');
     }
     if n.compensation {
-        marks.push("⏪");
+        marks.push(b'c');
     }
-    if !marks.is_empty() {
-        body += &format!("<text x=\"{cx}\" y=\"{}\" font-size=\"13\" text-anchor=\"middle\">{}</text>\n", y + h - 6.0, marks.join(" "));
+    let my = y + h - 10.0;
+    let x0 = cx - marks.len() as f64 * 7.0 + 7.0;
+    for (i, m) in marks.into_iter().enumerate() {
+        let mx = x0 + i as f64 * 14.0;
+        let line = "fill=\"none\" stroke=\"#222\" stroke-width=\"1.5\"";
+        body += &match m {
+            b'l' => icon("arrow-clockwise", false, mx, my, 12.0),
+            b'p' => format!("<path d=\"M{} {}v10M{mx} {}v10M{} {}v10\" {line}/>\n", mx - 3.5, my - 5.0, my - 5.0, mx + 3.5, my - 5.0),
+            b's' => format!("<path d=\"M{} {}h10M{} {my}h10M{} {}h10\" {line}/>\n", mx - 5.0, my - 3.5, mx - 5.0, mx - 5.0, my + 3.5),
+            b'+' => format!(
+                "<rect x=\"{}\" y=\"{}\" width=\"10\" height=\"10\" fill=\"none\" stroke=\"#222\"/><path d=\"M{} {my}h6M{mx} {}v6\" {line}/>\n",
+                mx - 5.0,
+                my - 5.0,
+                mx - 3.0,
+                my - 3.0
+            ),
+            b'~' => format!("<path d=\"M{} {my}q2.5 -4 5 0t5 0\" {line}/>\n", mx - 5.0),
+            _ => icon("rewind", false, mx, my, 12.0),
+        };
     }
     body
+}
+
+/// A Phosphor icon of `size` centred on (`cx`, `cy`), in the outline colour; nothing for an empty name.
+fn icon(name: &str, filled: bool, cx: f64, cy: f64, size: f64) -> String {
+    crate::icons::path(name, filled).map_or_else(String::new, |d| {
+        let s = size / 256.0;
+        format!("<path transform=\"translate({} {}) scale({s})\" d=\"{d}\" fill=\"#222\"/>\n", cx - size / 2.0, cy - size / 2.0)
+    })
 }

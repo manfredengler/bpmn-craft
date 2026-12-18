@@ -721,7 +721,7 @@ impl Editor {
             }
             ui.label(egui::RichText::new(title.replace("{}", &these.len().to_string())).strong().color(color));
             for i in these {
-                let mark = if sev == core::Severity::Error { "✖" } else { "⚠" };
+                let mark = if sev == core::Severity::Error { egui_phosphor::regular::X_CIRCLE } else { egui_phosphor::regular::WARNING };
                 let text = egui::RichText::new(format!("{mark} {}", i.text(lang())));
                 let text = if sev == core::Severity::Error { text.color(color).strong() } else { text.color(color) };
                 if ui.add(egui::Label::new(text).wrap().sense(Sense::click())).clicked() {
@@ -927,33 +927,36 @@ impl Editor {
         ui.horizontal_wrapped(|ui| {
             ui.label(egui::RichText::new("bpmn-craft").strong().size(15.0));
             ui.add_space(6.0);
-            if ui.button(t("Nuevo", "New")).clicked() && self.may_discard() {
+            use egui_phosphor::regular as ph;
+            if tool(ui, true, ph::FILE_PLUS, t("Nuevo", "New")).clicked() && self.may_discard() {
                 self.new_doc();
             }
-            if ui.button(t("Abrir…", "Open…")).on_hover_text("⌘/Ctrl+O").clicked() {
+            if tool(ui, true, ph::FOLDER_OPEN, t("Abrir…", "Open…")).on_hover_text("⌘/Ctrl+O").clicked() {
                 self.open_dialog();
             }
             // The one primary action: filled with the accent.
-            let save = egui::Button::new(egui::RichText::new(t("Guardar", "Save")).color(Color32::WHITE)).fill(self.prefs.accent());
-            if ui.add(save).on_hover_text("⌘/Ctrl+S").clicked() {
+            let label = t("Guardar", "Save");
+            let save = egui::Button::new(egui::RichText::new(format!("{} {label}", ph::FLOPPY_DISK)).color(Color32::WHITE))
+                .fill(self.prefs.accent());
+            let save = ui.add(save);
+            save.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
+            if save.on_hover_text("⌘/Ctrl+S").clicked() {
                 self.save();
             }
-            if ui
-                .button(t("Guardar como…", "Save as…"))
+            if tool(ui, true, ph::FLOPPY_DISK_BACK, t("Guardar como…", "Save as…"))
                 .on_hover_text(t("BPMN, Mermaid, Excalidraw, n8n o SVG", "BPMN, Mermaid, Excalidraw, n8n or SVG"))
                 .clicked()
             {
                 self.save_as();
             }
             ui.separator();
-            if ui.add_enabled(!self.undo.is_empty(), egui::Button::new(t("Deshacer", "Undo"))).on_hover_text("⌘/Ctrl+Z").clicked() {
+            if tool(ui, !self.undo.is_empty(), ph::ARROW_COUNTER_CLOCKWISE, t("Deshacer", "Undo")).on_hover_text("⌘/Ctrl+Z").clicked() {
                 self.undo();
             }
-            if ui.add_enabled(!self.redo.is_empty(), egui::Button::new(t("Rehacer", "Redo"))).on_hover_text("⌘/Ctrl+Shift+Z").clicked() {
+            if tool(ui, !self.redo.is_empty(), ph::ARROW_CLOCKWISE, t("Rehacer", "Redo")).on_hover_text("⌘/Ctrl+Shift+Z").clicked() {
                 self.redo();
             }
-            if ui
-                .button("➕ Pool")
+            if tool(ui, true, ph::PLUS, "Pool")
                 .on_hover_text(t(
                     "Participante. El primero contiene todo lo que ya hay",
                     "Participant. The first one takes in everything already there",
@@ -963,8 +966,7 @@ impl Editor {
                 self.snapshot();
                 self.sel = Sel::Container(self.doc.add_pool(""));
             }
-            if ui
-                .button(t("➕ Carril", "➕ Lane"))
+            if tool(ui, true, ph::PLUS, t("Carril", "Lane"))
                 .on_hover_text(t(
                     "En el pool seleccionado, o en el primero (lo crea si no hay)",
                     "In the selected pool, or the first one (created if there is none)",
@@ -974,8 +976,7 @@ impl Editor {
                 self.add_lane();
             }
             ui.separator();
-            if ui
-                .button(t("Ordenar", "Arrange"))
+            if tool(ui, true, ph::TREE_STRUCTURE, t("Ordenar", "Arrange"))
                 .on_hover_text(t(
                     "Acomoda todo de izquierda a derecha, carril por carril",
                     "Lays everything out left to right, lane by lane",
@@ -986,7 +987,7 @@ impl Editor {
                 self.doc.relayout();
                 self.fit_pending = true;
             }
-            if ui.button(t("Ajustar vista", "Fit view")).clicked() {
+            if tool(ui, true, ph::CORNERS_OUT, t("Ajustar vista", "Fit view")).clicked() {
                 self.fit(view);
             }
             ui.separator();
@@ -1252,8 +1253,7 @@ impl Editor {
         }
         ui.horizontal(|ui| {
             if lane
-                && ui
-                    .button(t("➕ Subcarril", "➕ Sublane"))
+                && tool(ui, true, egui_phosphor::regular::PLUS, t("Subcarril", "Sublane"))
                     .on_hover_text(t(
                         "Divide este carril; el primer subcarril se queda con sus elementos",
                         "Splits this lane; the first sublane keeps its elements",
@@ -2085,7 +2085,8 @@ fn draw_node(
             painter.rect_stroke(rect.shrink(4.0 * zoom), 8.0 * zoom, Stroke::new(1.0, stroke.color), StrokeKind::Inside);
         }
         if !k.marker().is_empty() {
-            painter.text(rect.min + vec2(6.0, 4.0) * zoom, Align2::LEFT_TOP, k.marker(), FontId::proportional(13.0 * zoom), ink);
+            let at = rect.min + vec2(12.5, 12.5) * zoom;
+            painter.text(at, Align2::CENTER_CENTER, style::icon(k.marker()), style::icon_font(14.0 * zoom, k == Kind::SendTask), ink);
         }
         if n.instantiate {
             // Starts the process: its marker inside a start event's ring.
@@ -2112,6 +2113,13 @@ fn draw_node(
         let g = painter.layout(format!("[{}]", n.state), FontId::proportional(11.0 * zoom), ink, 140.0 * zoom);
         painter.galley(pos2(c.x - g.size().x / 2.0, below), g, ink);
     }
+}
+
+/// A button with a Phosphor icon before its text; assistive technology reads only the text.
+fn tool(ui: &mut egui::Ui, enabled: bool, icon: &str, label: &str) -> egui::Response {
+    let r = ui.add_enabled(enabled, egui::Button::new(format!("{icon} {label}")));
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, label));
+    r
 }
 
 /// A section title: small, semibold and quieter than the content under it.
@@ -2245,7 +2253,7 @@ fn draw_trigger(painter: &egui::Painter, c: Pos2, r: f32, t: core::Trigger, ink:
             poly(&[(-0.48, -0.13), (0.48, -0.13), (0.48, 0.13), (-0.48, 0.13)]);
         }
         _ => {
-            painter.text(c, Align2::CENTER_CENTER, t.marker(), FontId::proportional(15.0 * zoom), ink);
+            painter.text(c, Align2::CENTER_CENTER, style::icon(t.marker()), style::icon_font(r, throws), ink);
         }
     }
 }
@@ -2318,7 +2326,8 @@ impl Editor {
     fn settings_menu(&mut self, ui: &mut egui::Ui) {
         // Open until a click outside: picking a font or a colour shows the result with the menu still there.
         let config = egui::containers::menu::MenuConfig::new().close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
-        egui::containers::menu::MenuButton::new(t("⚙ Configuración", "⚙ Settings")).config(config).ui(ui, |ui| {
+        let label = t("Configuración", "Settings");
+        let (r, _) = egui::containers::menu::MenuButton::new(format!("{} {label}", egui_phosphor::regular::GEAR_SIX)).config(config).ui(ui, |ui| {
             section(ui, t("Idioma", "Language"));
             let mut pref = LANG_PREF.load(Ordering::Relaxed);
             for (i, label) in [t("Según el sistema", "Same as the system"), "Español", "English"].into_iter().enumerate() {
@@ -2357,6 +2366,7 @@ impl Editor {
                 });
             }
         });
+        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
     }
 
     /// The bundled font (default), an installed family or a font file.
@@ -2651,7 +2661,7 @@ mod tests {
                 h.run_steps(3);
                 bad.extend(overflows(&h, size, &format!("{} {sel:?}", if english { "en" } else { "es" })));
             }
-            h.get_by_label(t("⚙ Configuración", "⚙ Settings")).click();
+            h.get_by_label(t("Configuración", "Settings")).click();
             h.run_steps(3);
             bad.extend(overflows(&h, size, "configuración"));
         }
@@ -2673,7 +2683,7 @@ mod tests {
         };
         h.state_mut().fonts.system = Some(lib);
         h.state_mut().fonts.search = first.clone();
-        h.get_by_label("⚙ Configuración").click();
+        h.get_by_label("Configuración").click();
         h.run();
         h.get_by_label("Del sistema…").click();
         h.run_steps(2);
@@ -2690,7 +2700,7 @@ mod tests {
     fn settings_menu_offers_the_three_language_choices() {
         let mut h = Harness::builder().with_size(vec2(1280.0, 800.0)).build_ui_state(|ui, e: &mut Editor| e.draw(ui), editor());
         h.run();
-        h.get_by_label("⚙ Configuración").click();
+        h.get_by_label("Configuración").click();
         h.run();
         for choice in ["Según el sistema", "Español", "English"] {
             h.get_by_label(choice);
@@ -2863,9 +2873,9 @@ mod tests {
         assert!(h.state().doc.node(&user).is_none());
 
         // A pool with a lane, renamed in place.
-        h.get_by_label("➕ Pool").click();
+        h.get_by_role_and_label(egui::accesskit::Role::Button, "Pool").click();
         h.run_steps(3);
-        h.get_by_label("➕ Carril").click();
+        h.get_by_role_and_label(egui::accesskit::Role::Button, "Carril").click();
         h.run_steps(3);
         let lane = h.state().doc.lanes[0].id.clone();
         let strip = h.get_by_label(&format!("Carril {lane}")).rect();
@@ -3088,7 +3098,7 @@ mod tests {
         assert!(h.state_mut().save_to(p.clone()));
         assert!(core::history::list(&p).is_empty(), "off by default: saving replaces");
 
-        h.get_by_label("⚙ Configuración").click();
+        h.get_by_label("Configuración").click();
         h.run_steps(2);
         h.get_by_label("Guardar versiones anteriores").click();
         h.run_steps(2);
@@ -3242,14 +3252,14 @@ mod tests {
         h.run_steps(3);
         assert!(h.query_by_label("Flujo de mensaje").is_some());
 
-        h.get_by_label("➕ Pool").click();
+        h.get_by_role_and_label(egui::accesskit::Role::Button, "Pool").click();
         h.run_steps(3);
-        h.get_by_label("➕ Carril").click();
+        h.get_by_role_and_label(egui::accesskit::Role::Button, "Carril").click();
         h.run_steps(3);
         let lane = h.state().doc.lanes[0].id.clone();
         h.state_mut().sel = Sel::Container(lane.clone());
         h.run_steps(3);
-        h.get_by_label("➕ Subcarril").click();
+        h.get_by_role_and_label(egui::accesskit::Role::Button, "Subcarril").click();
         h.run_steps(3);
         let d = &h.state().doc;
         assert_eq!(d.sublanes(&lane).count(), 1);
@@ -3401,11 +3411,11 @@ mod tests {
     fn pool_and_lane_buttons_then_drop_into_the_other_lane() {
         let mut h = Harness::builder().with_size(vec2(1280.0, 800.0)).build_ui_state(|ui, e: &mut Editor| e.draw(ui), editor());
         h.run_steps(3);
-        h.get_by_label("➕ Pool").click();
+        h.get_by_role_and_label(egui::accesskit::Role::Button, "Pool").click();
         h.run_steps(3);
-        h.get_by_label("➕ Carril").click();
+        h.get_by_role_and_label(egui::accesskit::Role::Button, "Carril").click();
         h.run_steps(3);
-        h.get_by_label("➕ Carril").click();
+        h.get_by_role_and_label(egui::accesskit::Role::Button, "Carril").click();
         h.run_steps(3);
         let d = &h.state().doc;
         assert_eq!((d.pools.len(), d.lanes.len()), (1, 2));

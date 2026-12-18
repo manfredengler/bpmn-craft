@@ -178,8 +178,36 @@ pub fn install(ctx: &egui::Context, font: &Font, system: &mut Option<SystemFonts
         defs.font_data.insert("chosen".into(), Arc::new(data));
         defs.families.entry(FontFamily::Proportional).or_default().insert(0, "chosen".into());
     }
+    // Phosphor icons: outlined as a fallback of every text, filled as their own family.
+    egui_phosphor::add_to_fonts(&mut defs, egui_phosphor::Variant::Regular);
+    egui_phosphor::add_font_bytes_as_family(&mut defs, "phosphor-fill", egui_phosphor::Variant::Fill.font_bytes());
     ctx.set_fonts(defs);
     Ok(())
+}
+
+/// The glyph of a core icon name (`bpmn_craft_core::icons`), from the same Phosphor set.
+pub fn icon(name: &str) -> &'static str {
+    use egui_phosphor::regular as ph;
+    match name {
+        "user" => ph::USER,
+        "gear-six" => ph::GEAR_SIX,
+        "scroll" => ph::SCROLL,
+        "hand" => ph::HAND,
+        "envelope-simple" => ph::ENVELOPE_SIMPLE,
+        "table" => ph::TABLE,
+        "clock" => ph::CLOCK,
+        "triangle" => ph::TRIANGLE,
+        "lightning" => ph::LIGHTNING,
+        "file-text" => ph::FILE_TEXT,
+        "arrow-clockwise" => ph::ARROW_CLOCKWISE,
+        "rewind" => ph::REWIND,
+        _ => "",
+    }
+}
+
+/// The font for icons of `size`: outlined, or `filled` (throwing events, send tasks).
+pub fn icon_font(size: f32, filled: bool) -> egui::FontId {
+    egui::FontId::new(size, FontFamily::Name(if filled { "phosphor-fill" } else { "phosphor" }.into()))
 }
 
 #[cfg(test)]
