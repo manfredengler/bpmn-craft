@@ -28,6 +28,9 @@ Todo el estándar BPMN 2.0.2 de proceso y colaboración, elemento por elemento (
 - Un elemento nuevo sin conexión ya no aparece encima de otro: baja hasta encontrar lugar.
 - La selección por área parte donde se presionó el botón, no unos píxeles después.
 - Los grupos conservan su posición en Mermaid y n8n.
+- Los nombres con saltos de línea ya no se convierten en espacios al guardar en `.bpmn`.
+- Las asociaciones que apuntan a un `dataObject` (y no a su referencia dibujada) se conectan a la referencia.
+- Medición contra los 1010 archivos de la suite de interoperabilidad del OMG: todos abren y el 87 % queda igual tras guardar (antes 52 %). Detalle en [docs/compatibilidad.md](docs/compatibilidad.md).
 
 ### Cambiado
 
