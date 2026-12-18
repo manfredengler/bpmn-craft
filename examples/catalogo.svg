@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="3032" height="1672" viewBox="0 0 3032 1672" font-family="system-ui, sans-serif">
-<defs><marker id="arrow" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0L10,5L0,10z" fill="#222"/></marker><marker id="open" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0L10,5L0,10" fill="none" stroke="#222" stroke-width="1.5"/></marker></defs>
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0L10,5L0,10z" fill="#0e7490"/></marker><marker id="open" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0L10,5L0,10" fill="none" stroke="#0e7490" stroke-width="1.5"/></marker></defs>
 <rect width="100%" height="100%" fill="#fff"/>
 <rect x="100" y="70" width="2892" height="1402" fill="none" stroke="#222" stroke-width="1.5"/>
 <path d="M130 70V1472" stroke="#222" stroke-width="1.5"/>
@@ -13,62 +13,62 @@
 <rect x="130" y="756" width="2862" height="716" fill="none" stroke="#222" stroke-width="1.5"/>
 <path d="M160 756V1472" stroke="#222" stroke-width="1.5"/>
 <text x="149" y="1114" font-size="12" text-anchor="middle" transform="rotate(-90 149 1114)">Operaciones</text>
-<polyline points="346,1512 346,158" fill="none" stroke="#222" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#arrow)"/>
+<polyline points="346,1512 346,158" fill="none" stroke="#0e7490" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#arrow)"/>
 <text x="350" y="829" font-size="11" text-anchor="middle">Pedido</text>
-<polyline points="2858,850 2858,1512" fill="none" stroke="#222" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#arrow)"/>
+<polyline points="2858,850 2858,1512" fill="none" stroke="#0e7490" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#arrow)"/>
 <text x="2862" y="1175" font-size="11" text-anchor="middle">Entrega</text>
-<polyline points="727,180 727,235" fill="none" stroke="#222" stroke-width="1.5" stroke-dasharray="2 4"/>
-<polyline points="1102,355 1102,300" fill="none" stroke="#222" stroke-width="1.5" stroke-dasharray="2 4"/>
-<polyline points="1290,528 1372,528" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
-<polyline points="1472,528 1522,528" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
-<polyline points="1572,528 1622,528" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
+<polyline points="727,180 727,235" fill="none" stroke="#0e7490" stroke-width="1.5" stroke-dasharray="2 4"/>
+<polyline points="1102,355 1102,300" fill="none" stroke="#0e7490" stroke-width="1.5" stroke-dasharray="2 4"/>
+<polyline points="1290,528 1372,528" fill="none" stroke="#0e7490" stroke-width="1.5" marker-end="url(#arrow)"/>
+<polyline points="1472,528 1522,528" fill="none" stroke="#0e7490" stroke-width="1.5" marker-end="url(#arrow)"/>
+<polyline points="1572,528 1622,528" fill="none" stroke="#0e7490" stroke-width="1.5" marker-end="url(#arrow)"/>
 <text x="1601" y="522" font-size="11" text-anchor="middle">sí</text>
-<polyline points="1572,528 1613,528 1613,648 1654,648" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
-<path d="M1578 534L1586 522" stroke="#222" stroke-width="1.5"/>
+<polyline points="1572,528 1613,528 1613,648 1654,648" fill="none" stroke="#0e7490" stroke-width="1.5" marker-end="url(#arrow)"/>
+<path d="M1578 534L1586 522" stroke="#0e7490" stroke-width="1.5"/>
 <text x="1617" y="582" font-size="11" text-anchor="middle">no</text>
-<polyline points="1722,528 1772,528" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
-<polyline points="1672,571.444976076555 1322,638.4306220095693" fill="none" stroke="#222" stroke-width="1.5" stroke-dasharray="2 4" marker-end="url(#open)"/>
-<polyline points="246,836 296,836" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
-<polyline points="396,836 446,836" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
-<polyline points="246,1004 296,1004" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
-<polyline points="396,1004 446,1004" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
-<polyline points="364,140 677,140" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
-<polyline points="364,260 520.5,260 520.5,140 677,140" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
-<polyline points="777,140 952,140" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
-<polyline points="1002,140 1027,140 1027,260 1052,260" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
+<polyline points="1722,528 1772,528" fill="none" stroke="#0e7490" stroke-width="1.5" marker-end="url(#arrow)"/>
+<polyline points="1672,571.444976076555 1322,638.4306220095693" fill="none" stroke="#0e7490" stroke-width="1.5" stroke-dasharray="2 4" marker-end="url(#open)"/>
+<polyline points="246,836 296,836" fill="none" stroke="#0e7490" stroke-width="1.5" marker-end="url(#arrow)"/>
+<polyline points="396,836 446,836" fill="none" stroke="#0e7490" stroke-width="1.5" marker-end="url(#arrow)"/>
+<polyline points="246,1004 296,1004" fill="none" stroke="#0e7490" stroke-width="1.5" marker-end="url(#arrow)"/>
+<polyline points="396,1004 446,1004" fill="none" stroke="#0e7490" stroke-width="1.5" marker-end="url(#arrow)"/>
+<polyline points="364,140 677,140" fill="none" stroke="#0e7490" stroke-width="1.5" marker-end="url(#arrow)"/>
+<polyline points="364,260 520.5,260 520.5,140 677,140" fill="none" stroke="#0e7490" stroke-width="1.5" marker-end="url(#arrow)"/>
+<polyline points="777,140 952,140" fill="none" stroke="#0e7490" stroke-width="1.5" marker-end="url(#arrow)"/>
+<polyline points="1002,140 1027,140 1027,260 1052,260" fill="none" stroke="#0e7490" stroke-width="1.5" marker-end="url(#arrow)"/>
 <text x="1031" y="194" font-size="11" text-anchor="middle">sí</text>
-<polyline points="1002,140 1052,140" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
-<path d="M1008 146L1016 134" stroke="#222" stroke-width="1.5"/>
+<polyline points="1002,140 1052,140" fill="none" stroke="#0e7490" stroke-width="1.5" marker-end="url(#arrow)"/>
+<path d="M1008 146L1016 134" stroke="#0e7490" stroke-width="1.5"/>
 <text x="1031" y="134" font-size="11" text-anchor="middle">no</text>
-<polyline points="1152,140 1497,140" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
-<polyline points="364,380 520.5,380 520.5,140 677,140" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
-<polyline points="1120,318 1120,338 1172,338 1172.3806023374436,336.08658283817454 1173.4644660940673,334.4644660940673 1175.0865828381745,333.3806023374436 1177,333 1178.9134171618255,333.3806023374436 1180.5355339059327,334.46446609406723 1181.6193976625564,336.08658283817454 1182,338 1477,338 1477,260 1497,260" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
-<polyline points="1074,318 1074,380 1172,380 1172.3806023374436,378.08658283817454 1173.4644660940673,376.4644660940673 1175.0865828381745,375.3806023374436 1177,375 1178.9134171618255,375.3806023374436 1180.5355339059327,376.46446609406723 1181.6193976625564,378.08658283817454 1182,380 1465,380" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
-<polyline points="1565,380 1725,380 1725,140 1885,140" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
-<polyline points="1152,260 1177,260 1177,584 1202,584" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
-<polyline points="1796,726 1796,746 1848,746 1848.3806023374436,744.0865828381745 1849.4644660940673,742.4644660940672 1851.0865828381745,741.3806023374435 1853,741 1854.9134171618255,741.3806023374435 1856.5355339059327,742.4644660940672 1857.6193976625564,744.0865828381745 1858,746 1865,746 1865,260 1885,260" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
-<polyline points="1828,584 1853,584 1853,832 1878,832" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
-<polyline points="1928,832 1998,832" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
-<polyline points="1928,832 1963,832 1963,1000 1998,1000" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
-<polyline points="1928,832 1953,832 1953,1228 1978,1228" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
-<polyline points="2098,832 2168,832" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
-<polyline points="2098,1000 2133,1000 2133,832 2168,832" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
-<polyline points="2118,1228 2143,1228 2143,832 2168,832" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
-<polyline points="2218,832 2268,832" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
-<polyline points="2304,832 2354,832" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
-<polyline points="2454,832 2504,832" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
-<polyline points="2540,832 2590,832" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
-<polyline points="2640,832 2690,832" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
-<polyline points="2640,832 2681,832 2681,1000 2722,1000" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
-<polyline points="2790,832 2840,832" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
-<polyline points="2758,1000 2840,1000" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
-<polyline points="2876,1000 2901,1000 2901,832 2926,832" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
-<polyline points="396,1228 535,1228 535.3806023374435,1226.0865828381745 536.4644660940672,1224.4644660940673 538.0865828381745,1223.3806023374436 540,1223 541.9134171618255,1223.3806023374436 543.5355339059328,1224.4644660940673 544.6193976625565,1226.0865828381745 545,1228 552.5,1228 552.5,832 709,832" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
-<polyline points="371,1417 540,1417 540,1000 547.5,1000 547.8806023374435,998.0865828381745 548.9644660940672,996.4644660940672 550.5865828381745,995.3806023374435 552.5,995 554.4134171618255,995.3806023374435 556.0355339059328,996.4644660940672 557.1193976625565,998.0865828381745 557.5,1000 709,1000" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
-<polyline points="371,1417 540,1417 540,1228 709,1228" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
-<polyline points="745,1000 852,1000 852,832 959,832" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
-<polyline points="745,1228 852,1228 852,1000 959,1000" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
-<polyline points="831.1666666666666,240 768.6666666666666,180" fill="none" stroke="#222" stroke-width="1.5" stroke-dasharray="2 4"/>
+<polyline points="1152,140 1497,140" fill="none" stroke="#0e7490" stroke-width="1.5" marker-end="url(#arrow)"/>
+<polyline points="364,380 520.5,380 520.5,140 677,140" fill="none" stroke="#0e7490" stroke-width="1.5" marker-end="url(#arrow)"/>
+<polyline points="1120,318 1120,338 1172,338 1172.3806023374436,336.08658283817454 1173.4644660940673,334.4644660940673 1175.0865828381745,333.3806023374436 1177,333 1178.9134171618255,333.3806023374436 1180.5355339059327,334.46446609406723 1181.6193976625564,336.08658283817454 1182,338 1477,338 1477,260 1497,260" fill="none" stroke="#0e7490" stroke-width="1.5" marker-end="url(#arrow)"/>
+<polyline points="1074,318 1074,380 1172,380 1172.3806023374436,378.08658283817454 1173.4644660940673,376.4644660940673 1175.0865828381745,375.3806023374436 1177,375 1178.9134171618255,375.3806023374436 1180.5355339059327,376.46446609406723 1181.6193976625564,378.08658283817454 1182,380 1465,380" fill="none" stroke="#0e7490" stroke-width="1.5" marker-end="url(#arrow)"/>
+<polyline points="1565,380 1725,380 1725,140 1885,140" fill="none" stroke="#0e7490" stroke-width="1.5" marker-end="url(#arrow)"/>
+<polyline points="1152,260 1177,260 1177,584 1202,584" fill="none" stroke="#0e7490" stroke-width="1.5" marker-end="url(#arrow)"/>
+<polyline points="1796,726 1796,746 1848,746 1848.3806023374436,744.0865828381745 1849.4644660940673,742.4644660940672 1851.0865828381745,741.3806023374435 1853,741 1854.9134171618255,741.3806023374435 1856.5355339059327,742.4644660940672 1857.6193976625564,744.0865828381745 1858,746 1865,746 1865,260 1885,260" fill="none" stroke="#0e7490" stroke-width="1.5" marker-end="url(#arrow)"/>
+<polyline points="1828,584 1853,584 1853,832 1878,832" fill="none" stroke="#0e7490" stroke-width="1.5" marker-end="url(#arrow)"/>
+<polyline points="1928,832 1998,832" fill="none" stroke="#0e7490" stroke-width="1.5" marker-end="url(#arrow)"/>
+<polyline points="1928,832 1963,832 1963,1000 1998,1000" fill="none" stroke="#0e7490" stroke-width="1.5" marker-end="url(#arrow)"/>
+<polyline points="1928,832 1953,832 1953,1228 1978,1228" fill="none" stroke="#0e7490" stroke-width="1.5" marker-end="url(#arrow)"/>
+<polyline points="2098,832 2168,832" fill="none" stroke="#0e7490" stroke-width="1.5" marker-end="url(#arrow)"/>
+<polyline points="2098,1000 2133,1000 2133,832 2168,832" fill="none" stroke="#0e7490" stroke-width="1.5" marker-end="url(#arrow)"/>
+<polyline points="2118,1228 2143,1228 2143,832 2168,832" fill="none" stroke="#0e7490" stroke-width="1.5" marker-end="url(#arrow)"/>
+<polyline points="2218,832 2268,832" fill="none" stroke="#0e7490" stroke-width="1.5" marker-end="url(#arrow)"/>
+<polyline points="2304,832 2354,832" fill="none" stroke="#0e7490" stroke-width="1.5" marker-end="url(#arrow)"/>
+<polyline points="2454,832 2504,832" fill="none" stroke="#0e7490" stroke-width="1.5" marker-end="url(#arrow)"/>
+<polyline points="2540,832 2590,832" fill="none" stroke="#0e7490" stroke-width="1.5" marker-end="url(#arrow)"/>
+<polyline points="2640,832 2690,832" fill="none" stroke="#0e7490" stroke-width="1.5" marker-end="url(#arrow)"/>
+<polyline points="2640,832 2681,832 2681,1000 2722,1000" fill="none" stroke="#0e7490" stroke-width="1.5" marker-end="url(#arrow)"/>
+<polyline points="2790,832 2840,832" fill="none" stroke="#0e7490" stroke-width="1.5" marker-end="url(#arrow)"/>
+<polyline points="2758,1000 2840,1000" fill="none" stroke="#0e7490" stroke-width="1.5" marker-end="url(#arrow)"/>
+<polyline points="2876,1000 2901,1000 2901,832 2926,832" fill="none" stroke="#0e7490" stroke-width="1.5" marker-end="url(#arrow)"/>
+<polyline points="396,1228 535,1228 535.3806023374435,1226.0865828381745 536.4644660940672,1224.4644660940673 538.0865828381745,1223.3806023374436 540,1223 541.9134171618255,1223.3806023374436 543.5355339059328,1224.4644660940673 544.6193976625565,1226.0865828381745 545,1228 552.5,1228 552.5,832 709,832" fill="none" stroke="#0e7490" stroke-width="1.5" marker-end="url(#arrow)"/>
+<polyline points="371,1417 540,1417 540,1000 547.5,1000 547.8806023374435,998.0865828381745 548.9644660940672,996.4644660940672 550.5865828381745,995.3806023374435 552.5,995 554.4134171618255,995.3806023374435 556.0355339059328,996.4644660940672 557.1193976625565,998.0865828381745 557.5,1000 709,1000" fill="none" stroke="#0e7490" stroke-width="1.5" marker-end="url(#arrow)"/>
+<polyline points="371,1417 540,1417 540,1228 709,1228" fill="none" stroke="#0e7490" stroke-width="1.5" marker-end="url(#arrow)"/>
+<polyline points="745,1000 852,1000 852,832 959,832" fill="none" stroke="#0e7490" stroke-width="1.5" marker-end="url(#arrow)"/>
+<polyline points="745,1228 852,1228 852,1000 959,1000" fill="none" stroke="#0e7490" stroke-width="1.5" marker-end="url(#arrow)"/>
+<polyline points="831.1666666666666,240 768.6666666666666,180" fill="none" stroke="#0e7490" stroke-width="1.5" stroke-dasharray="2 4"/>
 <rect x="1012" y="180" width="916" height="640" rx="10" fill="none" stroke="#222" stroke-width="1.5" stroke-dasharray="8 4 2 4"/>
 <text x="1020" y="198" font-size="12">Cobro</text>
 <circle cx="346" cy="140" r="18" fill="#fff" stroke="#222" stroke-width="2"/>
