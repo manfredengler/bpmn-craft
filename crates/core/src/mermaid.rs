@@ -45,6 +45,7 @@ pub fn write(d: &Diagram) -> String {
     let roots = |f: &dyn Fn(&Node) -> bool| d.nodes.iter().filter(|n| n.parent.is_none() && f(n)).collect::<Vec<_>>();
     for p in &d.pools {
         out += &format!("  subgraph {}[{}]\n  %% bpmn: {} participant\n", p.id, shown(&p.name, &p.id), p.id);
+        out += &size_line("  ", &p.id, p.w, p.h);
         let lanes: Vec<&Lane> = d.lanes.iter().filter(|l| l.pool == p.id).collect();
         lane_graphs(d, &p.id, None, 2, &mut out);
         for n in roots(&|n| d.pool_of(n) == Some(&p.id) && (lanes.is_empty() || d.lane_of(n).is_none())) {
@@ -74,8 +75,27 @@ pub fn write(d: &Diagram) -> String {
         if f.default {
             out += &format!("  %% bpmn-default: {} {}\n", f.source, f.target);
         }
+        if let Some(dir) = f.direction {
+            out += &format!("  %% bpmn-direction: {} {} {}\n", f.source, f.target, dir.tag());
+        }
     }
     out
+}
+
+/// The words after `prefix`, if `line` is that kind of comment.
+fn words_line(line: &str, prefix: &str, into: &mut Vec<Vec<String>>) {
+    if let Some(rest) = line.strip_prefix(prefix) {
+        into.push(rest.split_whitespace().map(String::from).collect());
+    }
+}
+
+/// A pool's or lane's size set by hand, `-` where none: `%% bpmn-size: id w h`.
+fn size_line(ind: &str, id: &str, w: Option<f64>, h: Option<f64>) -> String {
+    if w.is_none() && h.is_none() {
+        return String::new();
+    }
+    let v = |x: Option<f64>| x.map_or("-".to_string(), |x| x.to_string());
+    format!("{ind}%% bpmn-size: {id} {} {}\n", v(w), v(h))
 }
 
 /// The lanes of `pool` nested in `parent`, as subgraphs holding their nodes and sublanes.
@@ -83,6 +103,7 @@ fn lane_graphs(d: &Diagram, pool: &str, parent: Option<&str>, depth: usize, out:
     let ind = "  ".repeat(depth);
     for l in d.lanes.iter().filter(|l| l.pool == pool && l.parent.as_deref() == parent) {
         *out += &format!("{ind}subgraph {}[{}]\n{ind}%% bpmn: {} lane\n", l.id, shown(&l.name, &l.id), l.id);
+        *out += &size_line(&ind, &l.id, None, l.h);
         for n in d.nodes.iter().filter(|n| n.parent.is_none() && n.lane.as_deref() == Some(&l.id)) {
             node(d, n, depth + 1, out);
         }
@@ -234,14 +255,14 @@ fn assign_subgraphs(d: &mut Diagram, subs: &[Sub], kinds: &HashMap<String, Strin
     let mut shared_pool: Option<String> = None;
     for (i, s) in subs.iter().enumerate() {
         match roles[i] {
-            "pool" => d.pools.push(Pool { id: s.id.clone(), name: s.name.clone() }),
+            "pool" => d.pools.push(Pool { id: s.id.clone(), name: s.name.clone(), ..Default::default() }),
             "lane" => {
                 let pool = match s.outer {
                     Some(o) if roles[o] == "pool" => subs[o].id.clone(),
                     _ => shared_pool
                         .get_or_insert_with(|| {
                             let id = "Participant_1".to_string();
-                            d.pools.push(Pool { id: id.clone(), name: d.name.clone() });
+                            d.pools.push(Pool { id: id.clone(), name: d.name.clone(), ..Default::default() });
                             id
                         })
                         .clone(),
@@ -251,7 +272,7 @@ fn assign_subgraphs(d: &mut Diagram, subs: &[Sub], kinds: &HashMap<String, Strin
                     Some(p) => d.lanes.iter().find(|l| l.id == *p).map_or(pool, |l| l.pool.clone()),
                     None => pool,
                 };
-                d.lanes.push(Lane { id: s.id.clone(), name: s.name.clone(), pool, parent });
+                d.lanes.push(Lane { id: s.id.clone(), name: s.name.clone(), pool, parent, ..Default::default() });
             }
             _ => {
                 // The subgraph decides where it sits, even if an edge mentioned it first.
@@ -309,14 +330,15 @@ pub fn parse(text: &str) -> Result<Diagram> {
     let mut exprs: Vec<(String, String, String)> = Vec::new(); // node, time element, expression
     let mut conds: Vec<(String, String, String)> = Vec::new(); // source, target, condition
     let mut attrs: Vec<Vec<String>> = Vec::new(); // node id, then `Node::extras` words
-    let mut defaults: Vec<Vec<String>> = Vec::new(); // source, target
+    let mut defaults: Vec<Vec<String>> = Vec::new(); // source, target, and an association's direction
+    let mut sizes: Vec<Vec<String>> = Vec::new(); // pool or lane id, width, height
     for line in text.lines().map(str::trim) {
         meta_line(line, "%% bpmn-expr:", &mut exprs);
         meta_line(line, "%% bpmn-cond:", &mut conds);
-        if let Some(rest) = line.strip_prefix("%% bpmn-attr:").or_else(|| line.strip_prefix("%% bpmn-default:")) {
-            let words: Vec<String> = rest.split_whitespace().map(String::from).collect();
-            if line.starts_with("%% bpmn-attr:") { attrs.push(words) } else { defaults.push(words) }
-        }
+        words_line(line, "%% bpmn-attr:", &mut attrs);
+        words_line(line, "%% bpmn-default:", &mut defaults);
+        words_line(line, "%% bpmn-direction:", &mut defaults);
+        words_line(line, "%% bpmn-size:", &mut sizes);
         if let Some(rest) = line.strip_prefix("%% bpmn:") {
             let mut it = rest.split_whitespace();
             if let (Some(id), Some(tag)) = (it.next(), it.next()) {
@@ -391,11 +413,19 @@ pub fn parse(text: &str) -> Result<Diagram> {
             f.condition = cond;
         }
     }
-    apply_attrs(&mut d, &attrs, &defaults);
+    apply_attrs(&mut d, &attrs, &defaults, &sizes);
     Ok(d)
 }
 
-fn apply_attrs(d: &mut Diagram, attrs: &[Vec<String>], defaults: &[Vec<String>]) {
+fn apply_attrs(d: &mut Diagram, attrs: &[Vec<String>], defaults: &[Vec<String>], sizes: &[Vec<String>]) {
+    for w in sizes.iter().filter(|w| w.len() == 3) {
+        let num = |s: &str| s.parse::<f64>().ok();
+        if let Some(p) = d.pools.iter_mut().find(|p| p.id == w[0]) {
+            (p.w, p.h) = (num(&w[1]), num(&w[2]));
+        } else if let Some(l) = d.lanes.iter_mut().find(|l| l.id == w[0]) {
+            l.h = num(&w[2]);
+        }
+    }
     for words in attrs {
         if let Some(n) = words.first().and_then(|id| d.nodes.iter_mut().find(|n| &n.id == id)) {
             words[1..].iter().for_each(|w| n.apply_extra(w));
@@ -404,6 +434,11 @@ fn apply_attrs(d: &mut Diagram, attrs: &[Vec<String>], defaults: &[Vec<String>])
     for st in defaults.iter().filter(|w| w.len() == 2) {
         if let Some(f) = d.flows.iter_mut().find(|f| f.source == st[0] && f.target == st[1] && f.is_sequence()) {
             f.default = true;
+        }
+    }
+    for st in defaults.iter().filter(|w| w.len() == 3) {
+        if let Some(f) = d.flows.iter_mut().find(|f| f.source == st[0] && f.target == st[1] && f.association) {
+            f.direction = crate::Direction::from_tag(&st[2]);
         }
     }
 }

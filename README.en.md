@@ -136,6 +136,7 @@ Add this to the client's MCP configuration (in Claude Desktop: Settings → Deve
 | `node_add`, `node_update`, `node_remove` | Add, change (name, type, event trigger, `expr`/`time` expression, lane, pool or subprocess) or remove elements. |
 | `flow_add`, `flow_update`, `flow_remove` | Connect, change (name, `condition`) or disconnect. With `message: true`, a message flow; to or from data and annotations, an association. |
 | `container_add`, `container_remove`, `rename` | Pools, lanes and sublanes (`parent`). |
+| `container_resize` | Width of the pools or height of a lane, by hand. |
 | `diagram_layout`, `diagram_validate`, `diagram_convert`, `formats` | Lay out, validate (messages in Spanish, or English with `lang: "en"`), convert and list formats. |
 
 The same tools work from the terminal: `bpmn-craft tools` lists them and `bpmn-craft call <tool> '<json>' --root <folder>` runs any of them.

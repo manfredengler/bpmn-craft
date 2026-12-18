@@ -2,8 +2,10 @@ flowchart LR
 %% title: Catálogo BPMN 2.0
   subgraph empresa["Empresa"]
   %% bpmn: empresa participant
+  %% bpmn-size: empresa 2892 -
     subgraph atencion["Atención"]
     %% bpmn: atencion lane
+    %% bpmn-size: atencion - 686
       s1(("Pedido recibido"))
       %% bpmn: s1 startEvent:message
       s2(("Pedido por canal o fecha"))
@@ -40,12 +42,12 @@ flowchart LR
         %% bpmn: ts startEvent
         r1["Reservar stock"]
         %% bpmn: r1 scriptTask
-        %% bpmn-attr: r1 repeat=parallel
+        %% bpmn-attr: r1 repeat=parallel loop=${items.size()} completion=${sinStock}
         gx{"¿Hay stock?"}
         %% bpmn: gx exclusiveGateway
         r2["Cobrar"]
         %% bpmn: r2 task
-        %% bpmn-attr: r2 repeat=sequential
+        %% bpmn-attr: r2 repeat=sequential loop=3
         bcomp>"bcomp"]
         %% bpmn: bcomp boundaryEvent:compensate
         %% bpmn-attr: bcomp attached=r2
@@ -64,21 +66,23 @@ flowchart LR
       %% bpmn: e4 endEvent:compensate
       do1[/"Ítems del pedido"/]
       %% bpmn: do1 dataObjectReference
-      %% bpmn-attr: do1 collection
+      %% bpmn-attr: do1 collection state=pendiente
       ds[("ERP")]
       %% bpmn: ds dataStoreReference
+      %% bpmn-attr: ds state=en%20línea
       nota["Revisar en menos de 24 h"]
       %% bpmn: nota textAnnotation
     end
     subgraph operaciones["Operaciones"]
     %% bpmn: operaciones lane
+    %% bpmn-size: operaciones - 716
       pg{"pg"}
       %% bpmn: pg parallelGateway
       t5[["Facturar"]]
       %% bpmn: t5 subProcess
       t6["Calcular envío"]
       %% bpmn: t6 businessRuleTask
-      %% bpmn-attr: t6 repeat=loop
+      %% bpmn-attr: t6 repeat=loop loop=${!cotizado}
       subgraph ah["Preparar envío"]
       %% bpmn: ah adHocSubProcess
         a1["Embalar"]
@@ -129,13 +133,30 @@ flowchart LR
         %% bpmn: es2_e endEvent:multiple
         %% bpmn-attr: es2_e parts=message,signal
       end
+      rr["Recibir reclamo"]
+      %% bpmn: rr receiveTask
+      %% bpmn-attr: rr instantiate
+      er((("Reclamo registrado")))
+      %% bpmn: er endEvent
+      gi{"Pago y firma"}
+      %% bpmn: gi eventBasedGateway
+      %% bpmn-attr: gi instantiate parallelStart
+      cp>"Pago recibido"]
+      %% bpmn: cp intermediateCatchEvent:message
+      cf>"Firma recibida"]
+      %% bpmn: cf intermediateCatchEvent:message
+      ep((("Pagado")))
+      %% bpmn: ep endEvent
+      ef((("Firmado")))
+      %% bpmn: ef endEvent
     end
     grupo["Cobro"]
     %% bpmn: grupo group
-    %% bpmn-attr: grupo size=820x560 at=1020,196
+    %% bpmn-attr: grupo size=916x640 at=1012,180
   end
   subgraph cliente["Cliente"]
   %% bpmn: cliente participant
+  %% bpmn-size: cliente 2892 120
   end
   cliente -.->|"Pedido"| s1
   e1 -.->|"Entrega"| cliente
@@ -149,6 +170,7 @@ flowchart LR
   %% bpmn-default: gx tc
   r2 --> te
   bcomp -.- comp
+  %% bpmn-direction: bcomp comp One
   es_s --> es_t
   es_t --> es_e
   es2_s --> es2_t
@@ -183,4 +205,9 @@ flowchart LR
   rt --> e1
   ic2 --> th
   th --> e5
+  rr --> er
+  gi --> cp
+  gi --> cf
+  cp --> ep
+  cf --> ef
   nota -.- t1

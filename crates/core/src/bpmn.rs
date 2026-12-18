@@ -3,7 +3,7 @@
 //! Pools come from `collaboration/participant`, lanes from `laneSet/lane/flowNodeRef`,
 //! nesting from `subProcess`; pool and lane bounds are recomputed from their content.
 
-use crate::{Diagram, Flow, Kind, Lane, Node, Pool, Repeat, TimeKind, Trigger};
+use crate::{Diagram, Direction, Flow, Kind, Lane, Node, Pool, Repeat, TimeKind, Trigger};
 use anyhow::{Context, Result};
 use quick_xml::Reader;
 use quick_xml::events::{BytesStart, Event};
@@ -26,6 +26,9 @@ const IGNORED: &[&str] = &[
     "timeDate",
     "timeCycle",
     "condition",
+    "loopCondition",
+    "loopCardinality",
+    "completionCondition",
     "text",
     "sourceRef",
     "targetRef",
@@ -53,6 +56,8 @@ enum Slot {
     Time(TimeKind),
     EventCondition,
     FlowCondition,
+    Loop,
+    Completion,
     AnnotationText,
     AssocSource,
     AssocTarget,
@@ -168,6 +173,13 @@ impl Reading {
                     n.name = text;
                 }
             }
+            Slot::Loop | Slot::Completion => {
+                // Inside the activity still open (a subprocess's children come after).
+                let open = self.open.last().cloned();
+                if let Some(n) = self.d.nodes.iter_mut().rev().find(|n| Some(&n.id) == open.as_ref()) {
+                    if matches!(slot, Slot::Loop) { n.loop_expr = text } else { n.completion = text }
+                }
+            }
             Slot::FlowCondition => {
                 if let Some(f) = self.d.flows.last_mut() {
                     f.condition = text;
@@ -194,6 +206,8 @@ impl Reading {
         n.attached = attr(e, "attachedToRef");
         n.interrupting = attr(e, "cancelActivity").or_else(|| attr(e, "isInterrupting")).as_deref() != Some("false");
         n.compensation = attr(e, "isForCompensation").as_deref() == Some("true");
+        n.instantiate = attr(e, "instantiate").as_deref() == Some("true");
+        n.parallel = n.instantiate && attr(e, "eventGatewayType").as_deref() == Some("Parallel");
         if attr(e, "parallelMultiple").as_deref() == Some("true") {
             n.event = Some(Trigger::ParallelMultiple);
         }
@@ -207,6 +221,22 @@ impl Reading {
         n
     }
 
+    /// Details of the node just opened: its loop characteristics, or a data reference's state.
+    fn detail(&mut self, e: &BytesStart, tag: &str) {
+        let Some(n) = self.d.nodes.last_mut() else { return };
+        if tag == "dataState" {
+            if matches!(n.kind, Kind::DataObject | Kind::DataStore) {
+                n.state = attr(e, "name").unwrap_or_default();
+            }
+            return;
+        }
+        n.repeat = Some(match (tag, attr(e, "isSequential").as_deref() == Some("true")) {
+            ("standardLoopCharacteristics", _) => Repeat::Loop,
+            (_, true) => Repeat::Sequential,
+            _ => Repeat::Parallel,
+        });
+    }
+
     fn open(&mut self, e: &BytesStart, empty: bool) {
         let tag = local(e.local_name());
         let id = attr(e, "id").unwrap_or_default();
@@ -215,6 +245,8 @@ impl Reading {
                 "flowNodeRef" if !self.lanes.is_empty() => Some(Slot::LaneRef),
                 "condition" => Some(Slot::EventCondition),
                 "conditionExpression" => Some(Slot::FlowCondition),
+                "loopCondition" | "loopCardinality" => Some(Slot::Loop),
+                "completionCondition" => Some(Slot::Completion),
                 "text" => Some(Slot::AnnotationText),
                 "sourceRef" => Some(Slot::AssocSource),
                 "targetRef" => Some(Slot::AssocTarget),
@@ -231,14 +263,21 @@ impl Reading {
                 }
             }
             "participant" => {
-                self.participants.push((Pool { id, name: attr(e, "name").unwrap_or_default() }, attr(e, "processRef")));
+                self.participants
+                    .push((Pool { id, name: attr(e, "name").unwrap_or_default(), ..Default::default() }, attr(e, "processRef")));
             }
             "lane" => {
                 if let Some(p) = &self.process {
                     self.process_of.insert(id.clone(), p.clone());
                 }
                 let parent = self.lanes.last().cloned();
-                self.d.lanes.push(Lane { id: id.clone(), name: attr(e, "name").unwrap_or_default(), pool: String::new(), parent });
+                self.d.lanes.push(Lane {
+                    id: id.clone(),
+                    name: attr(e, "name").unwrap_or_default(),
+                    pool: String::new(),
+                    parent,
+                    ..Default::default()
+                });
                 if !empty {
                     self.lanes.push(id);
                 }
@@ -250,6 +289,7 @@ impl Reading {
                 name: attr(e, "name").unwrap_or_default(),
                 message: tag == "messageFlow",
                 association: tag == "association",
+                direction: attr(e, "associationDirection").and_then(|v| Direction::from_tag(&v)),
                 ..Default::default()
             }),
             "dataInputAssociation" | "dataOutputAssociation" => {
@@ -268,16 +308,7 @@ impl Reading {
             "categoryValue" => {
                 self.categories.insert(id, attr(e, "value").unwrap_or_default());
             }
-            "standardLoopCharacteristics" | "multiInstanceLoopCharacteristics" => {
-                let sequential = attr(e, "isSequential").as_deref() == Some("true");
-                if let Some(n) = self.d.nodes.last_mut() {
-                    n.repeat = Some(match (tag.as_str(), sequential) {
-                        ("standardLoopCharacteristics", _) => Repeat::Loop,
-                        (_, true) => Repeat::Sequential,
-                        _ => Repeat::Parallel,
-                    });
-                }
-            }
+            "standardLoopCharacteristics" | "multiInstanceLoopCharacteristics" | "dataState" => self.detail(e, &tag),
             "BPMNShape" => {
                 self.shape = attr(e, "bpmnElement");
                 if attr(e, "isExpanded").as_deref() == Some("false")
@@ -324,14 +355,47 @@ impl Reading {
         }
     }
 
+    /// Pool and lane sizes as drawn: kept as the least they may be, content still grows them.
+    fn sizes(&self, d: &mut Diagram) {
+        for p in &mut d.pools {
+            if let Some(&(_, _, w, h)) = self.bounds.get(&p.id) {
+                p.w = Some(w);
+                p.h = (!d.lanes.iter().any(|l| l.pool == p.id)).then_some(h);
+            }
+        }
+        let parents: BTreeSet<String> = d.lanes.iter().filter_map(|l| l.parent.clone()).collect();
+        for l in d.lanes.iter_mut().filter(|l| !parents.contains(&l.id)) {
+            l.h = self.bounds.get(&l.id).map(|b| b.3);
+        }
+    }
+
+    /// Many tools link a task to the data object itself, which is not drawn: use its reference.
+    fn link_data_references(&self, d: &mut Diagram) {
+        let mut shown: BTreeMap<&String, &String> = BTreeMap::new();
+        for (r, o) in &self.object_of {
+            if shown.get(o).is_none_or(|first| r < *first) {
+                shown.insert(o, r);
+            }
+        }
+        for f in &mut d.flows {
+            for end in [&mut f.source, &mut f.target] {
+                if d.nodes.iter().all(|n| n.id != *end)
+                    && let Some(r) = shown.get(end)
+                {
+                    *end = (*r).clone();
+                }
+            }
+        }
+    }
+
     fn finish(mut self) -> Diagram {
-        let mut d = self.d;
+        let mut d = std::mem::take(&mut self.d);
         if d.name.is_empty() {
-            d.name = self.first_process_name.unwrap_or_default();
+            d.name = self.first_process_name.take().unwrap_or_default();
         }
         // process id -> pool id. Lanes without a collaboration still need a pool to live in.
         let mut pool_of: HashMap<String, String> = HashMap::new();
-        for (p, proc_ref) in self.participants {
+        for (p, proc_ref) in std::mem::take(&mut self.participants) {
             if let Some(pr) = proc_ref {
                 pool_of.insert(pr, p.id.clone());
             }
@@ -344,7 +408,7 @@ impl Reading {
                 None => {
                     let pid = if proc.is_empty() { "Participant_1".to_string() } else { proc.clone() };
                     if !d.pools.iter().any(|p| p.id == pid) {
-                        d.pools.push(Pool { id: pid.clone(), name: d.name.clone() });
+                        d.pools.push(Pool { id: pid.clone(), name: d.name.clone(), ..Default::default() });
                     }
                     pool_of.insert(proc, pid.clone());
                     pid
@@ -394,22 +458,8 @@ impl Reading {
                 (n.pool, n.lane) = (pool, lane);
             }
         }
-        // Many tools link a task to the data object itself, which is not drawn: use its reference.
-        let mut shown: BTreeMap<&String, &String> = BTreeMap::new();
-        for (r, o) in &self.object_of {
-            if shown.get(o).is_none_or(|first| r < *first) {
-                shown.insert(o, r);
-            }
-        }
-        for f in &mut d.flows {
-            for end in [&mut f.source, &mut f.target] {
-                if d.nodes.iter().all(|n| n.id != *end)
-                    && let Some(r) = shown.get(end)
-                {
-                    *end = (*r).clone();
-                }
-            }
-        }
+        self.sizes(&mut d);
+        self.link_data_references(&mut d);
         // Lanes list only flow nodes: an artifact goes in the lane of what it is linked to.
         let linked: Vec<(String, String)> = d
             .flows
@@ -597,10 +647,41 @@ fn attributes(d: &Diagram, n: &Node) -> String {
     if n.compensation {
         a += " isForCompensation=\"true\"";
     }
+    if n.instantiate {
+        a += " instantiate=\"true\"";
+    }
+    if n.parallel {
+        a += " eventGatewayType=\"Parallel\"";
+    }
     if let Some(f) = d.flows.iter().find(|f| f.default && f.source == n.id) {
         a += &format!(" default=\"{}\"", esc(&f.id));
     }
     a
+}
+
+/// The end of a data reference's start tag, with its `dataState` if it has one.
+fn data_state(n: &Node, tag: &str) -> String {
+    if n.state.is_empty() {
+        " />".into()
+    } else {
+        format!("><bpmn:dataState id=\"{}_state\" name=\"{}\" /></bpmn:{tag}>", esc(&n.id), esc(&n.state))
+    }
+}
+
+/// An activity's loop or multi-instance characteristics, with their expressions.
+fn repeat(n: &Node, r: Repeat) -> String {
+    let (tag, open) = match r {
+        Repeat::Loop => ("standardLoopCharacteristics", String::new()),
+        r => ("multiInstanceLoopCharacteristics", format!(" isSequential=\"{}\"", r == Repeat::Sequential)),
+    };
+    let mut body = String::new();
+    if !n.loop_expr.is_empty() {
+        body += &expression(if r == Repeat::Loop { "loopCondition" } else { "loopCardinality" }, &n.loop_expr);
+    }
+    if !n.completion.is_empty() && r != Repeat::Loop {
+        body += &expression("completionCondition", &n.completion);
+    }
+    if body.is_empty() { format!("<bpmn:{tag}{open} />") } else { format!("<bpmn:{tag}{open}>{body}</bpmn:{tag}>") }
 }
 
 /// One `*EventDefinition`, with a timer's time, a condition or a link's name.
@@ -627,13 +708,16 @@ fn scope(d: &Diagram, parent: Option<&str>, keep: &dyn Fn(&Node) -> bool, depth:
         let (id, name) = (esc(&n.id), esc(&n.name));
         match n.kind {
             Kind::DataObject => {
-                x.push_str(&format!("{ind}<bpmn:dataObjectReference id=\"{id}\" name=\"{name}\" dataObjectRef=\"{id}_object\" />\n"));
+                x.push_str(&format!(
+                    "{ind}<bpmn:dataObjectReference id=\"{id}\" name=\"{name}\" dataObjectRef=\"{id}_object\"{}\n",
+                    data_state(n, "dataObjectReference")
+                ));
                 let list = if n.collection { " isCollection=\"true\"" } else { "" };
                 x.push_str(&format!("{ind}<bpmn:dataObject id=\"{id}_object\"{list} />\n"));
                 continue;
             }
             Kind::DataStore => {
-                x.push_str(&format!("{ind}<bpmn:dataStoreReference id=\"{id}\" name=\"{name}\" />\n"));
+                x.push_str(&format!("{ind}<bpmn:dataStoreReference id=\"{id}\" name=\"{name}\"{}\n", data_state(n, "dataStoreReference")));
                 continue;
             }
             Kind::TextAnnotation => {
@@ -667,12 +751,8 @@ fn scope(d: &Diagram, parent: Option<&str>, keep: &dyn Fn(&Node) -> bool, depth:
                 format!("{ind}  <bpmn:dataOutputAssociation id=\"{fid}\"><bpmn:targetRef>{}</bpmn:targetRef></bpmn:dataOutputAssociation>\n", esc(data))
             });
         }
-        match n.repeat {
-            Some(Repeat::Loop) => x.push_str(&format!("{ind}  <bpmn:standardLoopCharacteristics />\n")),
-            Some(r) => {
-                x.push_str(&format!("{ind}  <bpmn:multiInstanceLoopCharacteristics isSequential=\"{}\" />\n", r == Repeat::Sequential))
-            }
-            None => {}
+        if let Some(r) = n.repeat {
+            x.push_str(&format!("{ind}  {}\n", repeat(n, r)));
         }
         let defs: Vec<Trigger> = match n.event {
             Some(m) if m.is_multiple() => n.parts.clone(),
@@ -704,10 +784,11 @@ fn scope(d: &Diagram, parent: Option<&str>, keep: &dyn Fn(&Node) -> bool, depth:
     }
     for f in d.flows.iter().filter(|f| f.association && data_link(d, f).is_none()).filter(starts_here) {
         x.push_str(&format!(
-            "{ind}<bpmn:association id=\"{}\" sourceRef=\"{}\" targetRef=\"{}\" />\n",
+            "{ind}<bpmn:association id=\"{}\" sourceRef=\"{}\" targetRef=\"{}\"{} />\n",
             esc(&f.id),
             esc(&f.source),
-            esc(&f.target)
+            esc(&f.target),
+            f.direction.map(|d| format!(" associationDirection=\"{}\"", d.tag())).unwrap_or_default()
         ));
     }
 }
@@ -767,8 +848,17 @@ pub(crate) mod tests {
         assert!(d.validate().is_empty(), "{:?}", d.validate());
         let back = parse(&write(&d)).unwrap();
         assert!(back.unsupported.is_empty(), "{:?}", back.unsupported);
-        assert_eq!(back.pools, d.pools);
-        assert_eq!(back.lanes, d.lanes);
+        let names = |d: &Diagram| {
+            (
+                d.pools.iter().map(|p| (p.id.clone(), p.name.clone())).collect::<Vec<_>>(),
+                d.lanes.iter().map(|l| (l.id.clone(), l.name.clone(), l.pool.clone(), l.parent.clone())).collect::<Vec<_>>(),
+            )
+        };
+        assert_eq!(names(&back), names(&d));
+        // Sizes come back as drawn, and draw the same.
+        assert_eq!(back.containers(), d.containers());
+        let again = parse(&write(&back)).unwrap();
+        assert_eq!((again.pools, again.lanes), (back.pools.clone(), back.lanes.clone()), "stable from the second save on");
         for n in &d.nodes {
             let b = back.node(&n.id).unwrap();
             assert_eq!((&b.pool, &b.lane, &b.parent, b.kind, b.event), (&n.pool, &n.lane, &n.parent, n.kind, n.event), "{}", n.id);

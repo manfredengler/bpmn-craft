@@ -373,6 +373,37 @@ impl Repeat {
     }
 }
 
+/// Which way an association points (`associationDirection`); no value is `None`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Direction {
+    /// From source to target: one arrowhead.
+    One,
+    Both,
+}
+
+impl Direction {
+    pub fn tag(self) -> &'static str {
+        match self {
+            Direction::One => "One",
+            Direction::Both => "Both",
+        }
+    }
+
+    pub fn from_tag(tag: &str) -> Option<Direction> {
+        [Direction::One, Direction::Both].into_iter().find(|d| d.tag().eq_ignore_ascii_case(tag))
+    }
+}
+
+/// A free-text value inside a space-separated `key=value` word.
+fn word_enc(v: &str) -> String {
+    v.replace('%', "%25").replace(' ', "%20").replace('\n', "%0A").replace('\r', "%0D").replace('\t', "%09")
+}
+
+fn word_dec(v: &str) -> String {
+    v.replace("%20", " ").replace("%0A", "\n").replace("%0D", "\r").replace("%09", "\t").replace("%25", "%")
+}
+
 fn yes() -> bool {
     true
 }
@@ -445,6 +476,22 @@ pub struct Node {
     pub w: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub h: Option<f64>,
+    /// A data object's or data store's state (`dataState`), shown as `[state]`.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub state: String,
+    /// A receive task or event-based gateway that starts the process (`instantiate`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub instantiate: bool,
+    /// An instantiating event-based gateway that waits for all its events (`eventGatewayType="Parallel"`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub parallel: bool,
+    /// With `repeat`: a loop's condition (`loopCondition`), or how many instances a
+    /// multi-instance makes (`loopCardinality`).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub loop_expr: String,
+    /// A multi-instance's `completionCondition`: when it ends before every instance does.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub completion: String,
 }
 
 impl Node {
@@ -469,6 +516,11 @@ impl Node {
             collection: false,
             w: None,
             h: None,
+            state: String::new(),
+            instantiate: false,
+            parallel: false,
+            loop_expr: String::new(),
+            completion: String::new(),
         }
     }
 
@@ -498,6 +550,17 @@ impl Node {
         if let (Some(w), Some(h)) = (self.w, self.h) {
             out.push(format!("size={w}x{h}"));
         }
+        for (k, v) in [("state", &self.state), ("loop", &self.loop_expr), ("completion", &self.completion)] {
+            if !v.is_empty() {
+                out.push(format!("{k}={}", word_enc(v)));
+            }
+        }
+        if self.instantiate {
+            out.push("instantiate".into());
+        }
+        if self.parallel {
+            out.push("parallelStart".into());
+        }
         // A group is drawn around nodes by hand: formats without positions still keep where.
         if let (Kind::Group, Some(x), Some(y)) = (self.kind, self.x, self.y) {
             out.push(format!("at={x},{y}"));
@@ -514,6 +577,11 @@ impl Node {
             ("repeat", v) => self.repeat = Repeat::from_tag(v),
             ("compensation", _) => self.compensation = true,
             ("collection", _) => self.collection = true,
+            ("state", v) => self.state = word_dec(v),
+            ("loop", v) => self.loop_expr = word_dec(v),
+            ("completion", v) => self.completion = word_dec(v),
+            ("instantiate", _) => self.instantiate = true,
+            ("parallelStart", _) => self.parallel = true,
             ("at", v) => {
                 if let Some((x, y)) = v.split_once(',') {
                     (self.x, self.y) = (x.parse().ok(), y.parse().ok());
@@ -554,6 +622,9 @@ pub struct Flow {
     /// The flow taken when no other condition holds (the source's `default`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub default: bool,
+    /// An association's arrowheads.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub direction: Option<Direction>,
 }
 
 impl Flow {
@@ -564,11 +635,17 @@ impl Flow {
 }
 
 /// A participant: one process, drawn as a horizontal pool.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Pool {
     pub id: String,
     #[serde(default)]
     pub name: String,
+    /// Sizes set by hand (or read from a file): the pool is at least this wide (all pools share
+    /// the widest) and, without lanes, this tall. Content still makes it grow.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub w: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub h: Option<f64>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -580,6 +657,9 @@ pub struct Lane {
     /// The lane this one is nested in (BPMN `childLaneSet`). Only lanes without sublanes hold nodes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parent: Option<String>,
+    /// A lane without sublanes is at least this tall (set by hand or read from a file).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub h: Option<f64>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -953,11 +1033,92 @@ impl Diagram {
         Ok(())
     }
 
+    /// Moves nodes in front of or behind the others they overlap (their order in `nodes`, which
+    /// `draw_order` and every format keep). Up and Down pass the next one drawn in the same layer.
+    pub fn restack(&mut self, ids: &[String], to: Stack) {
+        let picked = |n: &Node| ids.contains(&n.id);
+        match to {
+            Stack::Front | Stack::Back => {
+                let (mut moved, rest): (Vec<Node>, Vec<Node>) = std::mem::take(&mut self.nodes).into_iter().partition(|n| picked(n));
+                self.nodes = if to == Stack::Front {
+                    [rest, moved].concat()
+                } else {
+                    moved.extend(rest);
+                    moved
+                };
+            }
+            Stack::Up | Stack::Down => {
+                let layer = |d: &Diagram, i: usize| {
+                    let n = &d.nodes[i];
+                    (n.kind == Kind::Group, d.depth(n), n.kind == Kind::BoundaryEvent, n.parent.clone())
+                };
+                // Within a layer the drawing order is the index order, so swapping two neighbours
+                // there swaps which is drawn on top. Walking from the far end lets several
+                // picked nodes move one step each without passing one another.
+                let mut seq = self.draw_order();
+                if to == Stack::Up {
+                    seq.reverse();
+                }
+                for k in 1..seq.len() {
+                    let (i, j) = (seq[k], seq[k - 1]);
+                    if picked(&self.nodes[i]) && !picked(&self.nodes[j]) && layer(self, i) == layer(self, j) {
+                        self.nodes.swap(i, j);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Resizes a pool or lane by hand. `w` goes to every pool (they share one width); `h` sets the
+    /// height of a lane without sublanes or a pool without lanes. Never smaller than what is
+    /// inside; everything below the old bottom edge moves with it, so lanes and pools underneath
+    /// keep their elements.
+    pub fn resize(&mut self, id: &str, w: Option<f64>, h: Option<f64>) -> Result<()> {
+        let Some(old) = self.containers().get(id) else {
+            say!("no hay pool ni carril `{}`", "no pool or lane `{}`", id);
+        };
+        if let Some(w) = w {
+            if self.pool(id).is_none() {
+                say!("`{}` es un carril: el ancho se cambia en su pool", "`{}` is a lane: change the width on its pool", id);
+            }
+            self.pools.iter_mut().for_each(|p| p.w = None);
+            let least = self.containers().get(id).map_or(w, |r| r.w);
+            self.pools.iter_mut().for_each(|p| p.w = Some(w.max(least)));
+        }
+        if let Some(h) = h {
+            let leaf_lane = self.lane(id).is_some() && self.sublanes(id).next().is_none();
+            let bare_pool = self.pool(id).is_some() && !self.lanes.iter().any(|l| l.pool == id);
+            if !leaf_lane && !bare_pool {
+                say!("`{}` tiene carriles: cambia el alto de cada carril", "`{}` has lanes: change the height of each lane instead", id);
+            }
+            let set = |d: &mut Diagram, v: Option<f64>| {
+                if let Some(l) = d.lanes.iter_mut().find(|l| l.id == id) {
+                    l.h = v;
+                } else if let Some(p) = d.pools.iter_mut().find(|p| p.id == id) {
+                    p.h = v;
+                }
+            };
+            set(self, None);
+            let least = self.containers().get(id).map_or(h, |r| r.h);
+            set(self, Some(h.max(least)));
+            let delta = h.max(least) - old.h;
+            let line = old.bottom() - 1.0;
+            if delta.abs() > f64::EPSILON {
+                let below: Vec<String> =
+                    self.nodes.iter().filter(|n| n.y.is_some() && self.rect(n).y >= line).map(|n| n.id.clone()).collect();
+                for n in self.nodes.iter_mut().filter(|n| below.contains(&n.id)) {
+                    n.y = n.y.map(|y| y + delta);
+                }
+            }
+        }
+        Ok(())
+    }
+
     /// Adds a pool. The first pool takes in every node that is in none.
     pub fn add_pool(&mut self, name: &str) -> String {
         let id = self.fresh_id("Participant");
         let first = self.pools.is_empty();
-        self.pools.push(Pool { id: id.clone(), name: name.into() });
+        self.pools.push(Pool { id: id.clone(), name: name.into(), ..Default::default() });
         if first {
             for n in self.nodes.iter_mut().filter(|n| n.parent.is_none()) {
                 n.pool = Some(id.clone());
@@ -983,7 +1144,7 @@ impl Diagram {
         let first = !self.lanes.iter().any(|l| l.pool == pool);
         // Keep a pool's lanes together, in order.
         let at = self.lanes.iter().rposition(|l| l.pool == pool).map_or(self.lanes.len(), |i| i + 1);
-        self.lanes.insert(at, Lane { id: id.clone(), name: name.into(), pool: pool.clone(), parent: None });
+        self.lanes.insert(at, Lane { id: id.clone(), name: name.into(), pool: pool.clone(), parent: None, ..Default::default() });
         if first {
             for n in self.nodes.iter_mut().filter(|n| n.parent.is_none() && n.pool.as_deref() == Some(&pool)) {
                 n.lane = Some(id.clone());
@@ -1023,7 +1184,10 @@ impl Diagram {
         let id = self.fresh_id("Lane");
         let first = self.sublanes(parent).next().is_none();
         let at = self.lanes.iter().rposition(|l| l.pool == p.pool).map_or(self.lanes.len(), |i| i + 1);
-        self.lanes.insert(at, Lane { id: id.clone(), name: name.into(), pool: p.pool.clone(), parent: Some(parent.into()) });
+        self.lanes.insert(
+            at,
+            Lane { id: id.clone(), name: name.into(), pool: p.pool.clone(), parent: Some(parent.into()), ..Default::default() },
+        );
         if first {
             for n in self.nodes.iter_mut().filter(|n| n.lane.as_deref() == Some(parent)) {
                 n.lane = Some(id.clone());
@@ -1247,7 +1411,8 @@ impl Diagram {
                 say(format!("id `{id}` repetido"), format!("duplicate id `{id}`"));
             }
         }
-        if !self.nodes.iter().any(|n| n.kind == Kind::StartEvent) {
+        // A receive task or event-based gateway may start the process in place of a start event.
+        if !self.nodes.iter().any(|n| n.kind == Kind::StartEvent || n.instantiate) {
             say("falta un evento de inicio".into(), "no start event".into());
         }
         if !self.nodes.iter().any(|n| n.kind == Kind::EndEvent) {
@@ -1397,8 +1562,10 @@ impl Diagram {
             || n.compensation
             || n.parent.as_deref().and_then(|p| self.node(p)).is_some_and(|p| p.kind == Kind::AdHocSubProcess);
         let link = n.event == Some(Trigger::Link);
-        let need_in =
-            !free && !matches!(n.kind, Kind::StartEvent | Kind::BoundaryEvent) && !(link && n.kind == Kind::IntermediateCatchEvent);
+        let need_in = !free
+            && !n.instantiate
+            && !matches!(n.kind, Kind::StartEvent | Kind::BoundaryEvent)
+            && !(link && n.kind == Kind::IntermediateCatchEvent);
         let compensate_boundary = n.kind == Kind::BoundaryEvent && n.event == Some(Trigger::Compensation);
         let need_out = !free && !compensate_boundary && n.kind != Kind::EndEvent && !(link && n.kind == Kind::IntermediateThrowEvent);
         (need_in, need_out)
@@ -1506,6 +1673,38 @@ impl Diagram {
                 say(format!("`{}` tiene más de un flujo por defecto", f.source), format!("`{}` has more than one default flow", f.source));
             }
         }
+        for n in self.nodes.iter().filter(|n| n.instantiate || n.parallel) {
+            if !matches!(n.kind, Kind::ReceiveTask | Kind::EventBasedGateway) {
+                say(
+                    format!("`{}` no puede iniciar el proceso: solo una tarea de recepción o una compuerta basada en eventos", n.id),
+                    format!("`{}` cannot start the process: only a receive task or an event-based gateway can", n.id),
+                );
+            } else if n.parallel && (n.kind != Kind::EventBasedGateway || !n.instantiate) {
+                say(
+                    format!("`{}`: solo una compuerta basada en eventos que inicia el proceso espera todos sus eventos", n.id),
+                    format!("`{}`: only an event-based gateway that starts the process waits for all its events", n.id),
+                );
+            }
+            // Incoming flows are left alone: tools export them (e.g. a loop back to the gateway).
+        }
+        for n in self.nodes.iter().filter(|n| n.repeat.is_none() && !(n.loop_expr.is_empty() && n.completion.is_empty())) {
+            say(
+                format!("`{}` tiene condición de bucle o de término, pero no es un bucle ni una multiinstancia", n.id),
+                format!("`{}` has a loop or completion condition but is no loop or multi-instance", n.id),
+            );
+        }
+        for n in self.nodes.iter().filter(|n| !n.state.is_empty() && !matches!(n.kind, Kind::DataObject | Kind::DataStore)) {
+            say(
+                format!("`{}` tiene un estado, pero solo los datos lo tienen", n.id),
+                format!("`{}` has a state, but only data does", n.id),
+            );
+        }
+        for f in self.flows.iter().filter(|f| f.direction.is_some() && !f.association) {
+            say(
+                format!("el flujo `{}` tiene dirección, pero solo una asociación la tiene", f.id),
+                format!("flow `{}` has a direction, but only associations do", f.id),
+            );
+        }
         for n in self.nodes.iter().filter(|n| (n.repeat.is_some() || n.compensation) && !n.kind.is_activity()) {
             say(
                 format!("`{}` no es una actividad: no lleva marcador de bucle ni de compensación", n.id),
@@ -1513,6 +1712,15 @@ impl Diagram {
             );
         }
     }
+}
+
+/// Where `Diagram::restack` moves nodes in the drawing order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Stack {
+    Front,
+    Up,
+    Down,
+    Back,
 }
 
 /// How `Diagram::align` lines nodes up.
@@ -1805,7 +2013,10 @@ mod tests {
             assert!(d.nodes.iter().any(|n| n.repeat == Some(r)), "no {}", r.tag());
         }
         assert!(d.nodes.iter().any(|n| !n.interrupting) && d.nodes.iter().any(|n| n.compensation) && d.nodes.iter().any(|n| n.collection));
-        assert!(d.flows.iter().any(|f| f.default));
+        assert!(d.flows.iter().any(|f| f.default) && d.flows.iter().any(|f| f.direction.is_some()));
+        let has = |p: &dyn Fn(&Node) -> bool| d.nodes.iter().any(p);
+        assert!(has(&|n| !n.state.is_empty()) && has(&|n| !n.loop_expr.is_empty()) && has(&|n| !n.completion.is_empty()));
+        assert!(has(&|n| n.instantiate && n.kind == Kind::ReceiveTask) && has(&|n| n.parallel));
     }
 
     #[test]
@@ -1813,7 +2024,13 @@ mod tests {
         let d = catalog();
         let mut want: Vec<String> = d.nodes.iter().map(meaning).collect();
         want.sort();
-        let defaults = |d: &Diagram| d.flows.iter().filter(|f| f.default).map(|f| (f.source.clone(), f.target.clone())).collect::<Vec<_>>();
+        let defaults = |d: &Diagram| {
+            d.flows
+                .iter()
+                .filter(|f| f.default || f.direction.is_some())
+                .map(|f| (f.source.clone(), f.target.clone(), f.direction))
+                .collect::<Vec<_>>()
+        };
         for ext in ["bpmn", "mmd", "excalidraw"] {
             let p = Path::new("x").with_extension(ext);
             let back = parse(&p, &render(&p, &d).unwrap()).unwrap();
@@ -1875,5 +2092,65 @@ mod tests {
         assert!(d.validate().iter().any(|i| i.contains("dos disparadores")));
         d.set_parts("start", &[Trigger::Message, Trigger::Timer]).unwrap();
         assert!(d.validate().is_empty(), "{:?}", d.validate());
+    }
+
+    #[test]
+    fn pools_and_lanes_resize_by_hand_and_carry_what_is_below() {
+        let mut d = crate::bpmn::parse(crate::bpmn::tests::BIZAGI_LIKE).unwrap();
+        d.relayout();
+        let b = d.containers();
+        let (l1, l2) = (b.get("l1").unwrap(), b.get("l2").unwrap());
+        let below = d.nodes.iter().find(|n| n.lane.as_deref() == Some("l2")).unwrap().id.clone();
+        let y0 = d.node(&below).unwrap().y.unwrap();
+
+        d.resize("l1", None, Some(l1.h + 80.0)).unwrap();
+        let b = d.containers();
+        assert_eq!(b.get("l1").unwrap().h, l1.h + 80.0);
+        assert_eq!(b.get("l2").unwrap().y, l2.y + 80.0, "the lane below moves down");
+        assert_eq!(d.node(&below).unwrap().y.unwrap(), y0 + 80.0, "and its elements with it");
+        assert_eq!(d.lane_of(d.node(&below).unwrap()), Some("l2"));
+
+        d.resize("l1", None, Some(1.0)).unwrap();
+        assert_eq!(d.containers().get("l1").unwrap().h, l1.h, "never smaller than its content");
+        assert_eq!(d.node(&below).unwrap().y.unwrap(), y0);
+
+        let w = d.containers().get("pv").unwrap().w;
+        d.resize("pv", Some(w + 300.0), None).unwrap();
+        let b = d.containers();
+        assert_eq!((b.get("pv").unwrap().w, b.get("pc").unwrap().w), (w + 300.0, w + 300.0), "pools share one width");
+        assert!(d.resize("l1", Some(500.0), None).is_err(), "a lane's width is its pool's");
+        assert!(d.resize("pv", None, Some(500.0)).is_err(), "a pool with lanes grows by its lanes");
+        for ext in ["bpmn", "mmd", "excalidraw"] {
+            let p = Path::new("x").with_extension(ext);
+            let back = parse(&p, &render(&p, &d).unwrap()).unwrap();
+            assert_eq!(back.containers(), d.containers(), "{ext}: sizes survive saving");
+        }
+        assert!(d.validate().is_empty(), "{:?}", d.validate());
+    }
+
+    #[test]
+    fn restack_moves_nodes_in_the_drawing_order_and_formats_keep_it() {
+        let mut d = Diagram::default();
+        for id in ["a", "b", "c", "d"] {
+            d.nodes.push(Node::new(id, Kind::Task, id));
+        }
+        let ids = |d: &Diagram| d.draw_order().into_iter().map(|i| d.nodes[i].id.clone()).collect::<Vec<_>>().join("");
+        d.restack(&["b".into()], Stack::Front);
+        assert_eq!(ids(&d), "acdb");
+        d.restack(&["b".into()], Stack::Back);
+        assert_eq!(ids(&d), "bacd");
+        d.restack(&["b".into(), "a".into()], Stack::Up);
+        assert_eq!(ids(&d), "cbad");
+        d.restack(&["d".into()], Stack::Down);
+        assert_eq!(ids(&d), "cbda");
+        d.restack(&["c".into()], Stack::Down);
+        assert_eq!(ids(&d), "cbda", "already at the back");
+        for (i, n) in d.nodes.iter_mut().enumerate() {
+            (n.x, n.y) = (Some(100.0 + 10.0 * i as f64), Some(100.0));
+        }
+        for ext in ["bpmn", "excalidraw", "mmd"] {
+            let p = Path::new("x").with_extension(ext);
+            assert_eq!(ids(&parse(&p, &render(&p, &d).unwrap()).unwrap()), "cbda", "{ext}");
+        }
     }
 }

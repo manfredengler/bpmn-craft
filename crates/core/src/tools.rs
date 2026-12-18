@@ -47,6 +47,11 @@ fn detail_props() -> Value {
         "repeat": {"type": "string", "enum": ["loop", "parallel", "sequential", ""], "description": "activities: loop, or multi-instance in parallel or in sequence. Empty string clears it."},
         "compensation": {"type": "boolean", "description": "activities: undoes another one; reached by an association from a compensate boundary event, not by sequence flows"},
         "collection": {"type": "boolean", "description": "dataObjectReference: a list of items"},
+        "state": {"type": "string", "description": "dataObjectReference or dataStoreReference: its state, shown as [state] (e.g. approved). Empty clears it."},
+        "instantiate": {"type": "boolean", "description": "receiveTask or eventBasedGateway: starts the process (no incoming flows)"},
+        "parallel": {"type": "boolean", "description": "eventBasedGateway that starts the process: waits for all its events instead of the first"},
+        "loop_expr": {"type": "string", "description": "with repeat: loop → condition to keep looping (loopCondition); parallel or sequential → how many instances (loopCardinality)"},
+        "completion": {"type": "string", "description": "multi-instance: condition that ends it before every instance finishes (completionCondition)"},
         "x": {"type": "number", "description": "group: left edge (groups are drawn around nodes, not laid out)"},
         "y": {"type": "number", "description": "group: top edge"},
         "w": {"type": "number", "description": "group: width"},
@@ -59,7 +64,7 @@ fn lang_prop() -> Value {
 }
 
 pub fn specs() -> Vec<Spec> {
-    vec![
+    let mut all = vec![
         Spec {
             name: "formats",
             description: "List the file formats bpmn-craft reads and writes.",
@@ -68,7 +73,7 @@ pub fn specs() -> Vec<Spec> {
         },
         Spec {
             name: "diagram_get",
-            description: "Read a diagram as JSON: pools, lanes (id, name, pool, parent), nodes (id, kind, name, x, y, pool, lane, parent, event, expr, time, parts, attached, interrupting, repeat, compensation, collection, w, h) and flows (id, source, target, name, message, association, condition, default).",
+            description: "Read a diagram as JSON: pools, lanes (id, name, pool, parent), nodes (id, kind, name, x, y, pool, lane, parent, event, expr, time, parts, attached, interrupting, repeat, loop_expr, completion, compensation, collection, state, instantiate, parallel, w, h) and flows (id, source, target, name, message, association, condition, default, direction).",
             read_only: true,
             schema: || obj(json!({"path": path_prop()}), &["path"]),
         },
@@ -112,7 +117,7 @@ pub fn specs() -> Vec<Spec> {
             read_only: false,
             schema: || {
                 obj(
-                    json!({"path": path_prop(), "source": {"type": "string"}, "target": {"type": "string"}, "name": {"type": "string"}, "message": {"type": "boolean"}, "condition": condition_prop(), "default": default_prop()}),
+                    json!({"path": path_prop(), "source": {"type": "string"}, "target": {"type": "string"}, "name": {"type": "string"}, "message": {"type": "boolean"}, "condition": condition_prop(), "default": default_prop(), "direction": direction_prop()}),
                     &["path", "source", "target"],
                 )
             },
@@ -123,7 +128,7 @@ pub fn specs() -> Vec<Spec> {
             read_only: false,
             schema: || {
                 obj(
-                    json!({"path": path_prop(), "id": {"type": "string"}, "name": {"type": "string"}, "condition": condition_prop(), "default": default_prop()}),
+                    json!({"path": path_prop(), "id": {"type": "string"}, "name": {"type": "string"}, "condition": condition_prop(), "default": default_prop(), "direction": direction_prop()}),
                     &["path", "id"],
                 )
             },
@@ -134,6 +139,14 @@ pub fn specs() -> Vec<Spec> {
             read_only: false,
             schema: || obj(json!({"path": path_prop(), "id": {"type": "string"}}), &["path", "id"]),
         },
+    ];
+    all.extend(container_specs());
+    all
+}
+
+/// Pools and lanes, renaming, and the tools after them.
+fn container_specs() -> Vec<Spec> {
+    vec![
         Spec {
             name: "container_add",
             description: "Add a pool (participant) or a lane. The first pool takes in every node; a pool's first lane takes in the pool's nodes. A lane without `pool` goes in the first pool, created if needed; with `parent` it is nested in that lane, and the first sublane takes in the parent's nodes.",
@@ -150,6 +163,17 @@ pub fn specs() -> Vec<Spec> {
             description: "Remove a pool or lane. Its nodes stay (a lane's move to the pool's next lane).",
             read_only: false,
             schema: || obj(json!({"path": path_prop(), "id": {"type": "string"}}), &["path", "id"]),
+        },
+        Spec {
+            name: "container_resize",
+            description: "Resize a pool or lane by hand. `w` is the width of every pool (they share one); `h` the height of a lane without sublanes or a pool without lanes. Never smaller than the content; what is below moves with the bottom edge.",
+            read_only: false,
+            schema: || {
+                obj(
+                    json!({"path": path_prop(), "id": {"type": "string"}, "w": {"type": "number"}, "h": {"type": "number"}}),
+                    &["path", "id"],
+                )
+            },
         },
         Spec {
             name: "rename",
@@ -206,6 +230,25 @@ fn node_schema(more: Value, required: &[&str]) -> Value {
     merge(&mut props, expr_props());
     merge(&mut props, detail_props());
     obj(props, required)
+}
+
+fn direction_prop() -> Value {
+    json!({"type": "string", "enum": ["", "one", "both"], "description": "association: arrowhead toward the target (one), at both ends (both) or none (empty)"})
+}
+
+/// Sets an association's arrowheads from a `direction` argument, if given.
+fn set_direction(d: &mut Diagram, id: &str, a: &Value) -> Result<()> {
+    let Some(v) = a["direction"].as_str() else { return Ok(()) };
+    let dir = match v {
+        "" => None,
+        v => Some(crate::Direction::from_tag(v).with_context(|| format!("unknown direction `{v}`: one or both"))?),
+    };
+    let f = d.flows.iter_mut().find(|f| f.id == id).with_context(|| format!("no flow `{id}`"))?;
+    if dir.is_some() && !f.association {
+        bail!("only an association has a direction");
+    }
+    f.direction = dir;
+    Ok(())
 }
 
 fn default_prop() -> Value {
@@ -287,6 +330,14 @@ fn set_details(d: &mut Diagram, id: &str, a: &Value) -> Result<()> {
     if a["collection"].as_bool() == Some(true) && kind != Kind::DataObject {
         bail!("only a dataObjectReference can be a collection");
     }
+    if s(a, "state").is_some_and(|v| !v.is_empty()) && !matches!(kind, Kind::DataObject | Kind::DataStore) {
+        bail!("only data objects and data stores have a state");
+    }
+    if (a["instantiate"].as_bool() == Some(true) && !matches!(kind, Kind::ReceiveTask | Kind::EventBasedGateway))
+        || (a["parallel"].as_bool() == Some(true) && kind != Kind::EventBasedGateway)
+    {
+        bail!("only a receiveTask or an eventBasedGateway can start the process; only the gateway can wait for all its events");
+    }
     let n = d.nodes.iter_mut().find(|n| n.id == id).expect("checked above");
     if let Some(i) = a["interrupting"].as_bool() {
         n.interrupting = i;
@@ -299,6 +350,23 @@ fn set_details(d: &mut Diagram, id: &str, a: &Value) -> Result<()> {
     }
     if let Some(c) = a["collection"].as_bool() {
         n.collection = c;
+    }
+    if let Some(v) = a["state"].as_str() {
+        n.state = v.into();
+    }
+    if let Some(v) = a["instantiate"].as_bool() {
+        n.instantiate = v;
+        n.parallel &= v;
+    }
+    if let Some(v) = a["parallel"].as_bool() {
+        n.parallel = v;
+        n.instantiate |= v;
+    }
+    if let Some(v) = a["loop_expr"].as_str() {
+        n.loop_expr = v.into();
+    }
+    if let Some(v) = a["completion"].as_str() {
+        n.completion = v.into();
     }
     if kind == Kind::Group {
         (n.x, n.y) = (a["x"].as_f64().or(n.x), a["y"].as_f64().or(n.y));
@@ -386,6 +454,7 @@ pub fn call(root: &Root, name: &str, a: &Value) -> Result<Value> {
             if let Some(def) = a["default"].as_bool() {
                 d.set_default(&id, def)?;
             }
+            set_direction(d, &id, a)?;
             Ok(json!({"id": id}))
         }),
         "flow_update" => edit(&path()?, |d| {
@@ -400,6 +469,7 @@ pub fn call(root: &Root, name: &str, a: &Value) -> Result<Value> {
             if let Some(def) = a["default"].as_bool() {
                 d.set_default(id, def)?;
             }
+            set_direction(d, id, a)?;
             Ok(json!({"id": id}))
         }),
         "container_add" => edit(&path()?, |d| {
@@ -418,6 +488,12 @@ pub fn call(root: &Root, name: &str, a: &Value) -> Result<Value> {
             let id = need(a, "id")?;
             d.remove_container(id)?;
             Ok(json!({"removed": id}))
+        }),
+        "container_resize" => edit(&path()?, |d| {
+            let id = need(a, "id")?;
+            d.resize(id, a["w"].as_f64(), a["h"].as_f64())?;
+            let r = d.containers().get(id).context("resized")?;
+            Ok(json!({"id": id, "w": r.w, "h": r.h}))
         }),
         "rename" => edit(&path()?, |d| {
             let id = need(a, "id")?;

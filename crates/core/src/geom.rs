@@ -45,7 +45,7 @@ const GAP_Y: f64 = 40.0;
 const POOL_GAP: f64 = 40.0;
 
 /// Derived bounds of every pool and lane.
-#[derive(Debug, Default, Clone)]
+#[derive(Debug, Default, Clone, PartialEq)]
 pub struct Containers {
     pub pools: Vec<(String, Rect)>,
     pub lanes: Vec<(String, Rect)>,
@@ -80,6 +80,17 @@ impl Diagram {
     }
 
     /// How many subprocesses `n` sits inside.
+    /// Node indexes from back to front: groups behind, a subprocess before what it holds,
+    /// boundary events over their activity, and otherwise the order of `nodes` (see `restack`).
+    pub fn draw_order(&self) -> Vec<usize> {
+        let mut order: Vec<usize> = (0..self.nodes.len()).collect();
+        order.sort_by_key(|&i| {
+            let n = &self.nodes[i];
+            (n.kind != Kind::Group, self.depth(n), n.kind == Kind::BoundaryEvent)
+        });
+        order
+    }
+
     pub fn depth(&self, n: &Node) -> usize {
         let mut k = 0;
         let mut at = n.parent.as_deref().and_then(|p| self.node(p));
@@ -144,27 +155,30 @@ impl Diagram {
             let depth_of = |id: &str| tree.iter().find(|(l, _)| l.id == id).map_or(1, |(_, d)| *d) as f64;
             // Same left edge for every pool, lanes or not, so they line up.
             let px = gx0 - PAD - (1 + levels) as f64 * HEADER;
-            let pw = gx1 + PAD - px;
+            let wide = self.pools.iter().filter_map(|p| p.w).fold(0.0, f64::max);
+            let pw = (gx1 + PAD - px).max(wide);
             let content = bbox(&|n| self.pool_of(n) == Some(&p.id));
             let (top, bottom) = if lanes.is_empty() {
+                let tall = p.h.unwrap_or(0.0).max(EMPTY_LANE);
                 match content {
-                    Some(c) => (c.y - PAD, (c.bottom() + PAD).max(c.y - PAD + EMPTY_LANE)),
-                    None => (cursor, cursor + EMPTY_LANE),
+                    Some(c) => (c.y - PAD, (c.bottom() + PAD).max(c.y - PAD + tall)),
+                    None => (cursor, cursor + tall),
                 }
             } else {
                 let boxes: Vec<Option<Rect>> = lanes.iter().map(|l| bbox(&|n| self.lane_of(n) == Some(&l.id))).collect();
                 // Anchor on the first lane with content; empty lanes above it stack upwards.
                 let k = boxes.iter().position(Option::is_some);
+                let tall = |l: &crate::Lane| l.h.unwrap_or(0.0).max(EMPTY_LANE);
                 let mut y = match k {
-                    Some(k) => boxes[k].expect("is_some").y - PAD - k as f64 * EMPTY_LANE,
+                    Some(k) => boxes[k].expect("is_some").y - PAD - lanes[..k].iter().map(|l| tall(l)).sum::<f64>(),
                     None => cursor,
                 };
                 let top = y;
                 let mut leaves: Vec<(String, Rect)> = Vec::new();
                 for (l, b) in lanes.iter().zip(&boxes) {
                     let bottom = match b {
-                        Some(b) => (b.bottom() + PAD).max(y + EMPTY_LANE),
-                        None => y + EMPTY_LANE,
+                        Some(b) => (b.bottom() + PAD).max(y + tall(l)),
+                        None => y + tall(l),
                     };
                     let lx = px + depth_of(&l.id) * HEADER;
                     leaves.push((l.id.clone(), Rect { x: lx, y, w: px + pw - lx, h: bottom - y }));
@@ -498,4 +512,75 @@ fn border(r: Rect, to: (f64, f64)) -> (f64, f64) {
     }
     let k = (r.w / 2.0 / dx.abs().max(1e-9)).min(r.h / 2.0 / dy.abs().max(1e-9));
     (cx + dx * k, cy + dy * k)
+}
+
+/// Line jumps: where a horizontal segment of one route crosses a vertical segment of another,
+/// the horizontal one hops over it in a small half circle of radius `r`, so crossing flows are
+/// not mistaken for joining ones. Routes are polylines; the result has the arcs as points.
+pub fn hops(routes: &[Vec<(f64, f64)>], r: f64) -> Vec<Vec<(f64, f64)>> {
+    let flat = |a: (f64, f64), b: (f64, f64)| (a.1 - b.1).abs() < 0.5 && (a.0 - b.0).abs() > 0.5;
+    let upright = |a: (f64, f64), b: (f64, f64)| (a.0 - b.0).abs() < 0.5 && (a.1 - b.1).abs() > 0.5;
+    // Every vertical segment, with the route it belongs to.
+    let verticals: Vec<(usize, f64, f64, f64)> = routes
+        .iter()
+        .enumerate()
+        .flat_map(|(i, pts)| {
+            pts.windows(2).filter(|w| upright(w[0], w[1])).map(move |w| (i, w[0].0, w[0].1.min(w[1].1), w[0].1.max(w[1].1)))
+        })
+        .collect();
+    routes
+        .iter()
+        .enumerate()
+        .map(|(i, pts)| {
+            let mut out = Vec::with_capacity(pts.len());
+            for w in pts.windows(2) {
+                let (a, b) = (w[0], w[1]);
+                out.push(a);
+                if !flat(a, b) {
+                    continue;
+                }
+                let (lo, hi, y) = (a.0.min(b.0), a.0.max(b.0), a.1);
+                let mut xs: Vec<f64> = verticals
+                    .iter()
+                    .filter(|v| v.0 != i && v.1 > lo + 2.0 * r && v.1 < hi - 2.0 * r && v.2 < y - r && v.3 > y + r)
+                    .map(|v| v.1)
+                    .collect();
+                xs.sort_by(f64::total_cmp);
+                xs.dedup_by(|p, q| (*p - *q).abs() < 2.0 * r);
+                if b.0 < a.0 {
+                    xs.reverse();
+                }
+                let dir = (b.0 - a.0).signum();
+                for x in xs {
+                    // Half circle over the crossing, from the near side to the far side.
+                    for k in 0..=8 {
+                        let t = std::f64::consts::PI * f64::from(k) / 8.0;
+                        out.push((x - dir * r * t.cos(), y - r * t.sin()));
+                    }
+                }
+            }
+            out.extend(pts.last());
+            out
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod hop_tests {
+    use super::hops;
+
+    #[test]
+    fn horizontal_routes_hop_over_vertical_ones_only_where_they_cross() {
+        let across = vec![(0.0, 50.0), (100.0, 50.0)];
+        let down = vec![(40.0, 0.0), (40.0, 100.0)];
+        let elsewhere = vec![(200.0, 0.0), (200.0, 100.0)];
+        let out = hops(&[across.clone(), down.clone(), elsewhere], 5.0);
+        assert_eq!(out[1], down, "vertical routes stay straight");
+        assert_eq!(out[0].len(), 2 + 9, "one hop of nine points");
+        assert!(out[0].iter().any(|p| (p.0 - 40.0).abs() < 1e-9 && (p.1 - 45.0).abs() < 1e-9), "top of the hop: {:?}", out[0]);
+        assert_eq!((out[0][1].0, out[0][1].1), (35.0, 50.0), "starts on the near side");
+        // A route touching the other's end does not hop.
+        let touching = hops(&[vec![(0.0, 50.0), (40.0, 50.0)], down], 5.0);
+        assert_eq!(touching[0].len(), 2);
+    }
 }

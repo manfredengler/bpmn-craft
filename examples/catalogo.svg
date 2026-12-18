@@ -1,22 +1,22 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="3032" height="1582" viewBox="0 0 3032 1582" font-family="system-ui, sans-serif">
-<defs><marker id="arrow" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0L10,5L0,10z" fill="#222"/></marker></defs>
+<svg xmlns="http://www.w3.org/2000/svg" width="3032" height="1672" viewBox="0 0 3032 1672" font-family="system-ui, sans-serif">
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0L10,5L0,10z" fill="#222"/></marker><marker id="open" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0L10,5L0,10" fill="none" stroke="#222" stroke-width="1.5"/></marker></defs>
 <rect width="100%" height="100%" fill="#fff"/>
-<rect x="100" y="70" width="2892" height="1312" fill="none" stroke="#222" stroke-width="1.5"/>
-<path d="M130 70V1382" stroke="#222" stroke-width="1.5"/>
-<text x="119" y="726" font-size="12" text-anchor="middle" transform="rotate(-90 119 726)">Empresa</text>
-<rect x="100" y="1422" width="2892" height="120" fill="none" stroke="#222" stroke-width="1.5"/>
-<path d="M130 1422V1542" stroke="#222" stroke-width="1.5"/>
-<text x="119" y="1482" font-size="12" text-anchor="middle" transform="rotate(-90 119 1482)">Cliente</text>
+<rect x="100" y="70" width="2892" height="1402" fill="none" stroke="#222" stroke-width="1.5"/>
+<path d="M130 70V1472" stroke="#222" stroke-width="1.5"/>
+<text x="119" y="771" font-size="12" text-anchor="middle" transform="rotate(-90 119 771)">Empresa</text>
+<rect x="100" y="1512" width="2892" height="120" fill="none" stroke="#222" stroke-width="1.5"/>
+<path d="M130 1512V1632" stroke="#222" stroke-width="1.5"/>
+<text x="119" y="1572" font-size="12" text-anchor="middle" transform="rotate(-90 119 1572)">Cliente</text>
 <rect x="130" y="70" width="2862" height="686" fill="none" stroke="#222" stroke-width="1.5"/>
 <path d="M160 70V756" stroke="#222" stroke-width="1.5"/>
 <text x="149" y="413" font-size="12" text-anchor="middle" transform="rotate(-90 149 413)">Atención</text>
-<rect x="130" y="756" width="2862" height="626" fill="none" stroke="#222" stroke-width="1.5"/>
-<path d="M160 756V1382" stroke="#222" stroke-width="1.5"/>
-<text x="149" y="1069" font-size="12" text-anchor="middle" transform="rotate(-90 149 1069)">Operaciones</text>
-<polyline points="346,1422 346,158" fill="none" stroke="#222" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#arrow)"/>
-<text x="350" y="784" font-size="11" text-anchor="middle">Pedido</text>
-<polyline points="2858,850 2858,1422" fill="none" stroke="#222" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#arrow)"/>
-<text x="2862" y="1130" font-size="11" text-anchor="middle">Entrega</text>
+<rect x="130" y="756" width="2862" height="716" fill="none" stroke="#222" stroke-width="1.5"/>
+<path d="M160 756V1472" stroke="#222" stroke-width="1.5"/>
+<text x="149" y="1114" font-size="12" text-anchor="middle" transform="rotate(-90 149 1114)">Operaciones</text>
+<polyline points="346,1512 346,158" fill="none" stroke="#222" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#arrow)"/>
+<text x="350" y="829" font-size="11" text-anchor="middle">Pedido</text>
+<polyline points="2858,850 2858,1512" fill="none" stroke="#222" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#arrow)"/>
+<text x="2862" y="1175" font-size="11" text-anchor="middle">Entrega</text>
 <polyline points="727,180 727,235" fill="none" stroke="#222" stroke-width="1.5" stroke-dasharray="2 4"/>
 <polyline points="1102,355 1102,300" fill="none" stroke="#222" stroke-width="1.5" stroke-dasharray="2 4"/>
 <polyline points="1290,528 1372,528" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
@@ -27,7 +27,7 @@
 <path d="M1578 534L1586 522" stroke="#222" stroke-width="1.5"/>
 <text x="1617" y="582" font-size="11" text-anchor="middle">no</text>
 <polyline points="1722,528 1772,528" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
-<polyline points="1672,571.444976076555 1322,638.4306220095693" fill="none" stroke="#222" stroke-width="1.5" stroke-dasharray="2 4"/>
+<polyline points="1672,571.444976076555 1322,638.4306220095693" fill="none" stroke="#222" stroke-width="1.5" stroke-dasharray="2 4" marker-end="url(#open)"/>
 <polyline points="246,836 296,836" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
 <polyline points="396,836 446,836" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
 <polyline points="246,1004 296,1004" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
@@ -42,11 +42,11 @@
 <text x="1031" y="134" font-size="11" text-anchor="middle">no</text>
 <polyline points="1152,140 1497,140" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
 <polyline points="364,380 520.5,380 520.5,140 677,140" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
-<polyline points="1120,318 1120,338 1477,338 1477,260 1497,260" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
-<polyline points="1074,318 1074,380 1465,380" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
+<polyline points="1120,318 1120,338 1172,338 1172.3806023374436,336.08658283817454 1173.4644660940673,334.4644660940673 1175.0865828381745,333.3806023374436 1177,333 1178.9134171618255,333.3806023374436 1180.5355339059327,334.46446609406723 1181.6193976625564,336.08658283817454 1182,338 1477,338 1477,260 1497,260" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
+<polyline points="1074,318 1074,380 1172,380 1172.3806023374436,378.08658283817454 1173.4644660940673,376.4644660940673 1175.0865828381745,375.3806023374436 1177,375 1178.9134171618255,375.3806023374436 1180.5355339059327,376.46446609406723 1181.6193976625564,378.08658283817454 1182,380 1465,380" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
 <polyline points="1565,380 1725,380 1725,140 1885,140" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
 <polyline points="1152,260 1177,260 1177,584 1202,584" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
-<polyline points="1796,726 1796,746 1865,746 1865,260 1885,260" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
+<polyline points="1796,726 1796,746 1848,746 1848.3806023374436,744.0865828381745 1849.4644660940673,742.4644660940672 1851.0865828381745,741.3806023374435 1853,741 1854.9134171618255,741.3806023374435 1856.5355339059327,742.4644660940672 1857.6193976625564,744.0865828381745 1858,746 1865,746 1865,260 1885,260" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
 <polyline points="1828,584 1853,584 1853,832 1878,832" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
 <polyline points="1928,832 1998,832" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
 <polyline points="1928,832 1963,832 1963,1000 1998,1000" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
@@ -63,9 +63,14 @@
 <polyline points="2790,832 2840,832" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
 <polyline points="2758,1000 2840,1000" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
 <polyline points="2876,1000 2901,1000 2901,832 2926,832" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
+<polyline points="396,1228 535,1228 535.3806023374435,1226.0865828381745 536.4644660940672,1224.4644660940673 538.0865828381745,1223.3806023374436 540,1223 541.9134171618255,1223.3806023374436 543.5355339059328,1224.4644660940673 544.6193976625565,1226.0865828381745 545,1228 552.5,1228 552.5,832 709,832" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
+<polyline points="371,1417 540,1417 540,1000 547.5,1000 547.8806023374435,998.0865828381745 548.9644660940672,996.4644660940672 550.5865828381745,995.3806023374435 552.5,995 554.4134171618255,995.3806023374435 556.0355339059328,996.4644660940672 557.1193976625565,998.0865828381745 557.5,1000 709,1000" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
+<polyline points="371,1417 540,1417 540,1228 709,1228" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
+<polyline points="745,1000 852,1000 852,832 959,832" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
+<polyline points="745,1228 852,1228 852,1000 959,1000" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
 <polyline points="831.1666666666666,240 768.6666666666666,180" fill="none" stroke="#222" stroke-width="1.5" stroke-dasharray="2 4"/>
-<rect x="1020" y="196" width="820" height="560" rx="10" fill="none" stroke="#222" stroke-width="1.5" stroke-dasharray="8 4 2 4"/>
-<text x="1028" y="214" font-size="12">Cobro</text>
+<rect x="1012" y="180" width="916" height="640" rx="10" fill="none" stroke="#222" stroke-width="1.5" stroke-dasharray="8 4 2 4"/>
+<text x="1020" y="198" font-size="12">Cobro</text>
 <circle cx="346" cy="140" r="18" fill="#fff" stroke="#222" stroke-width="2"/>
 <text x="346" y="140" font-size="15" text-anchor="middle" dominant-baseline="central">✉</text>
 <text x="346" y="172" font-size="12" text-anchor="middle">Pedido recibido</text>
@@ -131,7 +136,9 @@
 <text x="2522" y="832" font-size="15" text-anchor="middle" dominant-baseline="central">✚</text>
 <text x="2522" y="864" font-size="12" text-anchor="middle">Confirmaciones</text>
 <polygon points="2615,807 2640,832 2615,857 2590,832" fill="#fff" stroke="#222" stroke-width="2"/>
-<circle cx="2615" cy="832" r="11" fill="none" stroke="#222" stroke-width="1.5"/>
+<circle cx="2615" cy="832" r="12" fill="none" stroke="#222" stroke-width="1.5"/>
+<circle cx="2615" cy="832" r="9" fill="none" stroke="#222" stroke-width="1.5"/>
+<polygon points="2615,825.5 2621.1818673559187,829.9913895365628 2618.820604139901,837.2586104634372 2611.179395860099,837.2586104634372 2608.8181326440813,829.9913895365628" fill="none" stroke="#222" stroke-width="1.5"/>
 <rect x="2690" y="792" width="100" height="80" rx="10" fill="#fff" stroke="#222" stroke-width="2"/>
 <text x="2696" y="809" font-size="13">📨</text>
 <text x="2740" y="836" font-size="12" text-anchor="middle">Recibir confirmación</text>
@@ -156,11 +163,35 @@
 <path d="M709 235H735L745 245V285H709Z M735 235V245H745" fill="#fff" stroke="#222" stroke-width="1.5"/>
 <path d="M721 271v10M727 271v10M733 271v10" stroke="#222" stroke-width="2"/>
 <text x="727" y="299" font-size="12" text-anchor="middle">Ítems del pedido</text>
+<text x="727" y="313" font-size="11" text-anchor="middle">[pendiente]</text>
 <path d="M1077 362V398A25 7 0 0 0 1127 398V362A25 7 0 0 0 1077 362Z" fill="#fff" stroke="#222" stroke-width="1.5"/>
 <path d="M1077 362A25 7 0 0 0 1127 362" fill="none" stroke="#222" stroke-width="1.5"/>
 <text x="1102" y="419" font-size="12" text-anchor="middle">ERP</text>
+<text x="1102" y="433" font-size="11" text-anchor="middle">[en línea]</text>
 <path d="M814 240H802V280H814" fill="none" stroke="#222" stroke-width="1.5"/>
 <text x="808" y="264" font-size="12" text-anchor="start">Revisar en menos de 24 h</text>
+<rect x="296" y="1188" width="100" height="80" rx="10" fill="#fff" stroke="#222" stroke-width="2"/>
+<text x="302" y="1205" font-size="13">📨</text>
+<circle cx="308.5" cy="1200.5" r="9" fill="none" stroke="#222" stroke-width="1"/>
+<text x="346" y="1232" font-size="12" text-anchor="middle">Recibir reclamo</text>
+<circle cx="727" cy="832" r="18" fill="#fff" stroke="#222" stroke-width="4"/>
+<text x="727" y="864" font-size="12" text-anchor="middle">Reclamo registrado</text>
+<polygon points="346,1392 371,1417 346,1442 321,1417" fill="#fff" stroke="#222" stroke-width="2"/>
+<circle cx="346" cy="1417" r="12" fill="none" stroke="#222" stroke-width="1.5"/>
+<path d="M346 1410V1424M339 1417H353" stroke="#222" stroke-width="1.5"/>
+<text x="346" y="1456" font-size="12" text-anchor="middle">Pago y firma</text>
+<circle cx="727" cy="1000" r="18" fill="#fff" stroke="#222" stroke-width="2"/>
+<circle cx="727" cy="1000" r="15" fill="none" stroke="#222" stroke-width="1.5"/>
+<text x="727" y="1000" font-size="15" text-anchor="middle" dominant-baseline="central">✉</text>
+<text x="727" y="1032" font-size="12" text-anchor="middle">Pago recibido</text>
+<circle cx="727" cy="1228" r="18" fill="#fff" stroke="#222" stroke-width="2"/>
+<circle cx="727" cy="1228" r="15" fill="none" stroke="#222" stroke-width="1.5"/>
+<text x="727" y="1228" font-size="15" text-anchor="middle" dominant-baseline="central">✉</text>
+<text x="727" y="1260" font-size="12" text-anchor="middle">Firma recibida</text>
+<circle cx="977" cy="832" r="18" fill="#fff" stroke="#222" stroke-width="4"/>
+<text x="977" y="864" font-size="12" text-anchor="middle">Pagado</text>
+<circle cx="977" cy="1000" r="18" fill="#fff" stroke="#222" stroke-width="4"/>
+<text x="977" y="1032" font-size="12" text-anchor="middle">Firmado</text>
 <circle cx="1120" cy="300" r="18" fill="#fff" stroke="#222" stroke-width="2"/>
 <circle cx="1120" cy="300" r="15" fill="none" stroke="#222" stroke-width="1.5"/>
 <text x="1120" y="300" font-size="15" text-anchor="middle" dominant-baseline="central">⚡</text>
