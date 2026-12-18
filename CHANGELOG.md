@@ -2,14 +2,16 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versiones según [SemVer](https://semver.org/lang/es/). Mientras la versión sea 0.x, el formato JSON interno y las tools MCP pueden cambiar entre versiones menores.
 
-## [Sin publicar]
+## [0.2.0] - 2026-12-18
 
-En preparación para la 0.2.
+Tipos de evento e idioma inglés.
 
 ### Agregado
 
 - **Tipos de evento** ([#14](https://github.com/manfredengler/bpmn-craft/issues/14)): disparadores de mensaje, temporizador, señal, error, condición y terminación en eventos de inicio, intermedios y de fin, solo donde BPMN 2.0 los permite. Viajan en todos los formatos: `*EventDefinition` en BPMN, `%% bpmn: id startEvent:timer` en Mermaid, `customData.event` en Excalidraw y las notas de n8n (un inicio con temporizador se exporta como `Schedule Trigger`). El editor dibuja su símbolo y tiene un selector **Disparador**; las tools `node_add` y `node_update` aceptan `event`. Nuevo ejemplo `examples/eventos.*`.
 - **Validación en español** ([#13](https://github.com/manfredengler/bpmn-craft/issues/13)), con inglés como opción (`lang: "en"` en `diagram_validate` y `diagram_put`). La validación también revisa que cada disparador sea válido para su tipo de evento.
+- **Editor en inglés**: toda la interfaz (paleta, barra, propiedades, mensajes, diálogos y textos de accesibilidad) está en español y en inglés. Se elige por el idioma del sistema; `BPMN_CRAFT_LANG=es` o `en` lo fuerza.
+- **README en inglés** ([README.en.md](README.en.md)).
 - Workflow **Prueba de instaladores**: instala una release en Linux y Windows limpios, prueba la CLI y guarda una captura del editor.
 
 ### Cambiado
@@ -81,5 +83,6 @@ Primera versión pública.
 - n8n pierde los message flows y los nombres de los pools; las uniones paralelas pasan como `No Op`, no como `Merge`.
 - Los emoji de los marcadores de tarea están probados en macOS; en Windows y Linux falta verificarlos.
 
+[0.2.0]: https://github.com/manfredengler/bpmn-craft/releases/tag/v0.2.0
 [0.1.1]: https://github.com/manfredengler/bpmn-craft/releases/tag/v0.1.1
 [0.1.0]: https://github.com/manfredengler/bpmn-craft/releases/tag/v0.1.0

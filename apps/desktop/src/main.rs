@@ -5,9 +5,39 @@
 use bpmn_craft_core::{self as core, Diagram, Kind};
 use eframe::egui::{self, Align2, Color32, FontId, Id, Key, Modifiers, Pos2, Rect, Sense, Shape, Stroke, StrokeKind, Vec2, pos2, vec2};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::SystemTime;
 
+/// Interface language: Spanish unless the system (or `BPMN_CRAFT_LANG`) says otherwise.
+static ENGLISH: AtomicBool = AtomicBool::new(false);
+
+fn en() -> bool {
+    ENGLISH.load(Ordering::Relaxed)
+}
+
+fn lang() -> core::Lang {
+    if en() { core::Lang::En } else { core::Lang::Es }
+}
+
+/// UI text in the current language.
+fn t(es: &'static str, en_: &'static str) -> &'static str {
+    if en() { en_ } else { es }
+}
+
+/// `format!` in the current language.
+macro_rules! tf {
+    ($es:literal, $en:literal $(, $a:expr)* $(,)?) => {
+        if en() { format!($en $(, $a)*) } else { format!($es $(, $a)*) }
+    };
+}
+
+fn english_by_default() -> bool {
+    let tag = std::env::var("BPMN_CRAFT_LANG").ok().or_else(sys_locale::get_locale).unwrap_or_default();
+    !tag.to_ascii_lowercase().starts_with("es")
+}
+
 fn main() -> eframe::Result {
+    ENGLISH.store(english_by_default(), Ordering::Relaxed);
     let icon = eframe::icon_data::from_png_bytes(include_bytes!("../assets/icon.png")).unwrap_or_default();
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default().with_inner_size([1280.0, 800.0]).with_icon(icon),
@@ -37,10 +67,11 @@ enum Sel {
     Container(String),
 }
 
-const PALETTE: &[(&str, &[Kind])] = &[
-    ("Eventos", &[Kind::StartEvent, Kind::IntermediateThrowEvent, Kind::IntermediateCatchEvent, Kind::EndEvent]),
+const PALETTE: &[(&str, &str, &[Kind])] = &[
+    ("Eventos", "Events", &[Kind::StartEvent, Kind::IntermediateThrowEvent, Kind::IntermediateCatchEvent, Kind::EndEvent]),
     (
         "Actividades",
+        "Activities",
         &[
             Kind::Task,
             Kind::UserTask,
@@ -54,42 +85,42 @@ const PALETTE: &[(&str, &[Kind])] = &[
             Kind::SubProcess,
         ],
     ),
-    ("Compuertas", &[Kind::ExclusiveGateway, Kind::ParallelGateway, Kind::InclusiveGateway, Kind::EventBasedGateway]),
+    ("Compuertas", "Gateways", &[Kind::ExclusiveGateway, Kind::ParallelGateway, Kind::InclusiveGateway, Kind::EventBasedGateway]),
 ];
 
 fn kind_label(k: Kind) -> &'static str {
     match k {
-        Kind::StartEvent => "Inicio",
-        Kind::EndEvent => "Fin",
-        Kind::IntermediateThrowEvent => "Evento intermedio (lanza)",
-        Kind::IntermediateCatchEvent => "Evento intermedio (espera)",
-        Kind::Task => "Tarea",
-        Kind::UserTask => "Tarea de usuario",
-        Kind::ServiceTask => "Tarea de servicio",
-        Kind::ScriptTask => "Tarea de script",
-        Kind::ManualTask => "Tarea manual",
-        Kind::SendTask => "Enviar mensaje",
-        Kind::ReceiveTask => "Recibir mensaje",
-        Kind::BusinessRuleTask => "Regla de negocio",
-        Kind::CallActivity => "Llamar proceso",
-        Kind::SubProcess => "Subproceso",
-        Kind::ExclusiveGateway => "Exclusiva (XOR)",
-        Kind::ParallelGateway => "Paralela (AND)",
-        Kind::InclusiveGateway => "Inclusiva (OR)",
-        Kind::EventBasedGateway => "Basada en eventos",
+        Kind::StartEvent => t("Inicio", "Start"),
+        Kind::EndEvent => t("Fin", "End"),
+        Kind::IntermediateThrowEvent => t("Evento intermedio (lanza)", "Intermediate event (throw)"),
+        Kind::IntermediateCatchEvent => t("Evento intermedio (espera)", "Intermediate event (catch)"),
+        Kind::Task => t("Tarea", "Task"),
+        Kind::UserTask => t("Tarea de usuario", "User task"),
+        Kind::ServiceTask => t("Tarea de servicio", "Service task"),
+        Kind::ScriptTask => t("Tarea de script", "Script task"),
+        Kind::ManualTask => t("Tarea manual", "Manual task"),
+        Kind::SendTask => t("Enviar mensaje", "Send task"),
+        Kind::ReceiveTask => t("Recibir mensaje", "Receive task"),
+        Kind::BusinessRuleTask => t("Regla de negocio", "Business rule"),
+        Kind::CallActivity => t("Llamar proceso", "Call activity"),
+        Kind::SubProcess => t("Subproceso", "Subprocess"),
+        Kind::ExclusiveGateway => t("Exclusiva (XOR)", "Exclusive (XOR)"),
+        Kind::ParallelGateway => t("Paralela (AND)", "Parallel (AND)"),
+        Kind::InclusiveGateway => t("Inclusiva (OR)", "Inclusive (OR)"),
+        Kind::EventBasedGateway => t("Basada en eventos", "Event-based"),
     }
 }
 
-fn trigger_label(t: Option<core::Trigger>) -> &'static str {
+fn trigger_label(trigger: Option<core::Trigger>) -> &'static str {
     use core::Trigger::*;
-    match t {
-        None => "Ninguno",
-        Some(Message) => "✉ Mensaje",
-        Some(Timer) => "🕓 Temporizador",
-        Some(Signal) => "🔺 Señal",
-        Some(Error) => "⚡ Error",
-        Some(Conditional) => "📄 Condicional",
-        Some(Terminate) => "⚫ Terminación",
+    match trigger {
+        None => t("Ninguno", "None"),
+        Some(Message) => t("✉ Mensaje", "✉ Message"),
+        Some(Timer) => t("🕓 Temporizador", "🕓 Timer"),
+        Some(Signal) => t("🔺 Señal", "🔺 Signal"),
+        Some(Error) => t("⚡ Error", "⚡ Error"),
+        Some(Conditional) => t("📄 Condicional", "📄 Conditional"),
+        Some(Terminate) => t("⚫ Terminación", "⚫ Terminate"),
     }
 }
 
@@ -185,8 +216,8 @@ impl Editor {
             return true;
         }
         match rfd::MessageDialog::new()
-            .set_title("Cambios sin guardar")
-            .set_description("¿Guardar los cambios antes de continuar?")
+            .set_title(t("Cambios sin guardar", "Unsaved changes"))
+            .set_description(t("¿Guardar los cambios antes de continuar?", "Save your changes before continuing?"))
             .set_buttons(rfd::MessageButtons::YesNoCancel)
             .show()
         {
@@ -197,26 +228,29 @@ impl Editor {
     }
 
     fn new_doc(&mut self) {
-        let mut d = Diagram { name: "Proceso".into(), ..Default::default() };
-        let _ = d.add_node(Kind::StartEvent, "Inicio", None, None);
+        let mut d = Diagram { name: t("Proceso", "Process").into(), ..Default::default() };
+        let _ = d.add_node(Kind::StartEvent, t("Inicio", "Start"), None, None);
         d.layout();
         *self = Editor { doc: d, ..Editor::default() };
-        self.say("Nuevo diagrama: elige un elemento de la paleta para agregarlo después del seleccionado");
+        self.say(t(
+            "Nuevo diagrama: elige un elemento de la paleta para agregarlo después del seleccionado",
+            "New diagram: pick an element from the palette to add it after the selected one",
+        ));
     }
 
     fn open(&mut self, p: PathBuf) {
         match core::load(&p) {
             Ok(d) => {
                 let warn = (!d.unsupported.is_empty()).then(|| {
-                    format!("Abierto en solo lectura para este archivo: contiene {} que el editor aún no modela. Usa «Guardar como…» para un archivo nuevo.", d.unsupported.join(", "))
+                    tf!("Abierto en solo lectura para este archivo: contiene {} que el editor aún no modela. Usa «Guardar como…» para un archivo nuevo.", "Opened read-only for this file: it contains {} that the editor does not model yet. Use “Save as…” to write a new file.", d.unsupported.join(", "))
                 });
                 *self = Editor { doc: d, mtime: mtime(&p), path: Some(p), ..Editor::default() };
                 match warn {
                     Some(w) => self.fail(w),
-                    None => self.say("Abierto"),
+                    None => self.say(t("Abierto", "Opened")),
                 }
             }
-            Err(e) => self.fail(format!("No se pudo abrir: {e:#}")),
+            Err(e) => self.fail(tf!("No se pudo abrir: {e:#}", "Could not open: {e:#}")),
         }
     }
 
@@ -229,7 +263,7 @@ impl Editor {
         }
         if self.dirty {
             if !self.warned_disk_change {
-                self.fail("El archivo cambió en disco y tienes cambios sin guardar: guarda para conservar los tuyos o ábrelo de nuevo para ver los otros");
+                self.fail(t("El archivo cambió en disco y tienes cambios sin guardar: guarda para conservar los tuyos o ábrelo de nuevo para ver los otros", "The file changed on disk and you have unsaved changes: save to keep yours, or open it again to see the others"));
                 self.warned_disk_change = true;
             }
             return;
@@ -245,7 +279,7 @@ impl Editor {
             {
                 self.sel = Sel::None;
             }
-            self.say("Actualizado desde disco (Deshacer vuelve atrás)");
+            self.say(t("Actualizado desde disco (Deshacer vuelve atrás)", "Reloaded from disk (Undo goes back)"));
         }
     }
 
@@ -272,11 +306,11 @@ impl Editor {
                     self.dirty = false;
                     self.warned_disk_change = false;
                 }
-                self.say(format!("Guardado en {}", p.display()));
+                self.say(tf!("Guardado en {}", "Saved to {}", p.display()));
                 true
             }
             Err(e) => {
-                self.fail(format!("No se pudo guardar: {e:#}"));
+                self.fail(tf!("No se pudo guardar: {e:#}", "Could not save: {e:#}"));
                 false
             }
         }
@@ -290,8 +324,8 @@ impl Editor {
     }
 
     fn save_as(&mut self) -> bool {
-        let mut dlg = rfd::FileDialog::new().set_file_name("proceso.bpmn");
-        for (name, exts) in FILTERS.iter().chain([&("SVG (imagen)", &["svg"][..])]) {
+        let mut dlg = rfd::FileDialog::new().set_file_name(t("proceso.bpmn", "process.bpmn"));
+        for (name, exts) in FILTERS.iter().chain([&(t("SVG (imagen)", "SVG (image)"), &["svg"][..])]) {
             dlg = dlg.add_filter(*name, exts);
         }
         match dlg.save_file() {
@@ -304,7 +338,8 @@ impl Editor {
         if !self.may_discard() {
             return;
         }
-        let mut dlg = rfd::FileDialog::new().add_filter("Diagramas", &["bpmn", "xml", "mmd", "mermaid", "excalidraw", "json"]);
+        let mut dlg =
+            rfd::FileDialog::new().add_filter(t("Diagramas", "Diagrams"), &["bpmn", "xml", "mmd", "mermaid", "excalidraw", "json"]);
         for (name, exts) in FILTERS {
             dlg = dlg.add_filter(*name, exts);
         }
@@ -456,39 +491,64 @@ impl Editor {
     fn toolbar(&mut self, ui: &mut egui::Ui, view: Rect) {
         ui.horizontal(|ui| {
             ui.strong("bpmn-craft");
-            if ui.button("Nuevo").clicked() && self.may_discard() {
+            if ui.button(t("Nuevo", "New")).clicked() && self.may_discard() {
                 self.new_doc();
             }
-            if ui.button("Abrir…").on_hover_text("⌘/Ctrl+O").clicked() {
+            if ui.button(t("Abrir…", "Open…")).on_hover_text("⌘/Ctrl+O").clicked() {
                 self.open_dialog();
             }
-            if ui.button("Guardar").on_hover_text("⌘/Ctrl+S").clicked() {
+            if ui.button(t("Guardar", "Save")).on_hover_text("⌘/Ctrl+S").clicked() {
                 self.save();
             }
-            if ui.button("Guardar como…").on_hover_text("BPMN, Mermaid, Excalidraw, n8n o SVG").clicked() {
+            if ui
+                .button(t("Guardar como…", "Save as…"))
+                .on_hover_text(t("BPMN, Mermaid, Excalidraw, n8n o SVG", "BPMN, Mermaid, Excalidraw, n8n or SVG"))
+                .clicked()
+            {
                 self.save_as();
             }
             ui.separator();
-            if ui.add_enabled(!self.undo.is_empty(), egui::Button::new("Deshacer")).on_hover_text("⌘/Ctrl+Z").clicked() {
+            if ui.add_enabled(!self.undo.is_empty(), egui::Button::new(t("Deshacer", "Undo"))).on_hover_text("⌘/Ctrl+Z").clicked() {
                 self.undo();
             }
-            if ui.add_enabled(!self.redo.is_empty(), egui::Button::new("Rehacer")).on_hover_text("⌘/Ctrl+Shift+Z").clicked() {
+            if ui.add_enabled(!self.redo.is_empty(), egui::Button::new(t("Rehacer", "Redo"))).on_hover_text("⌘/Ctrl+Shift+Z").clicked() {
                 self.redo();
             }
-            if ui.button("➕ Pool").on_hover_text("Participante. El primero contiene todo lo que ya hay").clicked() {
+            if ui
+                .button("➕ Pool")
+                .on_hover_text(t(
+                    "Participante. El primero contiene todo lo que ya hay",
+                    "Participant. The first one takes in everything already there",
+                ))
+                .clicked()
+            {
                 self.snapshot();
                 self.sel = Sel::Container(self.doc.add_pool(""));
             }
-            if ui.button("➕ Carril").on_hover_text("En el pool seleccionado, o en el primero (lo crea si no hay)").clicked() {
+            if ui
+                .button(t("➕ Carril", "➕ Lane"))
+                .on_hover_text(t(
+                    "En el pool seleccionado, o en el primero (lo crea si no hay)",
+                    "In the selected pool, or the first one (created if there is none)",
+                ))
+                .clicked()
+            {
                 self.add_lane();
             }
             ui.separator();
-            if ui.button("Ordenar").on_hover_text("Acomoda todo de izquierda a derecha, carril por carril").clicked() {
+            if ui
+                .button(t("Ordenar", "Arrange"))
+                .on_hover_text(t(
+                    "Acomoda todo de izquierda a derecha, carril por carril",
+                    "Lays everything out left to right, lane by lane",
+                ))
+                .clicked()
+            {
                 self.snapshot();
                 self.doc.relayout();
                 self.fit_pending = true;
             }
-            if ui.button("Ajustar vista").clicked() {
+            if ui.button(t("Ajustar vista", "Fit view")).clicked() {
                 self.fit(view);
             }
             let (msg, err) = &self.status;
@@ -500,12 +560,12 @@ impl Editor {
     fn palette(&mut self, ui: &mut egui::Ui, view: Rect) {
         egui::ScrollArea::vertical().show(ui, |ui| {
             let hint = if matches!(self.sel, Sel::Node(_)) {
-                "Se agrega conectado al elemento seleccionado"
+                t("Se agrega conectado al elemento seleccionado", "Added connected to the selected element")
             } else {
-                "Se agrega en el centro de la vista"
+                t("Se agrega en el centro de la vista", "Added in the middle of the view")
             };
-            for (group, kinds) in PALETTE {
-                ui.label(egui::RichText::new(*group).strong());
+            for (es, en_, kinds) in PALETTE {
+                ui.label(egui::RichText::new(t(es, en_)).strong());
                 for &k in *kinds {
                     let text = format!("{} {}", k.marker(), kind_label(k));
                     if ui.button(text.trim()).on_hover_text(hint).clicked() {
@@ -519,24 +579,24 @@ impl Editor {
 
     fn properties(&mut self, ui: &mut egui::Ui) {
         egui::ScrollArea::vertical().show(ui, |ui| {
-            ui.label(egui::RichText::new("Proceso").strong());
-            let r = ui.add(egui::TextEdit::singleline(&mut self.doc.name).hint_text("Nombre del proceso"));
+            ui.label(egui::RichText::new(t("Proceso", "Process")).strong());
+            let r = ui.add(egui::TextEdit::singleline(&mut self.doc.name).hint_text(t("Nombre del proceso", "Process name")));
             if r.gained_focus() {
                 self.snapshot();
             }
             ui.add_space(8.0);
             match self.sel.clone() {
                 Sel::Node(id) => {
-                    ui.label(egui::RichText::new("Elemento").strong());
+                    ui.label(egui::RichText::new(t("Elemento", "Element")).strong());
                     ui.label(egui::RichText::new(&id).weak());
                     let Some(i) = self.doc.nodes.iter().position(|n| n.id == id) else { return };
-                    let r = ui.add(egui::TextEdit::multiline(&mut self.doc.nodes[i].name).desired_rows(2).hint_text("Nombre"));
+                    let r = ui.add(egui::TextEdit::multiline(&mut self.doc.nodes[i].name).desired_rows(2).hint_text(t("Nombre", "Name")));
                     if r.gained_focus() {
                         self.snapshot();
                     }
                     let current = self.doc.nodes[i].kind;
                     let mut pick = current;
-                    egui::ComboBox::from_label("Tipo").selected_text(kind_label(current)).show_ui(ui, |ui| {
+                    egui::ComboBox::from_label(t("Tipo", "Type")).selected_text(kind_label(current)).show_ui(ui, |ui| {
                         for k in Kind::ALL {
                             ui.selectable_value(&mut pick, k, kind_label(k));
                         }
@@ -550,59 +610,59 @@ impl Editor {
                     }
                     self.event_combo(ui, &id);
                     self.container_combo(ui, &id);
-                    if ui.button("Eliminar elemento").on_hover_text("Supr / Retroceso").clicked() {
+                    if ui.button(t("Eliminar elemento", "Delete element")).on_hover_text(t("Supr / Retroceso", "Delete / Backspace")).clicked() {
                         self.delete_selection();
                     }
                 }
                 Sel::Flow(id) => {
-                    ui.label(egui::RichText::new("Flujo").strong());
+                    ui.label(egui::RichText::new(t("Flujo", "Flow")).strong());
                     let Some(i) = self.doc.flows.iter().position(|f| f.id == id) else { return };
                     let f = &self.doc.flows[i];
                     ui.label(egui::RichText::new(format!("{} → {}", f.source, f.target)).weak());
-                    let r = ui.add(egui::TextEdit::singleline(&mut self.doc.flows[i].name).hint_text("Condición o etiqueta"));
+                    let r = ui.add(egui::TextEdit::singleline(&mut self.doc.flows[i].name).hint_text(t("Condición o etiqueta", "Condition or label")));
                     if r.gained_focus() {
                         self.snapshot();
                     }
                     let mut message = self.doc.flows[i].message;
-                    if ui.checkbox(&mut message, "Flujo de mensaje").on_hover_text("Entre pools distintos").changed() {
+                    if ui.checkbox(&mut message, t("Flujo de mensaje", "Message flow")).on_hover_text(t("Entre pools distintos", "Between different pools")).changed() {
                         self.snapshot();
                         self.doc.flows[i].message = message;
                     }
-                    if ui.button("Eliminar flujo").clicked() {
+                    if ui.button(t("Eliminar flujo", "Delete flow")).clicked() {
                         self.delete_selection();
                     }
                 }
                 Sel::Container(id) => {
                     let lane = self.doc.lane(&id).is_some();
-                    ui.label(egui::RichText::new(if lane { "Carril" } else { "Pool" }).strong());
+                    ui.label(egui::RichText::new(if lane { t("Carril", "Lane") } else { "Pool" }).strong());
                     ui.label(egui::RichText::new(&id).weak());
                     let name = match (self.doc.lanes.iter_mut().find(|l| l.id == id), self.doc.pools.iter_mut().find(|p| p.id == id)) {
                         (Some(l), _) => &mut l.name,
                         (_, Some(p)) => &mut p.name,
                         _ => return,
                     };
-                    let r = ui.add(egui::TextEdit::singleline(name).hint_text(if lane { "Rol o área" } else { "Participante" }));
+                    let r = ui.add(egui::TextEdit::singleline(name).hint_text(if lane { t("Rol o área", "Role or team") } else { t("Participante", "Participant") }));
                     if r.gained_focus() {
                         self.snapshot();
                     }
-                    if ui.button(if lane { "Eliminar carril" } else { "Eliminar pool" }).on_hover_text("Los elementos se quedan").clicked() {
+                    if ui.button(if lane { t("Eliminar carril", "Delete lane") } else { t("Eliminar pool", "Delete pool") }).on_hover_text(t("Los elementos se quedan", "Its elements stay")).clicked() {
                         self.delete_selection();
                     }
                 }
                 Sel::None => {
-                    ui.label(egui::RichText::new("Selecciona un elemento para editarlo. Arrastra el punto azul de un elemento hasta otro para conectarlos, o hasta un espacio vacío para crear una tarea conectada.").weak());
+                    ui.label(egui::RichText::new(t("Selecciona un elemento para editarlo. Arrastra el punto azul de un elemento hasta otro para conectarlos, o hasta un espacio vacío para crear una tarea conectada.", "Select an element to edit it. Drag the blue dot of an element onto another to connect them, or onto empty space to create a connected task.")).weak());
                 }
             }
             ui.add_space(8.0);
             ui.separator();
-            let issues = self.doc.validate();
-            ui.label(egui::RichText::new(if issues.is_empty() { "Sin problemas".to_string() } else { format!("Problemas ({})", issues.len()) }).strong());
+            let issues = self.doc.validate_in(lang());
+            ui.label(egui::RichText::new(if issues.is_empty() { t("Sin problemas", "No problems").to_string() } else { tf!("Problemas ({})", "Problems ({})", issues.len()) }).strong());
             for i in issues {
                 ui.label(egui::RichText::new(i).color(ui.visuals().warn_fg_color));
             }
             ui.add_space(8.0);
             ui.separator();
-            ui.label(egui::RichText::new("Elementos").strong());
+            ui.label(egui::RichText::new(t("Elementos", "Elements")).strong());
             for n in &self.doc.nodes {
                 let label = if n.name.is_empty() { n.id.clone() } else { n.name.clone() };
                 let selected = self.sel == Sel::Node(n.id.clone());
@@ -622,7 +682,7 @@ impl Editor {
         }
         let (kind, current) = (n.kind, n.event);
         let mut pick = current;
-        egui::ComboBox::from_label("Disparador").selected_text(trigger_label(current)).show_ui(ui, |ui| {
+        egui::ComboBox::from_label(t("Disparador", "Trigger")).selected_text(trigger_label(current)).show_ui(ui, |ui| {
             ui.selectable_value(&mut pick, None, trigger_label(None));
             for t in core::Trigger::ALL.into_iter().filter(|t| t.fits(kind)) {
                 ui.selectable_value(&mut pick, Some(t), trigger_label(Some(t)));
@@ -640,7 +700,7 @@ impl Editor {
     fn container_combo(&mut self, ui: &mut egui::Ui, id: &str) {
         let Some(n) = self.doc.node(id) else { return };
         let current = n.parent.clone().or_else(|| n.lane.clone()).or_else(|| n.pool.clone());
-        let mut options: Vec<(Option<String>, String)> = vec![(None, "(ninguno)".into())];
+        let mut options: Vec<(Option<String>, String)> = vec![(None, t("(ninguno)", "(none)").into())];
         let shown = |name: &str, id: &str| if name.is_empty() { id.to_string() } else { name.to_string() };
         for p in &self.doc.pools {
             let lanes: Vec<_> = self.doc.lanes.iter().filter(|l| l.pool == p.id).collect();
@@ -648,15 +708,15 @@ impl Editor {
                 options.push((Some(p.id.clone()), format!("Pool: {}", shown(&p.name, &p.id))));
             }
             for l in lanes {
-                options.push((Some(l.id.clone()), format!("Carril: {} / {}", shown(&p.name, &p.id), shown(&l.name, &l.id))));
+                options.push((Some(l.id.clone()), tf!("Carril: {} / {}", "Lane: {} / {}", shown(&p.name, &p.id), shown(&l.name, &l.id))));
             }
         }
         for s in self.doc.nodes.iter().filter(|s| s.kind == Kind::SubProcess && s.id != id) {
-            options.push((Some(s.id.clone()), format!("Subproceso: {}", shown(&s.name, &s.id))));
+            options.push((Some(s.id.clone()), tf!("Subproceso: {}", "Subprocess: {}", shown(&s.name, &s.id))));
         }
         let text = options.iter().find(|(o, _)| *o == current).map(|(_, t)| t.clone()).unwrap_or_default();
         let mut pick = current.clone();
-        egui::ComboBox::from_label("Dentro de").selected_text(text).show_ui(ui, |ui| {
+        egui::ComboBox::from_label(t("Dentro de", "Inside")).selected_text(text).show_ui(ui, |ui| {
             for (o, t) in options {
                 ui.selectable_value(&mut pick, o, t);
             }
@@ -723,7 +783,7 @@ impl Editor {
             let strip = Rect::from_min_size(rect.min, vec2(header, rect.height()));
             let name = self.doc.lane(id).map(|l| l.name.clone()).or_else(|| self.doc.pool(id).map(|p| p.name.clone())).unwrap_or_default();
             let lane = self.doc.lane(id).is_some();
-            let what = if lane { "Carril" } else { "Pool" };
+            let what = if lane { t("Carril", "Lane") } else { "Pool" };
             let hr = ui.interact(strip, Id::unique(("container", id)), Sense::click());
             hr.widget_info(|| {
                 egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{what} {}", if name.is_empty() { id } else { &name }))
@@ -822,7 +882,7 @@ impl Editor {
             if selected {
                 let h = pos2(rect.right() + 12.0, rect.center().y);
                 let hr = ui.interact(Rect::from_center_size(h, vec2(14.0, 14.0)), Id::unique(("handle", &n.id)), Sense::drag());
-                hr.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Conectar"));
+                hr.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, t("Conectar", "Connect")));
                 painter.circle_filled(h, 6.0, accent);
                 if hr.dragged()
                     && let Some(p) = hr.interact_pointer_pos()
@@ -1020,7 +1080,7 @@ impl Editor {
             .as_ref()
             .and_then(|p| p.file_name())
             .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_else(|| "Sin guardar".into());
+            .unwrap_or_else(|| t("Sin guardar", "Unsaved").into());
         let title = format!("{}{name} — bpmn-craft", if self.dirty { "• " } else { "" });
         if title != self.title {
             ctx.send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
@@ -1231,6 +1291,11 @@ mod demo {
         shot(sub, "subprocess");
         let events = core::load(Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/eventos.bpmn"))).unwrap();
         shot(Editor { doc: events, ..Editor::default() }, "events");
+        ENGLISH.store(true, Ordering::Relaxed); // only this ignored test runs then: no other test sees it
+        let mut sel = at(full.clone());
+        sel.sel = Sel::Node("rev".into());
+        shot(sel, "english");
+        ENGLISH.store(false, Ordering::Relaxed);
 
         let desk = vec2(1920.0, 1080.0);
         let strip = vec2(1920.0, 170.0);

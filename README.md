@@ -1,8 +1,10 @@
 # bpmn-craft
 
+**Español** · [English](README.en.md)
+
 Diagramas BPMN para personas y agentes. 100% Rust y open source: núcleo, servidor MCP incorporado y editor nativo para macOS, Windows y Linux.
 
-> **Versión 0.1.1**: instaladores para macOS, Windows y Linux, CI y controles de calidad. Ver [CHANGELOG](CHANGELOG.md) · [Pendientes e ideas](TODO.md) · [Cómo ejecutar y extender](CONTRIBUTING.md)
+> **Versión 0.2.0**: tipos de evento (temporizador, mensaje, señal, error, condición, terminación), editor y validación en español e inglés. Ver [CHANGELOG](CHANGELOG.md) · [Pendientes e ideas](TODO.md) · [Cómo ejecutar y extender](CONTRIBUTING.md)
 
 [![CI](https://github.com/manfredengler/bpmn-craft/actions/workflows/ci.yml/badge.svg)](https://github.com/manfredengler/bpmn-craft/actions/workflows/ci.yml) [![Release](https://img.shields.io/github/v/release/manfredengler/bpmn-craft)](https://github.com/manfredengler/bpmn-craft/releases/latest)
 
@@ -24,12 +26,12 @@ Principios: **minimalista** (un modelo, un registro de tools, un módulo por for
 
 ## Alcance
 
-**Incluye (v0.1.1)**
+**Incluye (v0.2.0)**
 
-- Elementos BPMN: eventos de inicio, intermedios y de fin, con disparador de mensaje, temporizador, señal, error, condición o terminación (en `main`, para la 0.2); tareas (usuario, servicio, script, manual, envío, recepción, regla de negocio); llamada a proceso; subprocesos (cerrados o abiertos con contenido); compuertas exclusiva, paralela, inclusiva y basada en eventos; flujos de secuencia y de mensaje; pools y carriles.
+- Elementos BPMN: eventos de inicio, intermedios y de fin, con disparador de mensaje, temporizador, señal, error, condición o terminación; tareas (usuario, servicio, script, manual, envío, recepción, regla de negocio); llamada a proceso; subprocesos (cerrados o abiertos con contenido); compuertas exclusiva, paralela, inclusiva y basada en eventos; flujos de secuencia y de mensaje; pools y carriles.
 - Import y export: BPMN 2.0 (Bizagi, Camunda, Flowable, Signavio, bpmn.io), Mermaid, Excalidraw y n8n. Export a SVG.
 - Ordenamiento automático por carriles, validación estructural, CLI y servidor MCP por stdio.
-- Editor de escritorio nativo con deshacer, zoom, conexión por arrastre y recarga desde disco.
+- Editor de escritorio nativo con deshacer, zoom, conexión por arrastre y recarga desde disco, en español o inglés según el idioma del sistema (o `BPMN_CRAFT_LANG=es|en`).
 - Instaladores para macOS (`.dmg`), Windows (`.msi` y `.exe`) y Linux (`.deb`), con la CLI incluida.
 
 **No incluye (por ahora)**
@@ -152,6 +154,7 @@ Editor nativo en Rust ([egui](https://github.com/emilk/egui)), sin webview ni No
 - **Conectar**: arrastra el punto azul del elemento seleccionado hasta otro, o hasta un espacio vacío para crear una tarea conectada. Entre pools distintos se crea un message flow.
 - **Mover**: arrastra los elementos. Al soltar uno en otro carril o subproceso, pasa a estar dentro de él.
 - **Pools y carriles**: botones **➕ Pool** y **➕ Carril**; se seleccionan por su franja de título. El combo **Dentro de** mueve un elemento a cualquier contenedor.
+- **Eventos**: el combo **Disparador** define a qué reacciona un evento, con solo las opciones que BPMN permite para ese evento.
 - **Vista**: arrastra el fondo o usa la rueda; zoom con ⌘/Ctrl + rueda o pellizco.
 - **Atajos**: ⌘/Ctrl+Z deshace, ⌘/Ctrl+Shift+Z rehace, Supr borra, ⌘/Ctrl+S guarda.
 
@@ -163,7 +166,7 @@ Editor nativo en Rust ([egui](https://github.com/emilk/egui)), sin webview ni No
 
 ## Licencia
 
-MIT OR Apache-2.0, a tu elección. Las dependencias directas (egui, eframe, rfd, quick-xml, serde, anyhow) también son MIT o Apache-2.0. Algunas dependencias transitivas del stack gráfico usan otras licencias permisivas aprobadas por la OSI (BSD, ISC, Zlib, BSL-1.0, Unicode-3.0) y las fuentes que egui incluye usan licencias libres de fuentes (Ubuntu Font Licence y SIL OFL); la lista exacta está en [deny.toml](deny.toml).
+MIT OR Apache-2.0, a tu elección. Las dependencias directas (egui, eframe, rfd, sys-locale, quick-xml, serde, anyhow) también son MIT o Apache-2.0. Algunas dependencias transitivas del stack gráfico usan otras licencias permisivas aprobadas por la OSI (BSD, ISC, Zlib, BSL-1.0, Unicode-3.0) y las fuentes que egui incluye usan licencias libres de fuentes (Ubuntu Font Licence y SIL OFL); la lista exacta está en [deny.toml](deny.toml).
 
 ### Marcas
 
