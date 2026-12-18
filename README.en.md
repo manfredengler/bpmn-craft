@@ -26,10 +26,10 @@ Principles: **minimal** (one model, one tool registry, one module per format), *
 
 ## Scope
 
-**Included (v0.9.0)**
+**Included (v0.10.0)**
 
 - The process and collaboration elements of BPMN 2.0.2, one by one ([inventory, in Spanish](docs/bpmn-cobertura.md)): start, intermediate, boundary (interrupting or not) and end events with every trigger (message, timer, signal, conditional, error, escalation, compensation, link, cancel, terminate, multiple and parallel multiple); every kind of task (a receive task can start the process) and call activity; subprocesses, event subprocesses, transactions and ad hoc subprocesses; loop, multi-instance and compensation markers, with their conditions; exclusive, parallel, inclusive, complex and event-based gateways; sequence flows (with conditions or default) and message flows; data objects (and collections) and data stores with a state, annotations and groups; pools, lanes and sublanes.
-- Import and export: BPMN 2.0 (Bizagi, Camunda, Flowable, Signavio, bpmn.io), Mermaid, Excalidraw and n8n (round trip without loss, [tested against real n8n](docs/compatibilidad.md#n8n)). Export to SVG.
+- Import and export: BPMN 2.0 (Bizagi, Camunda, Flowable, Signavio, bpmn.io), Mermaid, Excalidraw and n8n (round trip without loss, [tested against real n8n](docs/compatibilidad.md#n8n)). Export to SVG. What the model does not read (vendor extensions, named messages and errors, activity inputs and outputs) is kept as is on save: [97 % of the OMG suite](docs/compatibilidad.md) without loss.
 - Automatic lane-by-lane layout, validation with errors and warnings apart (a broken file opens up to where it was well written), a CLI and an MCP server over stdio.
 - Native desktop editor with undo, zoom, drag-to-connect, rename in place (double click), pool and lane sizes by hand, z-order, line jumps where flows cross, earlier versions on save (optional), multi-select, copy and paste, align, light or dark theme, colours per kind of element, a choice of font (the bundled one, an installed one or a file) and reload from disk, in Spanish or English following the system language (or `BPMN_CRAFT_LANG=es|en`).
 - Installers for macOS (`.dmg`), Windows (`.msi` and `.exe`) and Linux (`.deb` and `.AppImage`), with the CLI included.
@@ -37,7 +37,7 @@ Principles: **minimal** (one model, one tool registry, one module per format), *
 **Not included (for now)**
 
 - Running processes: bpmn-craft models, it is not an engine. To run BPMN there are Flowable or Operaton; to automate, the n8n export.
-- Choreographies, conversations, named messages and errors, data inputs and outputs, and execution properties ([list, in Spanish](TODO.md#pendiente-del-estándar-más-adelante-o-buscando-ayuda)). A `.bpmn` that has them can be opened, but it is not overwritten, so no data is lost.
+- Choreographies and conversations, and editing messages, errors and execution properties (kept, but not edited; [list, in Spanish](TODO.md#pendiente-del-estándar-más-adelante-o-buscando-ayuda)). A `.bpmn` with choreographies or conversations can be opened, but it is not overwritten, so no data is lost.
 - Lucidchart, Miro and Appian (under evaluation, see [TODO](TODO.md)), real-time collaboration and a web version (under evaluation, [#8](https://github.com/manfredengler/bpmn-craft/issues/8)).
 
 ## Quick start

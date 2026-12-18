@@ -4,6 +4,10 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.10.0] - 2026-12-18
+
+Archivos reales sin pérdida: lo que bpmn-craft no modela se conserva al guardar, y una galería de los componentes del editor.
+
 ### Agregado
 
 - **Archivos reales sin pérdida**: lo que bpmn-craft no modela se conserva tal cual al guardar: atributos y `extensionElements` del fabricante (Camunda, Signavio, Zeebe…), `documentation`, definiciones globales (`message`, `signal`, `error`, `escalation`, `itemDefinition`…) y sus referencias, entradas y salidas de actividades, responsables (`potentialOwner`, `performer`), y los ids de procesos y objetos de datos. En la suite del OMG MIWG, los archivos sin nada que se pierda pasan de 203 a 977 de 1010.
@@ -226,6 +230,7 @@ Primera versión pública.
 - n8n pierde los message flows y los nombres de los pools; las uniones paralelas pasan como `No Op`, no como `Merge`.
 - Los emoji de los marcadores de tarea están probados en macOS; en Windows y Linux falta verificarlos.
 
+[0.10.0]: https://github.com/manfredengler/bpmn-craft/releases/tag/v0.10.0
 [0.9.0]: https://github.com/manfredengler/bpmn-craft/releases/tag/v0.9.0
 [0.8.0]: https://github.com/manfredengler/bpmn-craft/releases/tag/v0.8.0
 [0.7.0]: https://github.com/manfredengler/bpmn-craft/releases/tag/v0.7.0
