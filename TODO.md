@@ -6,7 +6,7 @@ Lista viva. Cada punto puede convertirse en un issue; si te interesa uno, coment
 
 ### 0.2 (publicada)
 
-- [x] Instaladores: `.dmg` (macOS), `.msi` y `.exe` (Windows) y `.deb` (Linux), generados por CI; AppImage desde `main`, para la 0.2.1. ([#11](https://github.com/manfredengler/bpmn-craft/issues/11))
+- [x] Instaladores: `.dmg` (macOS), `.msi` y `.exe` (Windows) y `.deb` (Linux), generados por CI; y AppImage desde la 0.2.1. ([#11](https://github.com/manfredengler/bpmn-craft/issues/11))
 - [x] CI en GitHub Actions: `cargo test`, `clippy` y `cargo deny` (licencias) en las tres plataformas. ([#12](https://github.com/manfredengler/bpmn-craft/issues/12))
 - [x] Mensajes de validación en español (y en inglés como opción). ([#13](https://github.com/manfredengler/bpmn-craft/issues/13))
 - [x] Tipos de evento: timer, mensaje, señal, error, condicional y terminación, en el modelo, los formatos y el editor. ([#14](https://github.com/manfredengler/bpmn-craft/issues/14))

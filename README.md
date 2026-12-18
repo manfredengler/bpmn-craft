@@ -4,7 +4,7 @@
 
 Diagramas BPMN para personas y agentes. 100% Rust y open source: núcleo, servidor MCP incorporado y editor nativo para macOS, Windows y Linux.
 
-> **Versión 0.2.0**: tipos de evento (temporizador, mensaje, señal, error, condición, terminación), editor y validación en español e inglés. Ver [CHANGELOG](CHANGELOG.md) · [Pendientes e ideas](TODO.md) · [Cómo ejecutar y extender](CONTRIBUTING.md)
+> **Versión 0.2.1**: tipos de evento (temporizador, mensaje, señal, error, condición, terminación), editor y validación en español e inglés con menú de configuración, y AppImage para Linux. Ver [CHANGELOG](CHANGELOG.md) · [Pendientes e ideas](TODO.md) · [Cómo ejecutar y extender](CONTRIBUTING.md)
 
 [![CI](https://github.com/manfredengler/bpmn-craft/actions/workflows/ci.yml/badge.svg)](https://github.com/manfredengler/bpmn-craft/actions/workflows/ci.yml) [![Release](https://img.shields.io/github/v/release/manfredengler/bpmn-craft)](https://github.com/manfredengler/bpmn-craft/releases/latest)
 
@@ -26,13 +26,13 @@ Principios: **minimalista** (un modelo, un registro de tools, un módulo por for
 
 ## Alcance
 
-**Incluye (v0.2.0)**
+**Incluye (v0.2.1)**
 
 - Elementos BPMN: eventos de inicio, intermedios y de fin, con disparador de mensaje, temporizador, señal, error, condición o terminación; tareas (usuario, servicio, script, manual, envío, recepción, regla de negocio); llamada a proceso; subprocesos (cerrados o abiertos con contenido); compuertas exclusiva, paralela, inclusiva y basada en eventos; flujos de secuencia y de mensaje; pools y carriles.
 - Import y export: BPMN 2.0 (Bizagi, Camunda, Flowable, Signavio, bpmn.io), Mermaid, Excalidraw y n8n. Export a SVG.
 - Ordenamiento automático por carriles, validación estructural, CLI y servidor MCP por stdio.
 - Editor de escritorio nativo con deshacer, zoom, conexión por arrastre y recarga desde disco, en español o inglés según el idioma del sistema (o `BPMN_CRAFT_LANG=es|en`).
-- Instaladores para macOS (`.dmg`), Windows (`.msi` y `.exe`) y Linux (`.deb`), con la CLI incluida.
+- Instaladores para macOS (`.dmg`), Windows (`.msi` y `.exe`) y Linux (`.deb` y `.AppImage`), con la CLI incluida.
 
 **No incluye (por ahora)**
 
