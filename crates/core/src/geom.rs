@@ -4,7 +4,7 @@
 use crate::{Diagram, Flow, Kind, Node};
 use std::collections::{HashMap, VecDeque};
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct Rect {
     pub x: f64,
     pub y: f64,

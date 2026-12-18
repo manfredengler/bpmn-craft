@@ -4,6 +4,22 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+n8n de ida y vuelta, probado contra n8n real en Docker y 148 plantillas públicas, y una validación que separa errores de advertencias sin dejar de mostrar el diagrama.
+
+### Agregado
+
+- **Errores y advertencias por separado**: un error es algo mal escrito (un archivo roto, un flujo a ninguna parte, un disparador donde no corresponde); una advertencia es algo pendiente o recomendable (falta un fin, una tarea sin nombre, un temporizador sin cuándo, una salida de compuerta sin nombre ni condición). En el editor, los errores en rojo arriba y las advertencias en ámbar abajo, con su cantidad; un punto rojo o ámbar marca el elemento en el lienzo, y un clic en el problema lo selecciona. `diagram_validate` y `diagram_put` devuelven `{errors, warnings}`.
+- **Lectura tolerante**: un archivo roto a la mitad (BPMN, Mermaid, n8n, Excalidraw o JSON) se abre con todo lo que estaba bien escrito hasta ahí, y el error dice la línea y la columna. Guardar encima queda bloqueado para no perder el resto; «Guardar como…» guarda lo que se ve.
+- **n8n sin pérdida**: un flujo de n8n pasa por `.bpmn`, Mermaid o Excalidraw y vuelve a n8n con los mismos nodos, parámetros, credenciales, notas, sub-nodos de IA (modelo, memoria, herramientas) y conexiones, incluidas las salidas de `If`/`Switch` y las entradas de `Merge`. En BPMN viaja en `extensionElements` (`craft:n8n`).
+- **Uniones paralelas como `Merge`** en n8n, con una entrada por rama; los subprocesos ejecutan su contenido.
+- `scripts/n8n-check.sh`: levanta n8n en Docker, importa y exporta los ejemplos y una carpeta de flujos, compara, y ejecuta los que tienen disparador manual.
+
+### Cambiado
+
+- Un flujo de n8n sin nodo final ya no recibe un evento de fin inventado: queda la advertencia «falta un evento de fin».
+- En Mermaid, los nombres con saltos de línea se escriben con `<br>`, y una flecha dentro de un nombre entre comillas es texto.
+- Ejemplo `eventos.*` con sus temporizadores y su condición escritos.
+
 ## [0.6.0] - 2026-12-18
 
 Lo que faltaba del estándar (estado de datos, inicio por mensaje o eventos, condiciones de bucle, dirección de asociaciones) y del lienzo (tamaño de pools y carriles, orden en el eje Z, saltos en los cruces).

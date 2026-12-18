@@ -137,7 +137,7 @@ Agrega a la configuración MCP del cliente (en Claude Desktop: Configuración �
 | `flow_add`, `flow_update`, `flow_remove` | Conecta, modifica (nombre, `condition`) o desconecta. Con `message: true`, un message flow; hacia o desde datos y anotaciones, una asociación. |
 | `container_add`, `container_remove`, `rename` | Pools, carriles y subcarriles (`parent`). |
 | `container_resize` | Ancho de los pools o alto de un carril, a mano. |
-| `diagram_layout`, `diagram_validate`, `diagram_convert`, `formats` | Ordena, valida (mensajes en español, o en inglés con `lang: "en"`), convierte y lista formatos. |
+| `diagram_layout`, `diagram_validate`, `diagram_convert`, `formats` | Ordena, valida (errores y advertencias por separado, en español o en inglés con `lang: "en"`), convierte y lista formatos. |
 
 Las mismas tools funcionan desde la terminal: `bpmn-craft tools` las lista y `bpmn-craft call <tool> '<json>' --root <carpeta>` ejecuta cualquiera.
 

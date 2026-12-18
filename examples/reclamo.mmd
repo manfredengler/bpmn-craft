@@ -2,10 +2,12 @@ flowchart LR
 %% title: Reclamo de cliente
   subgraph empresa["Empresa"]
   %% bpmn: empresa participant
+  %% bpmn-size: empresa 1308 -
     subgraph atencion["Atención"]
     %% bpmn: atencion lane
       subgraph nivel1["Nivel 1"]
       %% bpmn: nivel1 lane
+      %% bpmn-size: nivel1 - 230
         inicio(("Llega un reclamo"))
         %% bpmn: inicio startEvent:message
         revisar["Revisar reclamo"]
@@ -21,6 +23,7 @@ flowchart LR
       end
       subgraph nivel2["Nivel 2"]
       %% bpmn: nivel2 lane
+      %% bpmn-size: nivel2 - 230
         analizar["Analizar caso"]
         %% bpmn: analizar userTask
         espera>"48 h"]
@@ -34,6 +37,7 @@ flowchart LR
     end
     subgraph finanzas["Finanzas"]
     %% bpmn: finanzas lane
+    %% bpmn-size: finanzas - 140
       reembolso["Reembolsar"]
       %% bpmn: reembolso serviceTask
     end

@@ -30,7 +30,12 @@ fn shape(k: Kind) -> (&'static str, &'static str) {
 
 fn label(s: &str) -> String {
     // Quote so parentheses, brackets and punctuation in names don't break the syntax.
-    format!("\"{}\"", s.replace('"', "#quot;"))
+    // Line breaks as Mermaid draws them, so a label stays on one line of the file.
+    format!("\"{}\"", s.replace('"', "#quot;").replace('\r', "#13;").replace('\n', "<br>"))
+}
+
+fn unlabel(s: &str) -> String {
+    s.replace("<br>", "\n").replace("#13;", "\r").replace("#quot;", "\"")
 }
 
 fn shown(name: &str, id: &str) -> String {
@@ -166,7 +171,8 @@ fn node_ref(s: &str) -> (String, Option<Kind>, String) {
     } else {
         None
     };
-    let text = rest.trim_matches(|c| "([{>}])/".contains(c)).trim().trim_matches('"').replace("#quot;", "\"");
+    let text = rest.trim_matches(|c| "([{>}])/".contains(c)).trim().trim_matches('"');
+    let text = unlabel(text);
     (id.to_string(), kind, text)
 }
 
@@ -193,22 +199,28 @@ enum Arrow {
 
 /// Splits `a --> b -->|x| c`, `a -- x --> b`, dotted `a -.-> b` and `a -.- b` into node
 /// references and one (label, arrow) per arrow.
+/// Where `pat` first appears outside double quotes.
+fn outside_quotes(s: &str, pat: &str) -> Option<usize> {
+    s.match_indices(pat).map(|(i, _)| i).find(|&i| s[..i].matches('"').count().is_multiple_of(2))
+}
+
 fn split_chain(line: &str) -> (Vec<String>, Vec<(String, Arrow)>) {
     let mut parts = Vec::new();
     let mut labels = Vec::new();
     let mut rest = line;
     // Leftmost arrow; at the same spot the longer one (`-.->` over `-.-`).
+    // Arrows inside a quoted name ("a --> b", a Markdown rule `---`) are text.
     let next = |r: &str| {
         ["-.->", "-->", "---", "-.-"]
             .iter()
-            .filter_map(|a| r.find(a).map(|i| (i, std::cmp::Reverse(a.len()), *a)))
+            .filter_map(|a| outside_quotes(r, a).map(|i| (i, std::cmp::Reverse(a.len()), *a)))
             .min()
             .map(|(i, _, a)| (i, a))
     };
     while let Some((i, arrow)) = next(rest) {
         let (left, right) = rest.split_at(i);
         let right = right[arrow.len()..].trim_start();
-        let (left, pre) = match left.find(" -- ") {
+        let (left, pre) = match outside_quotes(left, " -- ") {
             Some(j) => (&left[..j], left[j + 4..].trim().to_string()),
             None => (left, String::new()),
         };
@@ -219,8 +231,8 @@ fn split_chain(line: &str) -> (Vec<String>, Vec<(String, Arrow)>) {
             _ => Arrow::Plain,
         };
         if let Some(r) = right.strip_prefix('|') {
-            let j = r.find('|').unwrap_or(r.len());
-            labels.push((r[..j].trim().trim_matches('"').replace("#quot;", "\""), dotted));
+            let j = outside_quotes(r, "|").unwrap_or(r.len());
+            labels.push((unlabel(r[..j].trim().trim_matches('"')), dotted));
             rest = r.get(j + 1..).unwrap_or("");
         } else {
             labels.push((pre, dotted));
@@ -321,6 +333,40 @@ fn meta_line(line: &str, prefix: &str, into: &mut Vec<(String, String, String)>)
 }
 
 pub fn parse(text: &str) -> Result<Diagram> {
+    let (d, issues) = parse_checked(text);
+    match issues.into_iter().find(|i| i.severity == crate::Severity::Error) {
+        Some(i) => Err(crate::Says { es: i.es, en: i.en }.into()),
+        None => Ok(d),
+    }
+}
+
+/// One node of an `a --> b` chain: declared the first time it is seen, inside the open subgraph.
+fn chain_node(d: &mut Diagram, p: &str, sub: Option<usize>, home: &mut HashMap<String, usize>) -> String {
+    let (id, kind, name) = node_ref(p);
+    match d.nodes.iter_mut().find(|n| n.id == id) {
+        Some(n) => {
+            if let Some(k) = kind {
+                (n.kind, n.name) = (k, name);
+            }
+        }
+        None => {
+            if let Some(s) = sub {
+                home.insert(id.clone(), s);
+            }
+            let name = if kind.is_some() { name } else { id.clone() };
+            d.nodes.push(Node::new(id.clone(), kind.unwrap_or(Kind::Task), name));
+        }
+    }
+    id
+}
+
+fn line_issue(es: String, en: String) -> crate::Issue {
+    crate::Issue { severity: crate::Severity::Error, es, en }
+}
+
+/// Reads every line it understands; each one it does not is an issue with its line number.
+pub fn parse_checked(text: &str) -> (Diagram, Vec<crate::Issue>) {
+    let mut issues = Vec::new();
     let mut d = Diagram::default();
     let mut kinds: HashMap<String, String> = HashMap::new();
     let mut subs: Vec<Sub> = Vec::new();
@@ -332,7 +378,9 @@ pub fn parse(text: &str) -> Result<Diagram> {
     let mut attrs: Vec<Vec<String>> = Vec::new(); // node id, then `Node::extras` words
     let mut defaults: Vec<Vec<String>> = Vec::new(); // source, target, and an association's direction
     let mut sizes: Vec<Vec<String>> = Vec::new(); // pool or lane id, width, height
-    for line in text.lines().map(str::trim) {
+    let mut opened_at: Vec<usize> = Vec::new();
+    for (no, line) in text.lines().map(str::trim).enumerate() {
+        let no = no + 1;
         meta_line(line, "%% bpmn-expr:", &mut exprs);
         meta_line(line, "%% bpmn-cond:", &mut conds);
         words_line(line, "%% bpmn-attr:", &mut attrs);
@@ -360,43 +408,51 @@ pub fn parse(text: &str) -> Result<Diagram> {
             }
             subs.push(Sub { id, name, outer: open.last().copied(), has_subs: false });
             open.push(subs.len() - 1);
+            opened_at.push(no);
             continue;
         }
         if line == "end" {
-            open.pop();
+            if open.pop().is_none() {
+                issues.push(line_issue(
+                    format!("línea {no}: `end` sin un `subgraph` que cerrar"),
+                    format!("line {no}: `end` with no `subgraph` to close"),
+                ));
+            }
+            opened_at.pop();
             continue;
         }
         if is_noise(line) {
             continue;
         }
         let (parts, labels) = split_chain(line);
-        let mut ids = Vec::new();
-        for p in parts.iter().filter(|p| !p.is_empty()) {
-            let (id, kind, name) = node_ref(p);
-            match d.nodes.iter_mut().find(|n| n.id == id) {
-                Some(n) => {
-                    if let Some(k) = kind {
-                        (n.kind, n.name) = (k, name);
-                    }
-                }
-                None => {
-                    if let Some(&s) = open.last() {
-                        home.insert(id.clone(), s);
-                    }
-                    let name = if kind.is_some() { name } else { id.clone() };
-                    d.nodes.push(Node::new(id.clone(), kind.unwrap_or(Kind::Task), name));
-                }
-            }
-            ids.push(id);
+        if parts.iter().all(|p| node_ref(p).0.is_empty()) {
+            issues.push(line_issue(format!("línea {no}: no se entiende «{line}»"), format!("line {no}: cannot read “{line}”")));
+            continue;
         }
+        let ids: Vec<String> =
+            parts.iter().filter(|p| !p.is_empty()).map(|p| chain_node(&mut d, p, open.last().copied(), &mut home)).collect();
         for (w, (name, dotted)) in ids.windows(2).zip(labels) {
             edges.push((w[0].clone(), w[1].clone(), name, dotted));
         }
     }
 
+    for (k, no) in opened_at.iter().enumerate() {
+        let id = open.get(k).map(|&i| subs[i].id.as_str()).unwrap_or_default();
+        issues.push(line_issue(
+            format!("línea {no}: al `subgraph {id}` le falta su `end`"),
+            format!("line {no}: `subgraph {id}` is missing its `end`"),
+        ));
+    }
     assign_subgraphs(&mut d, &subs, &kinds, &mut home);
     for (a, b, name, arrow) in edges {
-        let id = d.connect(&a, &b, &name, arrow == Arrow::Dotted)?;
+        let id = match d.connect(&a, &b, &name, arrow == Arrow::Dotted) {
+            Ok(id) => id,
+            Err(e) => {
+                let (es, en) = (crate::Says::in_lang(&e, crate::Lang::Es), crate::Says::in_lang(&e, crate::Lang::En));
+                issues.push(line_issue(format!("{a} → {b}: {es}"), format!("{a} → {b}: {en}")));
+                continue;
+            }
+        };
         if arrow == Arrow::Link
             && let Some(f) = d.flows.iter_mut().find(|f| f.id == id)
         {
@@ -414,7 +470,7 @@ pub fn parse(text: &str) -> Result<Diagram> {
         }
     }
     apply_attrs(&mut d, &attrs, &defaults, &sizes);
-    Ok(d)
+    (d, issues)
 }
 
 fn apply_attrs(d: &mut Diagram, attrs: &[Vec<String>], defaults: &[Vec<String>], sizes: &[Vec<String>]) {

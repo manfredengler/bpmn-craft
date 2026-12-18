@@ -11,7 +11,7 @@ Las tools de bpmn-craft (`diagram_put`, `node_add`, `flow_add`, `diagram_validat
 
 1. **Borrador en una llamada.** Para un proceso nuevo, usa `diagram_put` con todos los nodos y flujos. Omite `x`/`y`: se ordenan solos.
 2. **Cambios puntuales con tools pequeñas.** `node_add` (con `after` queda conectado a continuación), `node_update`, `flow_add`, `container_add`, `rename`. No reescribas el diagrama entero para un cambio menor: el usuario podría estar editándolo.
-3. **Valida siempre al terminar** con `diagram_validate` y corrige lo que reporte (falta inicio o fin, elementos sin entrada o salida, compuertas inútiles).
+3. **Valida siempre al terminar** con `diagram_validate`. Devuelve `errors` (algo está mal escrito: corrígelo siempre) y `warnings` (algo falta o queda pendiente: falta un fin, una tarea sin nombre, una salida de compuerta sin condición; complétalo si sabes cómo, o díselo al usuario).
 4. **Reordena** con `diagram_layout` si agregaste muchos elementos sueltos.
 5. **Convierte** con `diagram_convert` cuando pidan otro formato: `.mmd` (Mermaid), `.excalidraw`, `.n8n.json`, `.svg`. Informa lo que el formato destino no puede guardar.
 

@@ -61,8 +61,9 @@ Inventario completo y estado de cada elemento en [docs/bpmn-cobertura.md](docs/b
 
 Base: la medición contra la suite del OMG en [docs/compatibilidad.md](docs/compatibilidad.md).
 
-- [ ] Probar la exportación a n8n y la importación desde n8n con flujos reales (plantillas públicas de n8n): qué se pierde, qué llega distinto, qué no abre. Documentarlo como la suite del OMG.
-- [ ] n8n: uniones paralelas como `Merge` en vez de `No Op`.
+- [x] Probar la exportación a n8n y la importación desde n8n con flujos reales (148 plantillas públicas y n8n real en Docker): ver [docs/compatibilidad.md](docs/compatibilidad.md#n8n).
+- [x] n8n: uniones paralelas como `Merge` en vez de `No Op`.
+- [x] Validación con errores y advertencias por separado, y lectura tolerante de archivos rotos.
 
 - [ ] Conservar tal cual las extensiones del fabricante (`extensionElements`) al guardar en el lugar.
 - [ ] Entradas y salidas de datos (`ioSpecification`, `dataInput`, `dataOutput`) y definiciones globales (`message`, `itemDefinition`, `dataStore`, `error`, `signal`, `escalation`).

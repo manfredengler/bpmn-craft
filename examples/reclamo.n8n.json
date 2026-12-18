@@ -88,88 +88,168 @@
   "name": "Reclamo de cliente",
   "nodes": [
     {
+      "id": "bpmn-Empresa",
+      "name": "Empresa",
+      "notes": "bpmn:participant:empresa w=1308",
+      "parameters": {
+        "content": "## Empresa",
+        "height": 600,
+        "width": 1308
+      },
+      "position": [
+        70,
+        70
+      ],
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1
+    },
+    {
+      "id": "bpmn-Atención",
+      "name": "Atención",
+      "notes": "bpmn:lane:atencion pool=empresa",
+      "parameters": {
+        "content": "### Atención",
+        "height": 460,
+        "width": 1278
+      },
+      "position": [
+        100,
+        70
+      ],
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1
+    },
+    {
+      "id": "bpmn-Nivel 1",
+      "name": "Nivel 1",
+      "notes": "bpmn:lane:nivel1 pool=empresa parent=atencion h=230",
+      "parameters": {
+        "content": "### Nivel 1",
+        "height": 230,
+        "width": 1248
+      },
+      "position": [
+        130,
+        70
+      ],
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1
+    },
+    {
+      "id": "bpmn-Nivel 2",
+      "name": "Nivel 2",
+      "notes": "bpmn:lane:nivel2 pool=empresa parent=atencion h=230",
+      "parameters": {
+        "content": "### Nivel 2",
+        "height": 230,
+        "width": 1248
+      },
+      "position": [
+        130,
+        300
+      ],
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1
+    },
+    {
+      "id": "bpmn-Finanzas",
+      "name": "Finanzas",
+      "notes": "bpmn:lane:finanzas pool=empresa h=140",
+      "parameters": {
+        "content": "### Finanzas",
+        "height": 140,
+        "width": 1278
+      },
+      "position": [
+        100,
+        530
+      ],
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1
+    },
+    {
       "id": "bpmn-inicio",
       "name": "Llega un reclamo",
-      "notes": "bpmn:startEvent:inicio pool=empresa lane=nivel1 event=message",
+      "notes": "bpmn:startEvent:inicio pool=empresa lane=nivel1 event=message flow=2,f1,revisar,s,,,0,",
       "parameters": {},
       "position": [
-        190.0,
-        122.0
+        190,
+        122
       ],
       "type": "n8n-nodes-base.manualTrigger",
-      "typeVersion": 1.0
+      "typeVersion": 1
     },
     {
       "id": "bpmn-revisar",
       "name": "Revisar reclamo",
-      "notes": "bpmn:userTask:revisar pool=empresa lane=nivel1",
+      "notes": "bpmn:userTask:revisar pool=empresa lane=nivel1 flow=0,a1,ficha,a,,,0, flow=3,f2,simple,s,,,0,",
       "parameters": {},
       "position": [
-        276.0,
-        100.0
+        276,
+        100
       ],
       "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1.0
+      "typeVersion": 1
     },
     {
       "id": "bpmn-simple",
       "name": "¿Simple?",
-      "notes": "bpmn:exclusiveGateway:simple pool=empresa lane=nivel1",
+      "notes": "bpmn:exclusiveGateway:simple pool=empresa lane=nivel1 flow=4,f3,responder,s,sí,${simple},0, flow=5,f4,analizar,s,no,${!simple},0,",
       "parameters": {},
       "position": [
-        426.0,
-        115.0
+        426,
+        115
       ],
       "type": "n8n-nodes-base.if",
-      "typeVersion": 2.0
+      "typeVersion": 2
     },
     {
       "id": "bpmn-responder",
       "name": "Responder",
-      "notes": "bpmn:sendTask:responder pool=empresa lane=nivel1",
+      "notes": "bpmn:sendTask:responder pool=empresa lane=nivel1 flow=9,f8,fin,s,,,0,",
       "parameters": {},
       "position": [
-        1162.0,
-        100.0
+        1162,
+        100
       ],
       "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1.0
+      "typeVersion": 1
     },
     {
       "id": "bpmn-analizar",
       "name": "Analizar caso",
-      "notes": "bpmn:userTask:analizar pool=empresa lane=nivel2",
+      "notes": "bpmn:userTask:analizar pool=empresa lane=nivel2 flow=1,a2,crm,a,,,0, flow=6,f5,espera,s,,,0,",
       "parameters": {},
       "position": [
-        651.0,
-        330.0
+        651,
+        330
       ],
       "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1.0
+      "typeVersion": 1
     },
     {
       "id": "bpmn-espera",
       "name": "48 h",
-      "notes": "bpmn:intermediateCatchEvent:espera pool=empresa lane=nivel2 event=timer time=timeDuration expr=PT48H",
+      "notes": "bpmn:intermediateCatchEvent:espera pool=empresa lane=nivel2 event=timer time=timeDuration flow=7,f6,reembolso,s,,,0, expr=PT48H",
       "parameters": {},
       "position": [
-        926.0,
-        352.0
+        926,
+        352
       ],
       "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1.0
+      "typeVersion": 1
     },
     {
       "id": "bpmn-reembolso",
       "name": "Reembolsar",
-      "notes": "bpmn:serviceTask:reembolso pool=empresa lane=finanzas",
+      "notes": "bpmn:serviceTask:reembolso pool=empresa lane=finanzas flow=8,f7,responder,s,,,0,",
       "parameters": {},
       "position": [
-        1012.0,
-        560.0
+        1012,
+        560
       ],
       "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1.0
+      "typeVersion": 1
     },
     {
       "id": "bpmn-fin",
@@ -177,11 +257,59 @@
       "notes": "bpmn:endEvent:fin pool=empresa lane=nivel1",
       "parameters": {},
       "position": [
-        1312.0,
-        122.0
+        1312,
+        122
       ],
       "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1.0
+      "typeVersion": 1
+    },
+    {
+      "id": "bpmn-ficha",
+      "name": "ficha",
+      "notes": "bpmn:dataObjectReference:ficha pool=empresa lane=nivel1",
+      "parameters": {
+        "content": "Ficha del reclamo",
+        "height": 80,
+        "width": 150
+      },
+      "position": [
+        308,
+        220
+      ],
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1
+    },
+    {
+      "id": "bpmn-crm",
+      "name": "crm",
+      "notes": "bpmn:dataStoreReference:crm pool=empresa lane=nivel2",
+      "parameters": {
+        "content": "CRM",
+        "height": 80,
+        "width": 150
+      },
+      "position": [
+        676,
+        450
+      ],
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1
+    },
+    {
+      "id": "bpmn-nota",
+      "name": "nota",
+      "notes": "bpmn:textAnnotation:nota pool=empresa lane=nivel2 flow=10,a3,analizar,a,,,0,",
+      "parameters": {
+        "content": "Plazo legal: 5 días hábiles",
+        "height": 80,
+        "width": 150
+      },
+      "position": [
+        776,
+        455
+      ],
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1
     }
   ],
   "pinData": {},

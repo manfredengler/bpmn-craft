@@ -49,7 +49,7 @@
         [
           {
             "index": 0,
-            "node": "Enviar bienvenida",
+            "node": "rs",
             "type": "main"
           }
         ]
@@ -72,6 +72,17 @@
           {
             "index": 0,
             "node": "Revisar solicitud",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "re": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Enviar bienvenida",
             "type": "main"
           }
         ]
@@ -110,52 +121,116 @@
   "name": "Alta de cliente",
   "nodes": [
     {
+      "id": "bpmn-Empresa",
+      "name": "Empresa",
+      "notes": "bpmn:participant:empresa w=1154",
+      "parameters": {
+        "content": "## Empresa",
+        "height": 328,
+        "width": 1154
+      },
+      "position": [
+        100,
+        70
+      ],
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1
+    },
+    {
+      "id": "bpmn-Cliente",
+      "name": "Cliente",
+      "notes": "bpmn:participant:cliente w=1124 h=120 flow=0,m1,s,m,Formulario,,0,",
+      "parameters": {
+        "content": "## Cliente",
+        "height": 120,
+        "width": 1154
+      },
+      "position": [
+        100,
+        438
+      ],
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1
+    },
+    {
+      "id": "bpmn-Ventas",
+      "name": "Ventas",
+      "notes": "bpmn:lane:ventas pool=empresa h=140",
+      "parameters": {
+        "content": "### Ventas",
+        "height": 140,
+        "width": 1124
+      },
+      "position": [
+        130,
+        70
+      ],
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1
+    },
+    {
+      "id": "bpmn-Operaciones",
+      "name": "Operaciones",
+      "notes": "bpmn:lane:ops pool=empresa h=188",
+      "parameters": {
+        "content": "### Operaciones",
+        "height": 188,
+        "width": 1124
+      },
+      "position": [
+        130,
+        210
+      ],
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1
+    },
+    {
       "id": "bpmn-s",
       "name": "Solicitud recibida",
-      "notes": "bpmn:startEvent:s pool=empresa lane=ventas",
+      "notes": "bpmn:startEvent:s pool=empresa lane=ventas flow=6,f1,rev,s,,,0,",
       "parameters": {},
       "position": [
-        190.0,
-        122.0
+        190,
+        122
       ],
       "type": "n8n-nodes-base.manualTrigger",
-      "typeVersion": 1.0
+      "typeVersion": 1
     },
     {
       "id": "bpmn-rev",
       "name": "Revisar solicitud",
-      "notes": "bpmn:userTask:rev pool=empresa lane=ventas",
+      "notes": "bpmn:userTask:rev pool=empresa lane=ventas flow=7,f2,ok,s,,,0,",
       "parameters": {},
       "position": [
-        276.0,
-        100.0
+        276,
+        100
       ],
       "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1.0
+      "typeVersion": 1
     },
     {
       "id": "bpmn-ok",
       "name": "¿Aprobada?",
-      "notes": "bpmn:exclusiveGateway:ok pool=empresa lane=ventas",
+      "notes": "bpmn:exclusiveGateway:ok pool=empresa lane=ventas flow=8,f3,reg,s,sí,,0, flow=9,f4,rech,s,no,,0,",
       "parameters": {},
       "position": [
-        426.0,
-        115.0
+        426,
+        115
       ],
       "type": "n8n-nodes-base.if",
-      "typeVersion": 2.0
+      "typeVersion": 2
     },
     {
       "id": "bpmn-rech",
       "name": "Notificar rechazo",
-      "notes": "bpmn:sendTask:rech pool=empresa lane=ventas",
+      "notes": "bpmn:sendTask:rech pool=empresa lane=ventas flow=2,m3,cliente,m,Aviso,,0, flow=10,f5,e1,s,,,0,",
       "parameters": {},
       "position": [
-        707.0,
-        100.0
+        707,
+        100
       ],
       "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1.0
+      "typeVersion": 1
     },
     {
       "id": "bpmn-e1",
@@ -163,83 +238,83 @@
       "notes": "bpmn:endEvent:e1 pool=empresa lane=ventas",
       "parameters": {},
       "position": [
-        1070.0,
-        122.0
+        1070,
+        122
       ],
       "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1.0
+      "typeVersion": 1
     },
     {
       "id": "bpmn-reg",
       "name": "Registrar cliente",
-      "notes": "bpmn:subProcess:reg pool=empresa lane=ops",
+      "notes": "bpmn:subProcess:reg pool=empresa lane=ops flow=11,f6,bien,s,,,0,",
       "parameters": {},
       "position": [
-        526.0,
-        240.0
+        526,
+        240
       ],
       "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1.0
+      "typeVersion": 1
     },
     {
       "id": "bpmn-rs",
       "name": "rs",
-      "notes": "bpmn:startEvent:rs named=0 parent=reg",
+      "notes": "bpmn:startEvent:rs parent=reg named=0 flow=3,i1,crm,s,,,0,",
       "parameters": {},
       "position": [
-        546.0,
-        290.0
+        546,
+        290
       ],
-      "type": "n8n-nodes-base.manualTrigger",
-      "typeVersion": 1.0
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1
     },
     {
       "id": "bpmn-crm",
       "name": "Crear en CRM",
-      "notes": "bpmn:serviceTask:crm parent=reg",
+      "notes": "bpmn:serviceTask:crm parent=reg flow=4,i2,cta,s,,,0,",
       "parameters": {},
       "position": [
-        632.0,
-        268.0
+        632,
+        268
       ],
       "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1.0
+      "typeVersion": 1
     },
     {
       "id": "bpmn-cta",
       "name": "Abrir cuenta",
-      "notes": "bpmn:serviceTask:cta parent=reg",
+      "notes": "bpmn:serviceTask:cta parent=reg flow=5,i3,re,s,,,0,",
       "parameters": {},
       "position": [
-        782.0,
-        268.0
+        782,
+        268
       ],
       "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1.0
+      "typeVersion": 1
     },
     {
       "id": "bpmn-re",
       "name": "re",
-      "notes": "bpmn:endEvent:re named=0 parent=reg",
+      "notes": "bpmn:endEvent:re parent=reg named=0",
       "parameters": {},
       "position": [
-        932.0,
-        290.0
+        932,
+        290
       ],
       "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1.0
+      "typeVersion": 1
     },
     {
       "id": "bpmn-bien",
       "name": "Enviar bienvenida",
-      "notes": "bpmn:sendTask:bien pool=empresa lane=ops",
+      "notes": "bpmn:sendTask:bien pool=empresa lane=ops flow=1,m2,cliente,m,Correo,,0, flow=12,f7,e2,s,,,0,",
       "parameters": {},
       "position": [
-        1038.0,
-        264.0
+        1038,
+        264
       ],
       "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1.0
+      "typeVersion": 1
     },
     {
       "id": "bpmn-e2",
@@ -247,11 +322,11 @@
       "notes": "bpmn:endEvent:e2 pool=empresa lane=ops",
       "parameters": {},
       "position": [
-        1188.0,
-        286.0
+        1188,
+        286
       ],
       "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1.0
+      "typeVersion": 1
     }
   ],
   "pinData": {},

@@ -189,7 +189,7 @@ fn container_specs() -> Vec<Spec> {
         },
         Spec {
             name: "diagram_validate",
-            description: "List structural problems (missing start/end, dangling nodes, useless gateways).",
+            description: "Lint the diagram: {errors, warnings}. Errors are wrongly written (a broken file, a flow to nowhere, a trigger where none fits); warnings are unfinished or advised (no end event, a task without a name, a gateway output without a condition). A file that breaks halfway still reads up to there.",
             read_only: true,
             schema: || obj(json!({"path": path_prop(), "lang": lang_prop()}), &["path"]),
         },
@@ -393,6 +393,12 @@ fn node_add(d: &mut Diagram, a: &Value) -> Result<Value> {
     Ok(json!({"id": id}))
 }
 
+/// Errors apart from warnings, so what is wrongly written stands out from what is unfinished.
+fn report(issues: Vec<crate::Issue>, lang: Lang) -> Value {
+    let of = |s: crate::Severity| issues.iter().filter(|i| i.severity == s).map(|i| i.text(lang)).collect::<Vec<_>>();
+    json!({"errors": of(crate::Severity::Error), "warnings": of(crate::Severity::Warning)})
+}
+
 fn lang(a: &Value) -> Lang {
     if s(a, "lang") == Some("en") { Lang::En } else { Lang::Es }
 }
@@ -418,7 +424,7 @@ pub fn call(root: &Root, name: &str, a: &Value) -> Result<Value> {
             }
             let d: Diagram = serde_json::from_value(a["diagram"].clone()).context("`diagram` is not {name, nodes, flows}")?;
             crate::save(&p, &d)?;
-            Ok(json!({"saved": p, "issues": d.validate_in(lang(a))}))
+            Ok(json!({"saved": p, "issues": report(d.check(), lang(a))}))
         }
         "node_add" => {
             let p = path()?;
@@ -509,7 +515,11 @@ pub fn call(root: &Root, name: &str, a: &Value) -> Result<Value> {
             d.relayout();
             Ok(json!({"nodes": d.nodes.len()}))
         }),
-        "diagram_validate" => Ok(json!(crate::load(&path()?)?.validate_in(lang(a)))),
+        "diagram_validate" => {
+            let (d, mut issues) = crate::load_tolerant(&path()?)?;
+            issues.extend(d.check());
+            Ok(report(issues, lang(a)))
+        }
         "diagram_convert" => {
             let (inp, out) = (root.resolve(need(a, "input")?)?, root.resolve(need(a, "output")?)?);
             if inp == out {
@@ -545,7 +555,7 @@ mod tests {
         let s = add(json!({"kind": "startEvent", "name": "Start"}));
         let t = add(json!({"kind": "userTask", "name": "Approve", "after": s}));
         add(json!({"kind": "endEvent", "name": "End", "after": t}));
-        assert_eq!(call(&r, "diagram_validate", &p).unwrap(), json!([]));
+        assert_eq!(call(&r, "diagram_validate", &p).unwrap(), json!({"errors": [], "warnings": []}));
         call(&r, "diagram_convert", &json!({"input": "p.bpmn", "output": "p.n8n.json"})).unwrap();
         assert_eq!(call(&r, "diagram_get", &json!({"path": "p.n8n.json"})).unwrap()["nodes"].as_array().unwrap().len(), 3);
     }

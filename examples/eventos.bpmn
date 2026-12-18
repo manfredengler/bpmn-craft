@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" id="Definitions_1" name="Cobro mensual" targetNamespace="https://github.com/bpmn-craft" exporter="bpmn-craft" exporterVersion="0.1.1">
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:craft="https://github.com/manfredengler/bpmn-craft" id="Definitions_1" name="Cobro mensual" targetNamespace="https://github.com/bpmn-craft" exporter="bpmn-craft" exporterVersion="0.6.0">
   <bpmn:process id="Process_1" name="Cobro mensual" isExecutable="false">
     <bpmn:startEvent id="s" name="Inicio de mes">
       <bpmn:outgoing>f1</bpmn:outgoing>
-      <bpmn:timerEventDefinition />
+      <bpmn:timerEventDefinition><bpmn:timeCycle xsi:type="bpmn:tFormalExpression">R/P1M</bpmn:timeCycle></bpmn:timerEventDefinition>
     </bpmn:startEvent>
     <bpmn:intermediateCatchEvent id="c" name="Hay saldo">
       <bpmn:incoming>f1</bpmn:incoming>
       <bpmn:outgoing>f1b</bpmn:outgoing>
-      <bpmn:conditionalEventDefinition />
+      <bpmn:conditionalEventDefinition><bpmn:condition xsi:type="bpmn:tFormalExpression">${saldo &gt; 0}</bpmn:condition></bpmn:conditionalEventDefinition>
     </bpmn:intermediateCatchEvent>
     <bpmn:serviceTask id="f" name="Generar factura">
       <bpmn:incoming>f1b</bpmn:incoming>
@@ -36,7 +36,7 @@
     <bpmn:intermediateCatchEvent id="t" name="15 días">
       <bpmn:incoming>f6</bpmn:incoming>
       <bpmn:outgoing>f9</bpmn:outgoing>
-      <bpmn:timerEventDefinition />
+      <bpmn:timerEventDefinition><bpmn:timeDuration xsi:type="bpmn:tFormalExpression">P15D</bpmn:timeDuration></bpmn:timerEventDefinition>
     </bpmn:intermediateCatchEvent>
     <bpmn:intermediateThrowEvent id="a" name="Aviso a cobranza">
       <bpmn:incoming>f9</bpmn:incoming>

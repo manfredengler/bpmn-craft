@@ -110,11 +110,11 @@
     {
       "id": "bpmn-s",
       "name": "Inicio de mes",
-      "notes": "bpmn:startEvent:s event=timer",
+      "notes": "bpmn:startEvent:s event=timer time=timeCycle flow=0,f1,c,s,,,0, expr=R/P1M",
       "parameters": {},
       "position": [
-        100.0,
-        122.0
+        100,
+        122
       ],
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2
@@ -122,62 +122,62 @@
     {
       "id": "bpmn-c",
       "name": "Hay saldo",
-      "notes": "bpmn:intermediateCatchEvent:c event=conditional",
+      "notes": "bpmn:intermediateCatchEvent:c event=conditional flow=1,f1b,f,s,,,0, expr=${saldo > 0}",
       "parameters": {},
       "position": [
-        186.0,
-        122.0
+        186,
+        122
       ],
       "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1.0
+      "typeVersion": 1
     },
     {
       "id": "bpmn-f",
       "name": "Generar factura",
-      "notes": "bpmn:serviceTask:f",
+      "notes": "bpmn:serviceTask:f flow=2,f2,m,s,,,0,",
       "parameters": {},
       "position": [
-        272.0,
-        100.0
+        272,
+        100
       ],
       "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1.0
+      "typeVersion": 1
     },
     {
       "id": "bpmn-m",
       "name": "Factura enviada",
-      "notes": "bpmn:intermediateThrowEvent:m event=message",
+      "notes": "bpmn:intermediateThrowEvent:m event=message flow=3,f3,g,s,,,0,",
       "parameters": {},
       "position": [
-        422.0,
-        122.0
+        422,
+        122
       ],
       "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1.0
+      "typeVersion": 1
     },
     {
       "id": "bpmn-g",
       "name": "¿Qué pasa?",
-      "notes": "bpmn:eventBasedGateway:g",
+      "notes": "bpmn:eventBasedGateway:g flow=4,f4,p,s,,,0, flow=5,f6,t,s,,,0,",
       "parameters": {},
       "position": [
-        508.0,
-        115.0
+        508,
+        115
       ],
       "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1.0
+      "typeVersion": 1
     },
     {
       "id": "bpmn-p",
       "name": "Pago recibido",
-      "notes": "bpmn:intermediateCatchEvent:p event=message",
+      "notes": "bpmn:intermediateCatchEvent:p event=message flow=6,f7,ok,s,,,0,",
       "parameters": {},
       "position": [
-        608.0,
-        122.0
+        608,
+        122
       ],
       "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1.0
+      "typeVersion": 1
     },
     {
       "id": "bpmn-ok",
@@ -185,47 +185,47 @@
       "notes": "bpmn:endEvent:ok event=message",
       "parameters": {},
       "position": [
-        694.0,
-        122.0
+        694,
+        122
       ],
       "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1.0
+      "typeVersion": 1
     },
     {
       "id": "bpmn-t",
       "name": "15 días",
-      "notes": "bpmn:intermediateCatchEvent:t event=timer",
+      "notes": "bpmn:intermediateCatchEvent:t event=timer time=timeDuration flow=7,f9,a,s,,,0, expr=P15D",
       "parameters": {},
       "position": [
-        608.0,
-        220.0
+        608,
+        220
       ],
       "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1.0
+      "typeVersion": 1
     },
     {
       "id": "bpmn-a",
       "name": "Aviso a cobranza",
-      "notes": "bpmn:intermediateThrowEvent:a event=signal",
+      "notes": "bpmn:intermediateThrowEvent:a event=signal flow=8,f10,x,s,,,0,",
       "parameters": {},
       "position": [
-        694.0,
-        220.0
+        694,
+        220
       ],
       "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1.0
+      "typeVersion": 1
     },
     {
       "id": "bpmn-x",
       "name": "Suspender cuenta",
-      "notes": "bpmn:serviceTask:x",
+      "notes": "bpmn:serviceTask:x flow=9,f11,e,s,,,0,",
       "parameters": {},
       "position": [
-        780.0,
-        100.0
+        780,
+        100
       ],
       "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1.0
+      "typeVersion": 1
     },
     {
       "id": "bpmn-e",
@@ -233,11 +233,11 @@
       "notes": "bpmn:endEvent:e event=terminate",
       "parameters": {},
       "position": [
-        930.0,
-        122.0
+        930,
+        122
       ],
       "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1.0
+      "typeVersion": 1
     }
   ],
   "pinData": {},

@@ -140,7 +140,7 @@ fn corpus_report() {
     let mut all = vec![];
     files(Path::new(&root), &mut all);
     all.sort();
-    let (mut opened, mut clean, mut valid, mut stable, mut vendor_only) = (0, 0, 0, 0, 0);
+    let (mut opened, mut clean, mut valid, mut stable, mut vendor_only, mut spotless) = (0, 0, 0, 0, 0, 0);
     let (mut errors, mut dropped, mut issues, mut drift) = (BTreeMap::new(), BTreeMap::new(), BTreeMap::new(), BTreeMap::new());
     let mut by_tool: BTreeMap<String, [usize; 2]> = BTreeMap::new();
     for p in &all {
@@ -173,11 +173,15 @@ fn corpus_report() {
         if !d.unsupported.is_empty() && d.unsupported.iter().all(|t| !STANDARD.contains(&t.as_str())) {
             vendor_only += 1;
         }
-        let v = d.validate();
-        if v.is_empty() {
+        // Valid: nothing wrongly written. Warnings (unfinished, advised) are counted apart.
+        let all_issues = d.check();
+        if all_issues.iter().all(|i| i.severity == bpmn_craft_core::Severity::Warning) {
             valid += 1;
         }
-        for i in v {
+        if all_issues.is_empty() {
+            spotless += 1;
+        }
+        for i in all_issues.iter().filter(|i| i.severity == bpmn_craft_core::Severity::Error).map(|i| i.es.clone()) {
             // Group by the rule, not by the element names in the message.
             // Each quoted id becomes the XML element it names, so rules group by what they hit.
             let rule: String =
@@ -202,11 +206,12 @@ fn corpus_report() {
     println!("  abren:                       {opened}");
     println!("  sin nada que se pierda:      {clean}");
     println!("  solo pierden extensiones:    {vendor_only}");
-    println!("  válidos según bpmn-craft:    {valid}");
+    println!("  sin errores:                 {valid}");
+    println!("  sin errores ni advertencias: {spotless}");
     println!("  iguales tras guardar y leer: {stable}");
     top("No abren", &errors, 15);
     top("Lo que el modelo no guarda (archivos)", &dropped, 40);
-    top("Avisos de validación", &issues, 25);
+    top("Errores de validación", &issues, 25);
     top("Cambian al guardar y leer", &drift, 25);
     println!("\nPor herramienta: archivos, sin pérdida");
     for (t, [a, b]) in by_tool {

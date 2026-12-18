@@ -20,6 +20,7 @@ macro_rules! say {
     };
 }
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use std::path::Path;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -396,12 +397,40 @@ impl Direction {
 }
 
 /// A free-text value inside a space-separated `key=value` word.
+/// `%` and every kind of white space (a no-break space too) are percent-encoded.
 fn word_enc(v: &str) -> String {
-    v.replace('%', "%25").replace(' ', "%20").replace('\n', "%0A").replace('\r', "%0D").replace('\t', "%09")
+    let mut out = String::with_capacity(v.len());
+    for c in v.chars() {
+        if c == '%' || c.is_whitespace() {
+            let mut buf = [0; 4];
+            for b in c.encode_utf8(&mut buf).bytes() {
+                out += &format!("%{b:02X}");
+            }
+        } else {
+            out.push(c);
+        }
+    }
+    out
 }
 
 fn word_dec(v: &str) -> String {
-    v.replace("%20", " ").replace("%0A", "\n").replace("%0D", "\r").replace("%09", "\t").replace("%25", "%")
+    let b = v.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        let hex = (b[i] == b'%').then(|| v.get(i + 1..i + 3)).flatten().and_then(|h| u8::from_str_radix(h, 16).ok());
+        match hex {
+            Some(x) => {
+                out.push(x);
+                i += 3;
+            }
+            None => {
+                out.push(b[i]);
+                i += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
 }
 
 fn yes() -> bool {
@@ -492,6 +521,11 @@ pub struct Node {
     /// A multi-instance's `completionCondition`: when it ends before every instance does.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub completion: String,
+    /// The n8n node this stands for, as compact JSON (type, parameters, credentials, and the
+    /// AI sub-nodes hanging from it), so a workflow read from n8n goes back with its real nodes.
+    /// Empty: a placeholder chosen by kind.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub n8n: String,
 }
 
 impl Node {
@@ -521,6 +555,7 @@ impl Node {
             parallel: false,
             loop_expr: String::new(),
             completion: String::new(),
+            n8n: String::new(),
         }
     }
 
@@ -558,6 +593,9 @@ impl Node {
         if self.instantiate {
             out.push("instantiate".into());
         }
+        if !self.n8n.is_empty() {
+            out.push(format!("n8n={}", word_enc(&self.n8n)));
+        }
         if self.parallel {
             out.push("parallelStart".into());
         }
@@ -581,6 +619,7 @@ impl Node {
             ("loop", v) => self.loop_expr = word_dec(v),
             ("completion", v) => self.completion = word_dec(v),
             ("instantiate", _) => self.instantiate = true,
+            ("n8n", v) => self.n8n = word_dec(v),
             ("parallelStart", _) => self.parallel = true,
             ("at", v) => {
                 if let Some((x, y)) = v.split_once(',') {
@@ -1402,25 +1441,41 @@ impl Diagram {
         self.validate_in(Lang::Es)
     }
 
+    /// Errors and warnings, as text in `lang`, errors first.
     pub fn validate_in(&self, lang: Lang) -> Vec<String> {
+        self.check().into_iter().map(|i| i.text(lang).to_string()).collect()
+    }
+
+    /// Every problem, errors first. Errors break the standard or the model (a flow to nowhere,
+    /// a trigger where none fits); warnings are what is unfinished or advised (no end event, a
+    /// task without a name). Neither stops the diagram from opening, drawing or saving.
+    pub fn check(&self) -> Vec<Issue> {
         let mut issues = Vec::new();
-        let mut say = |es: String, en: String| issues.push(if lang == Lang::Es { es } else { en });
+        let mut say = |severity: Severity, es: String, en: String| issues.push(Issue { severity, es, en });
+        self.structure_issues(&mut say);
+        self.advice(&mut say);
+        issues.sort_by_key(|i| i.severity);
+        issues
+    }
+
+    fn structure_issues(&self, say: &mut impl FnMut(Severity, String, String)) {
         let mut seen = std::collections::HashSet::new();
         for id in self.nodes.iter().map(|n| &n.id).chain(self.pools.iter().map(|p| &p.id)).chain(self.lanes.iter().map(|l| &l.id)) {
             if !seen.insert(id) {
-                say(format!("id `{id}` repetido"), format!("duplicate id `{id}`"));
+                say(Severity::Error, format!("id `{id}` repetido"), format!("duplicate id `{id}`"));
             }
         }
         // A receive task or event-based gateway may start the process in place of a start event.
         if !self.nodes.iter().any(|n| n.kind == Kind::StartEvent || n.instantiate) {
-            say("falta un evento de inicio".into(), "no start event".into());
+            say(Severity::Warning, "falta un evento de inicio".into(), "no start event".into());
         }
         if !self.nodes.iter().any(|n| n.kind == Kind::EndEvent) {
-            say("falta un evento de fin".into(), "no end event".into());
+            say(Severity::Warning, "falta un evento de fin".into(), "no end event".into());
         }
         for l in &self.lanes {
             if self.pool(&l.pool).is_none() {
                 say(
+                    Severity::Error,
                     format!("el carril `{}` está en el pool `{}`, que no existe", l.id, l.pool),
                     format!("lane `{}` is in missing pool `{}`", l.id, l.pool),
                 );
@@ -1429,24 +1484,56 @@ impl Diagram {
                 && self.lane(p).is_none_or(|p| p.pool != l.pool)
             {
                 say(
+                    Severity::Error,
                     format!("el carril `{}` está dentro de `{p}`, que no es un carril de su pool", l.id),
                     format!("lane `{}` is inside `{p}`, which is not a lane of its pool", l.id),
                 );
             }
         }
-        self.flow_issues(&mut say);
-        self.node_issues(&mut say);
-        self.event_issues(&mut say);
-        self.activity_issues(&mut say);
-        issues
+        self.flow_issues(say);
+        self.node_issues(say);
+        self.event_issues(say);
+        self.activity_issues(say);
     }
 
-    fn flow_issues(&self, say: &mut impl FnMut(String, String)) {
+    /// What is allowed but worth filling in: names, a gateway's choices, a timer's time.
+    fn advice(&self, say: &mut impl FnMut(Severity, String, String)) {
+        for n in &self.nodes {
+            let id = &n.id;
+            if n.name.trim().is_empty() && (n.kind.is_activity() || n.kind == Kind::TextAnnotation) {
+                say(Severity::Warning, format!("`{id}` no tiene nombre"), format!("`{id}` has no name"));
+            }
+            if n.event == Some(Trigger::Timer) && n.expr.trim().is_empty() {
+                say(Severity::Warning, format!("el temporizador `{id}` no dice cuándo"), format!("timer `{id}` does not say when"));
+            }
+            if n.event == Some(Trigger::Conditional) && n.expr.trim().is_empty() {
+                say(
+                    Severity::Warning,
+                    format!("el evento condicional `{id}` no tiene condición"),
+                    format!("conditional event `{id}` has no condition"),
+                );
+            }
+            if matches!(n.kind, Kind::ExclusiveGateway | Kind::InclusiveGateway) {
+                let outs: Vec<&Flow> = self.flows.iter().filter(|f| f.is_sequence() && f.source == n.id).collect();
+                let blind = outs.iter().filter(|f| !f.default && f.name.trim().is_empty() && f.condition.trim().is_empty()).count();
+                if outs.len() > 1 && blind > 0 {
+                    say(
+                        Severity::Warning,
+                        format!("la compuerta `{id}` tiene {blind} salida(s) sin nombre ni condición"),
+                        format!("gateway `{id}` has {blind} way(s) out with no name or condition"),
+                    );
+                }
+            }
+        }
+    }
+
+    fn flow_issues(&self, say: &mut impl FnMut(Severity, String, String)) {
         for f in &self.flows {
             let ends: Vec<Option<&Node>> = [&f.source, &f.target].iter().map(|e| self.node(e)).collect();
             for (end, n) in [&f.source, &f.target].iter().zip(&ends) {
                 if n.is_none() && !(f.message && self.pool(end).is_some()) {
                     say(
+                        Severity::Error,
                         format!("el flujo `{}` apunta a `{end}`, que no existe", f.id),
                         format!("flow `{}` points at missing node `{end}`", f.id),
                     );
@@ -1456,6 +1543,7 @@ impl Diagram {
             if f.association {
                 if !ends.iter().flatten().any(|n| n.kind.is_artifact()) && !self.compensates(&f.source, &f.target) {
                     say(
+                        Severity::Error,
                         format!("la asociación `{}` no toca ningún dato ni anotación", f.id),
                         format!("association `{}` touches no data object, data store or annotation", f.id),
                     );
@@ -1463,6 +1551,7 @@ impl Diagram {
             } else if f.message {
                 if !self.pools.is_empty() && pool(&f.source) == pool(&f.target) {
                     say(
+                        Severity::Error,
                         format!("el message flow `{}` queda dentro de un mismo pool; usa un flujo de secuencia", f.id),
                         format!("message flow `{}` stays inside one pool; use a sequence flow", f.id),
                     );
@@ -1470,12 +1559,14 @@ impl Diagram {
             } else if let (Some(s), Some(t)) = (ends[0], ends[1]) {
                 if self.pool_of(s) != self.pool_of(t) {
                     say(
+                        Severity::Error,
                         format!("el flujo de secuencia `{}` cruza pools; usa un message flow", f.id),
                         format!("sequence flow `{}` crosses pools; use a message flow", f.id),
                     );
                 }
                 if s.parent != t.parent {
                     say(
+                        Severity::Error,
                         format!("el flujo de secuencia `{}` cruza el borde de un subproceso", f.id),
                         format!("sequence flow `{}` crosses a subprocess border", f.id),
                     );
@@ -1484,20 +1575,25 @@ impl Diagram {
         }
     }
 
-    fn node_issues(&self, say: &mut impl FnMut(String, String)) {
+    fn node_issues(&self, say: &mut impl FnMut(Severity, String, String)) {
         for n in &self.nodes {
             let id = &n.id;
             if let Some(p) = &n.parent
                 && self.node(p).is_none_or(|p| !p.kind.is_subprocess())
             {
                 say(
+                    Severity::Error,
                     format!("`{id}` está dentro de `{p}`, que no es un subproceso"),
                     format!("`{id}` is inside `{p}`, which is not a subprocess"),
                 );
             }
             if n.kind.is_artifact() {
                 if !n.expr.is_empty() || n.event.is_some() {
-                    say(format!("`{id}` es un artefacto y no lleva disparador"), format!("`{id}` is an artifact and takes no trigger"));
+                    say(
+                        Severity::Error,
+                        format!("`{id}` es un artefacto y no lleva disparador"),
+                        format!("`{id}` is an artifact and takes no trigger"),
+                    );
                 }
                 continue; // outside the sequence flow: no lanes or flow counts to check
             }
@@ -1505,14 +1601,18 @@ impl Diagram {
                 && self.sublanes(l).next().is_some()
             {
                 say(
+                    Severity::Error,
                     format!("`{id}` está en el carril `{l}`, que tiene subcarriles: ponlo en uno de ellos"),
                     format!("`{id}` is in lane `{l}`, which has sublanes: put it in one of them"),
                 );
             }
             if n.parent.is_none() && !self.pools.is_empty() {
                 match self.pool_of(n) {
-                    None => say(format!("`{id}` está fuera de todos los pools"), format!("`{id}` is outside every pool")),
+                    None => {
+                        say(Severity::Warning, format!("`{id}` está fuera de todos los pools"), format!("`{id}` is outside every pool"))
+                    }
                     Some(p) if self.lane_of(n).is_none() && self.lanes.iter().any(|l| l.pool == p) => say(
+                        Severity::Warning,
                         format!("`{id}` está en el pool `{p}` pero en ninguno de sus carriles"),
                         format!("`{id}` is in pool `{p}` but in none of its lanes"),
                     ),
@@ -1523,6 +1623,7 @@ impl Diagram {
                 && !self.trigger_allowed(n, t)
             {
                 say(
+                    Severity::Error,
                     format!("`{id}` es un {} y no admite el disparador `{}` ahí", n.kind.tag(), t.tag()),
                     format!("`{id}` is a {} and cannot have a `{}` trigger there", n.kind.tag(), t.tag()),
                 );
@@ -1533,13 +1634,17 @@ impl Diagram {
             let (need_in, need_out) = self.needs_flows(n);
             // Inside a subprocess, flow starts and ends at its own start/end events.
             if need_in && ins == 0 {
-                say(format!("`{id}` no tiene flujo de entrada"), format!("`{id}` has no incoming flow"));
+                say(Severity::Warning, format!("`{id}` no tiene flujo de entrada"), format!("`{id}` has no incoming flow"));
             }
             if need_out && outs == 0 {
-                say(format!("`{id}` no tiene flujo de salida"), format!("`{id}` has no outgoing flow"));
+                say(Severity::Warning, format!("`{id}` no tiene flujo de salida"), format!("`{id}` has no outgoing flow"));
             }
             if n.kind.is_gateway() && ins < 2 && outs < 2 {
-                say(format!("la compuerta `{id}` no bifurca ni une"), format!("gateway `{id}` neither splits nor joins"));
+                say(
+                    Severity::Warning,
+                    format!("la compuerta `{id}` no bifurca ni une"),
+                    format!("gateway `{id}` neither splits nor joins"),
+                );
             }
         }
     }
@@ -1572,7 +1677,7 @@ impl Diagram {
     }
 
     /// Boundary, event subprocess, transaction, link and multiple event rules.
-    fn event_issues(&self, say: &mut impl FnMut(String, String)) {
+    fn event_issues(&self, say: &mut impl FnMut(Severity, String, String)) {
         let inside = |n: &Node, k: Kind| {
             let mut at = n.parent.as_deref().and_then(|p| self.node(p));
             for _ in 0..64 {
@@ -1589,37 +1694,50 @@ impl Diagram {
             if n.kind == Kind::BoundaryEvent {
                 match n.attached.as_deref().map(|h| (h, self.node(h))) {
                     None => say(
+                        Severity::Error,
                         format!("el evento de borde `{id}` no está sobre ninguna actividad"),
                         format!("boundary event `{id}` is on no activity"),
                     ),
                     Some((h, host)) if !host.is_some_and(|h| h.kind.is_activity()) => say(
+                        Severity::Error,
                         format!("el evento de borde `{id}` está sobre `{h}`, que no es una actividad"),
                         format!("boundary event `{id}` is on `{h}`, which is not an activity"),
                     ),
                     Some((h, host)) if n.event == Some(Trigger::Cancel) && host.is_some_and(|h| h.kind != Kind::Transaction) => say(
+                        Severity::Error,
                         format!("el evento de cancelación `{id}` solo va sobre una transacción, y `{h}` no lo es"),
                         format!("cancel event `{id}` only goes on a transaction, and `{h}` is not one"),
                     ),
                     _ => {}
                 }
                 if n.event.is_none() {
-                    say(format!("el evento de borde `{id}` necesita un disparador"), format!("boundary event `{id}` needs a trigger"));
+                    say(
+                        Severity::Error,
+                        format!("el evento de borde `{id}` necesita un disparador"),
+                        format!("boundary event `{id}` needs a trigger"),
+                    );
                 }
             }
             if !n.interrupting
                 && !(matches!(n.kind, Kind::BoundaryEvent | Kind::StartEvent)
                     && !matches!(n.event, Some(Trigger::Error | Trigger::Cancel | Trigger::Compensation)))
             {
-                say(format!("`{id}` no puede ser un evento que no interrumpe"), format!("`{id}` cannot be a non-interrupting event"));
+                say(
+                    Severity::Error,
+                    format!("`{id}` no puede ser un evento que no interrumpe"),
+                    format!("`{id}` cannot be a non-interrupting event"),
+                );
             }
             if n.kind == Kind::EndEvent && n.event == Some(Trigger::Cancel) && !inside(n, Kind::Transaction) {
                 say(
+                    Severity::Error,
                     format!("el fin de cancelación `{id}` solo va dentro de una transacción"),
                     format!("cancel end event `{id}` only goes inside a transaction"),
                 );
             }
             if n.event.is_some_and(Trigger::is_multiple) && n.parts.len() < 2 {
                 say(
+                    Severity::Error,
                     format!("el evento múltiple `{id}` necesita al menos dos disparadores"),
                     format!("multiple event `{id}` needs at least two triggers"),
                 );
@@ -1633,6 +1751,7 @@ impl Diagram {
                 });
                 if !catcher {
                     say(
+                        Severity::Warning,
                         format!("el enlace `{id}` no tiene un evento de enlace que lo reciba con el mismo nombre"),
                         format!("link `{id}` has no catching link event with the same name"),
                     );
@@ -1643,12 +1762,14 @@ impl Diagram {
             let starts: Vec<&Node> = self.children(&sp.id).filter(|c| c.kind == Kind::StartEvent).collect();
             if starts.len() != 1 || starts[0].event.is_none() {
                 say(
+                    Severity::Error,
                     format!("el subproceso de evento `{}` necesita un único inicio con disparador", sp.id),
                     format!("event subprocess `{}` needs exactly one start event with a trigger", sp.id),
                 );
             }
             if self.flows.iter().any(|f| f.is_sequence() && (f.source == sp.id || f.target == sp.id)) {
                 say(
+                    Severity::Error,
                     format!("el subproceso de evento `{}` no se conecta con flujos de secuencia", sp.id),
                     format!("event subprocess `{}` takes no sequence flows", sp.id),
                 );
@@ -1657,11 +1778,12 @@ impl Diagram {
     }
 
     /// Default flows and markers on activities.
-    fn activity_issues(&self, say: &mut impl FnMut(String, String)) {
+    fn activity_issues(&self, say: &mut impl FnMut(Severity, String, String)) {
         for f in self.flows.iter().filter(|f| f.default) {
             let k = self.node(&f.source).map(|n| n.kind);
             if !k.is_some_and(|k| k.is_activity() || matches!(k, Kind::ExclusiveGateway | Kind::InclusiveGateway | Kind::ComplexGateway)) {
                 say(
+                    Severity::Error,
                     format!(
                         "el flujo `{}` es por defecto, pero solo una actividad o una compuerta exclusiva, inclusiva o compleja tienen uno",
                         f.id
@@ -1670,17 +1792,23 @@ impl Diagram {
                 );
             }
             if self.flows.iter().filter(|g| g.default && g.source == f.source).count() > 1 {
-                say(format!("`{}` tiene más de un flujo por defecto", f.source), format!("`{}` has more than one default flow", f.source));
+                say(
+                    Severity::Error,
+                    format!("`{}` tiene más de un flujo por defecto", f.source),
+                    format!("`{}` has more than one default flow", f.source),
+                );
             }
         }
         for n in self.nodes.iter().filter(|n| n.instantiate || n.parallel) {
             if !matches!(n.kind, Kind::ReceiveTask | Kind::EventBasedGateway) {
                 say(
+                    Severity::Error,
                     format!("`{}` no puede iniciar el proceso: solo una tarea de recepción o una compuerta basada en eventos", n.id),
                     format!("`{}` cannot start the process: only a receive task or an event-based gateway can", n.id),
                 );
             } else if n.parallel && (n.kind != Kind::EventBasedGateway || !n.instantiate) {
                 say(
+                    Severity::Error,
                     format!("`{}`: solo una compuerta basada en eventos que inicia el proceso espera todos sus eventos", n.id),
                     format!("`{}`: only an event-based gateway that starts the process waits for all its events", n.id),
                 );
@@ -1689,24 +1817,28 @@ impl Diagram {
         }
         for n in self.nodes.iter().filter(|n| n.repeat.is_none() && !(n.loop_expr.is_empty() && n.completion.is_empty())) {
             say(
+                Severity::Error,
                 format!("`{}` tiene condición de bucle o de término, pero no es un bucle ni una multiinstancia", n.id),
                 format!("`{}` has a loop or completion condition but is no loop or multi-instance", n.id),
             );
         }
         for n in self.nodes.iter().filter(|n| !n.state.is_empty() && !matches!(n.kind, Kind::DataObject | Kind::DataStore)) {
             say(
+                Severity::Error,
                 format!("`{}` tiene un estado, pero solo los datos lo tienen", n.id),
                 format!("`{}` has a state, but only data does", n.id),
             );
         }
         for f in self.flows.iter().filter(|f| f.direction.is_some() && !f.association) {
             say(
+                Severity::Error,
                 format!("el flujo `{}` tiene dirección, pero solo una asociación la tiene", f.id),
                 format!("flow `{}` has a direction, but only associations do", f.id),
             );
         }
         for n in self.nodes.iter().filter(|n| (n.repeat.is_some() || n.compensation) && !n.kind.is_activity()) {
             say(
+                Severity::Error,
                 format!("`{}` no es una actividad: no lleva marcador de bucle ni de compensación", n.id),
                 format!("`{}` is not an activity: it takes no loop or compensation marker", n.id),
             );
@@ -1721,6 +1853,35 @@ pub enum Stack {
     Up,
     Down,
     Back,
+}
+
+/// How bad a validation issue is. Errors sort first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Severity {
+    /// Breaks the standard or the model: something is wrongly written.
+    Error,
+    /// Allowed, but unfinished or advised against: something is missing or empty.
+    Warning,
+}
+
+/// One validation finding, in both languages.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Issue {
+    pub severity: Severity,
+    pub es: String,
+    pub en: String,
+}
+
+impl Issue {
+    pub fn text(&self, lang: Lang) -> &str {
+        if lang == Lang::Es { &self.es } else { &self.en }
+    }
+
+    /// The element it is about: the first id in backquotes.
+    pub fn subject(&self) -> Option<&str> {
+        self.en.split('`').nth(1)
+    }
 }
 
 /// How `Diagram::align` lines nodes up.
@@ -1784,6 +1945,140 @@ pub fn render(path: &Path, d: &Diagram) -> Result<String> {
         "svg" => svg::write(&d),
         _ => serde_json::to_string_pretty(&d)?,
     })
+}
+
+/// Line and column (from 1) of a byte offset.
+fn line_col(text: &str, at: usize) -> (usize, usize) {
+    let before = &text[..text.floor_char_boundary(at.min(text.len()))];
+    (before.matches('\n').count() + 1, before.chars().rev().take_while(|c| *c != '\n').count() + 1)
+}
+
+/// JSON cut short at its first error and closed again, so what came before it can be read:
+/// the value, and the error's line, column and message. A whole document comes back as is.
+pub fn json_partial(text: &str) -> (Value, Option<(usize, usize, String)>) {
+    let err = match serde_json::from_str::<Value>(text) {
+        Ok(v) => return (v, None),
+        Err(e) => e,
+    };
+    let (line, col) = (err.line(), err.column());
+    let at = text.split_inclusive('\n').take(line.saturating_sub(1)).map(str::len).sum::<usize>() + col.saturating_sub(1);
+    let head = &text[..text.floor_char_boundary(at.min(text.len()))];
+    // Where a value may end: before a comma, or just inside an opening bracket.
+    let (mut stack, mut cuts, mut in_str, mut esc) = (Vec::new(), Vec::new(), false, false);
+    for (i, c) in head.char_indices() {
+        match (in_str, esc, c) {
+            (true, true, _) => esc = false,
+            (true, false, '\\') => esc = true,
+            (true, false, '"') => in_str = false,
+            (true, ..) => {}
+            (false, _, '"') => in_str = true,
+            (false, _, '{' | '[') => {
+                stack.push(c);
+                cuts.push((i + 1, stack.clone()));
+            }
+            (false, _, '}' | ']') => {
+                stack.pop();
+                cuts.push((i + 1, stack.clone()));
+            }
+            (false, _, ',') => cuts.push((i, stack.clone())),
+            _ => {}
+        }
+    }
+    let message = err.to_string();
+    for (cut, open) in cuts.into_iter().rev().take(200) {
+        let mut s = head[..cut].trim_end().trim_end_matches(',').to_string();
+        // A key without its value (`"a":`) cannot stay.
+        if s.trim_end().ends_with(':') {
+            continue;
+        }
+        for c in open.iter().rev() {
+            s.push(if *c == '{' { '}' } else { ']' });
+        }
+        if let Ok(v) = serde_json::from_str::<Value>(&s) {
+            return (v, Some((line, col, message)));
+        }
+    }
+    (Value::Null, Some((line, col, message)))
+}
+
+/// Reads as much of a file as is well written, never failing on its content: the diagram up
+/// to the first syntax error, and that error (with its line) as an `Issue`. The rest of the
+/// file is not lost: the diagram is marked so it is not saved over the source. Only an
+/// unknown or export-only extension is an `Err`.
+pub fn parse_tolerant(path: &Path, text: &str) -> Result<(Diagram, Vec<Issue>)> {
+    let fmt = format_of(path)?;
+    let mut issues = Vec::new();
+    let mut broken = |line: usize, col: usize, msg: &str| {
+        issues.push(Issue {
+            severity: Severity::Error,
+            es: format!("el archivo está mal escrito en la línea {line}, columna {col} ({msg}); se muestra lo que se leyó hasta ahí"),
+            en: format!("the file is malformed at line {line}, column {col} ({msg}); showing what was read up to there"),
+        });
+        line
+    };
+    let (mut d, cut) = match fmt {
+        "svg" => say!("SVG solo se exporta", "SVG is export-only"),
+        "bpmn" => {
+            let (d, e) = bpmn::parse_partial(text);
+            let cut = e.map(|(at, m)| {
+                let (l, c) = line_col(text, at);
+                broken(l, c, &m)
+            });
+            (d, cut)
+        }
+        "mmd" => {
+            let (d, found) = mermaid::parse_checked(text);
+            issues.extend(found);
+            (d, None)
+        }
+        _ => {
+            let (v, e) = json_partial(text);
+            let cut = e.map(|(l, c, m)| broken(l, c, &m));
+            let whole = v.to_string();
+            let read = match fmt {
+                "excalidraw" => excalidraw::parse(&whole),
+                "n8n.json" => n8n::parse(&whole),
+                _ => Ok(diagram_from_value(&v)),
+            };
+            match read {
+                Ok(d) => (d, cut),
+                Err(e) => {
+                    issues.push(Issue {
+                        severity: Severity::Error,
+                        es: format!("no se reconoce el contenido: {e}"),
+                        en: format!("the content is not recognised: {e}"),
+                    });
+                    (Diagram::default(), Some(1))
+                }
+            }
+        }
+    };
+    if let Some(line) = cut {
+        d.unsupported.push(format!("resto del archivo desde la línea {line}"));
+    }
+    d.layout();
+    Ok((d, issues))
+}
+
+/// The internal JSON, element by element: one that does not read (cut short) is left out.
+fn diagram_from_value(v: &Value) -> Diagram {
+    fn each<T: serde::de::DeserializeOwned>(v: &Value) -> Vec<T> {
+        v.as_array().into_iter().flatten().filter_map(|x| serde_json::from_value(x.clone()).ok()).collect()
+    }
+    Diagram {
+        name: v["name"].as_str().unwrap_or_default().into(),
+        pools: each(&v["pools"]),
+        lanes: each(&v["lanes"]),
+        nodes: each(&v["nodes"]),
+        flows: each(&v["flows"]),
+        unsupported: each(&v["unsupported"]),
+    }
+}
+
+/// `parse_tolerant` on a file on disk.
+pub fn load_tolerant(path: &Path) -> Result<(Diagram, Vec<Issue>)> {
+    let text = std::fs::read_to_string(path).map_err(|e| anyhow::anyhow!("{}: {e}", path.display()))?;
+    parse_tolerant(path, &text)
 }
 
 pub fn load(path: &Path) -> Result<Diagram> {
@@ -2040,12 +2335,24 @@ mod tests {
             assert_eq!(defaults(&back), defaults(&d), "{ext}");
             assert_eq!(back.validate(), Vec::<String>::new(), "{ext}");
         }
-        // n8n holds the flow nodes, with their BPMN details in each node's notes.
+    }
+
+    /// n8n carries everything: nodes and sticky notes hold the BPMN details in their notes.
+    #[test]
+    fn every_example_comes_back_whole_from_n8n() {
+        let dir = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples"));
         let p = Path::new("x.n8n.json");
-        let back = parse(p, &render(p, &d).unwrap()).unwrap();
-        let flow_nodes =
-            |d: &Diagram| d.nodes.iter().filter(|n| !n.kind.is_artifact()).map(meaning).collect::<std::collections::BTreeSet<_>>();
-        assert_eq!(flow_nodes(&back), flow_nodes(&d));
+        for e in std::fs::read_dir(dir).unwrap().flatten().filter(|e| e.path().extension().is_some_and(|x| x == "bpmn")) {
+            let d = load(&e.path()).unwrap();
+            let back = parse(p, &render(p, &d).unwrap()).unwrap();
+            for (a, b) in back.nodes.iter().zip(&d.nodes) {
+                assert_eq!(a, b, "{}", e.path().display());
+            }
+            for (a, b) in back.flows.iter().zip(&d.flows) {
+                assert_eq!(a, b, "{}", e.path().display());
+            }
+            assert_eq!(back, d, "{}", e.path().display());
+        }
     }
 
     #[test]
@@ -2056,7 +2363,8 @@ mod tests {
         d.attach(&b, "ship").unwrap();
         d.set_event(&b, Some(Trigger::Timer)).unwrap();
         d.connect(&b, "cancel", "", false).unwrap();
-        assert!(d.validate().is_empty(), "{:?}", d.validate());
+        assert_eq!(d.validate(), ["el temporizador `BoundaryEvent_1` no dice cuándo"]);
+        assert_eq!(d.check()[0].severity, Severity::Warning);
         let before = d.rect(d.node(&b).unwrap());
         d.translate("ship", 30.0, 10.0);
         assert_eq!(d.rect(d.node(&b).unwrap()).x, before.x + 30.0, "moves with its activity");
@@ -2152,5 +2460,45 @@ mod tests {
             let p = Path::new("x").with_extension(ext);
             assert_eq!(ids(&parse(&p, &render(&p, &d).unwrap()).unwrap()), "cbda", "{ext}");
         }
+    }
+
+    /// A file broken halfway still opens with what comes before the break, the break is an
+    /// error with its line, and the diagram will not be saved over the file.
+    #[test]
+    fn broken_files_show_what_is_well_written_and_say_where_they_break() {
+        let d = sample();
+        for ext in ["bpmn", "n8n.json", "excalidraw", "json"] {
+            let p = Path::new("x").with_extension(ext);
+            let text = render(&p, &d).unwrap();
+            let cut = &text[..text.len() * 3 / 5];
+            assert!(parse(&p, cut).is_err(), "{ext}: strict reading refuses it");
+            let (got, issues) = parse_tolerant(&p, cut).unwrap();
+            assert!(!got.nodes.is_empty() && got.nodes.len() <= d.nodes.len(), "{ext}: {} nodes", got.nodes.len());
+            assert_eq!(issues.len(), 1, "{ext}: {issues:?}");
+            assert_eq!(issues[0].severity, Severity::Error);
+            assert!(issues[0].es.contains("línea"), "{}", issues[0].es);
+            assert!(ensure_editable(&got).is_err(), "{ext}: not saved over the broken file");
+            let (whole, none) = parse_tolerant(&p, &text).unwrap();
+            assert!(none.is_empty() && whole.nodes.len() == d.nodes.len(), "{ext}");
+        }
+        let mmd = "flowchart LR\n  a([Inicio]) --> b[Tarea]\n  subgraph s[Equipo]\n  ??? !!!\n  b --> c(((Fin)))\n";
+        let (got, issues) = parse_tolerant(Path::new("x.mmd"), mmd).unwrap();
+        assert_eq!(got.nodes.len(), 3, "{:?}", got.nodes);
+        let text: Vec<&str> = issues.iter().map(|i| i.es.as_str()).collect();
+        assert!(text.iter().any(|t| t.starts_with("línea 4")) && text.iter().any(|t| t.contains("falta su `end`")), "{text:?}");
+    }
+
+    /// Errors (wrongly written) come before warnings (missing or advised), and neither keeps
+    /// the diagram from being used.
+    #[test]
+    fn errors_and_warnings_are_told_apart() {
+        let mut d = sample();
+        d.node_mut("ship").unwrap().name.clear();
+        d.flows.push(Flow { id: "bad".into(), source: "ship".into(), target: "nowhere".into(), ..Default::default() });
+        let issues = d.check();
+        assert_eq!(issues[0].severity, Severity::Error, "{issues:?}");
+        assert_eq!(issues[0].subject(), Some("bad"));
+        assert!(issues.iter().any(|i| i.severity == Severity::Warning && i.es == "`ship` no tiene nombre"), "{issues:?}");
+        assert!(issues.windows(2).all(|w| w[0].severity <= w[1].severity));
     }
 }

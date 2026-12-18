@@ -68,62 +68,62 @@
     {
       "id": "bpmn-s",
       "name": "Solicitud",
-      "notes": "bpmn:startEvent:s",
+      "notes": "bpmn:startEvent:s flow=0,f1,a,s,,,0,",
       "parameters": {},
       "position": [
-        132.0,
-        122.0
+        132,
+        122
       ],
       "type": "n8n-nodes-base.manualTrigger",
-      "typeVersion": 1.0
+      "typeVersion": 1
     },
     {
       "id": "bpmn-a",
       "name": "Aprobar",
-      "notes": "bpmn:userTask:a",
+      "notes": "bpmn:userTask:a flow=1,f2,g,s,,,0,",
       "parameters": {},
       "position": [
-        250.0,
-        100.0
+        250,
+        100
       ],
       "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1.0
+      "typeVersion": 1
     },
     {
       "id": "bpmn-g",
       "name": "¿Aprobada?",
-      "notes": "bpmn:exclusiveGateway:g",
+      "notes": "bpmn:exclusiveGateway:g flow=2,f3,c,s,sí,,0, flow=3,f4,r,s,no,,0,",
       "parameters": {},
       "position": [
-        425.0,
-        115.0
+        425,
+        115
       ],
       "type": "n8n-nodes-base.if",
-      "typeVersion": 2.0
+      "typeVersion": 2
     },
     {
       "id": "bpmn-c",
       "name": "Comprar",
-      "notes": "bpmn:serviceTask:c",
+      "notes": "bpmn:serviceTask:c flow=4,f5,e,s,,,0,",
       "parameters": {},
       "position": [
-        550.0,
-        100.0
+        550,
+        100
       ],
       "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1.0
+      "typeVersion": 1
     },
     {
       "id": "bpmn-r",
       "name": "Rechazar",
-      "notes": "bpmn:task:r",
+      "notes": "bpmn:task:r flow=5,f6,e,s,,,0,",
       "parameters": {},
       "position": [
-        550.0,
-        220.0
+        550,
+        220
       ],
       "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1.0
+      "typeVersion": 1
     },
     {
       "id": "bpmn-e",
@@ -131,11 +131,11 @@
       "notes": "bpmn:endEvent:e",
       "parameters": {},
       "position": [
-        732.0,
-        122.0
+        732,
+        122
       ],
       "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1.0
+      "typeVersion": 1
     }
   ],
   "pinData": {},

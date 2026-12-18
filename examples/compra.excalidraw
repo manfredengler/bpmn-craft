@@ -498,6 +498,10 @@
       "backgroundColor": "transparent",
       "boundElements": [],
       "customData": {
+        "association": false,
+        "condition": "",
+        "default": false,
+        "direction": null,
         "message": false
       },
       "elbowed": true,
@@ -552,6 +556,10 @@
       "backgroundColor": "transparent",
       "boundElements": [],
       "customData": {
+        "association": false,
+        "condition": "",
+        "default": false,
+        "direction": null,
         "message": false
       },
       "elbowed": true,
@@ -647,6 +655,10 @@
         }
       ],
       "customData": {
+        "association": false,
+        "condition": "",
+        "default": false,
+        "direction": null,
         "message": false
       },
       "elbowed": true,
@@ -742,6 +754,10 @@
         }
       ],
       "customData": {
+        "association": false,
+        "condition": "",
+        "default": false,
+        "direction": null,
         "message": false
       },
       "elbowed": true,
@@ -804,6 +820,10 @@
       "backgroundColor": "transparent",
       "boundElements": [],
       "customData": {
+        "association": false,
+        "condition": "",
+        "default": false,
+        "direction": null,
         "message": false
       },
       "elbowed": true,
@@ -858,6 +878,10 @@
       "backgroundColor": "transparent",
       "boundElements": [],
       "customData": {
+        "association": false,
+        "condition": "",
+        "default": false,
+        "direction": null,
         "message": false
       },
       "elbowed": true,
