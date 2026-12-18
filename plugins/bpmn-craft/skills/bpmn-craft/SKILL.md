@@ -1,0 +1,29 @@
+---
+name: bpmn-craft
+description: Modela procesos de negocio en BPMN 2.0 con las tools MCP de bpmn-craft. Úsala cuando el usuario pida dibujar, documentar, revisar o convertir un proceso, flujo de trabajo o diagrama BPMN, o abrir o exportar archivos .bpmn (Bizagi, Camunda, Signavio), Mermaid, Excalidraw o n8n.
+---
+
+# Modelar procesos con bpmn-craft
+
+Las tools de bpmn-craft (`diagram_put`, `node_add`, `flow_add`, `diagram_validate`…) leen y escriben archivos dentro del proyecto actual. El usuario puede tener el mismo archivo abierto en el editor de bpmn-craft: el editor se recarga solo con tus cambios.
+
+## Cómo trabajar
+
+1. **Borrador en una llamada.** Para un proceso nuevo, usa `diagram_put` con todos los nodos y flujos. Omite `x`/`y`: se ordenan solos.
+2. **Cambios puntuales con tools pequeñas.** `node_add` (con `after` queda conectado a continuación), `node_update`, `flow_add`, `container_add`, `rename`. No reescribas el diagrama entero para un cambio menor: el usuario podría estar editándolo.
+3. **Valida siempre al terminar** con `diagram_validate` y corrige lo que reporte (falta inicio o fin, elementos sin entrada o salida, compuertas inútiles).
+4. **Reordena** con `diagram_layout` si agregaste muchos elementos sueltos.
+5. **Convierte** con `diagram_convert` cuando pidan otro formato: `.mmd` (Mermaid), `.excalidraw`, `.n8n.json`, `.svg`. Informa lo que el formato destino no puede guardar.
+
+## Criterios de modelado
+
+- Un evento de inicio por proceso y al menos un fin. Nombra los eventos como estados (“Solicitud recibida”) y las tareas como verbo + objeto (“Revisar solicitud”).
+- Usa el tipo de tarea correcto: `userTask` (persona), `serviceTask` (sistema), `sendTask`/`receiveTask` (mensajes), `businessRuleTask`, `scriptTask`, `manualTask`.
+- Compuertas: `exclusiveGateway` con preguntas (“¿Aprobada?”) y flujos nombrados (“sí”/“no”); `parallelGateway` para trabajo simultáneo, que se vuelve a unir con otra paralela.
+- Un **pool** por organización o participante; un **carril** por rol o área dentro del pool. La comunicación entre pools va con message flows (`flow_add` con `message: true`), nunca con flujos de secuencia.
+- Agrupa pasos internos de una etapa en un **subproceso** cuando superen ~5 tareas.
+- Prefiere `.bpmn` como archivo fuente; los demás formatos se generan desde él.
+
+## Si las tools no están disponibles
+
+El servidor MCP necesita el binario `bpmn-craft` en el `PATH`. Indica al usuario cómo instalarlo: https://github.com/manfredengler/bpmn-craft#claude

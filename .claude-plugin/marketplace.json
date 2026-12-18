@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-marketplace.json",
+  "name": "bpmn-craft",
+  "description": "Plugin de bpmn-craft para Claude Code: diagramas BPMN por MCP.",
+  "owner": { "name": "bpmn-craft contributors" },
+  "plugins": [
+    {
+      "name": "bpmn-craft",
+      "description": "Crea, edita, valida y convierte diagramas BPMN (Bizagi, Camunda, Mermaid, Excalidraw, n8n) con el servidor MCP de bpmn-craft.",
+      "source": "./plugins/bpmn-craft",
+      "category": "productivity"
+    }
+  ]
+}

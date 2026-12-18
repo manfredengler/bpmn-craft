@@ -142,6 +142,10 @@ El formato aparece solo en la CLI, en la tool `diagram_convert`, en `formats` y 
 
 Todo está en `apps/desktop/src/main.rs`. Las acciones del usuario llaman a los mismos métodos de `Diagram` que las tools. Antes de modificar el documento, llama a `self.snapshot()` para que se pueda deshacer. Los tests usan `egui_kittest`: buscan los controles por su etiqueta accesible, así que cada elemento interactivo debe tener una.
 
+### Plugin para Claude
+
+`plugins/bpmn-craft/` es el plugin de Claude Code (servidor MCP en `.claude-plugin/plugin.json` y la skill en `skills/bpmn-craft/SKILL.md`); `.claude-plugin/marketplace.json` publica este repo como marketplace. Al publicar una versión, sube también `version` en `plugin.json`. Valídalo con `claude plugin validate .`.
+
 ## 5. Convenciones
 
 - **Licencias**: dependencias directas MIT o Apache-2.0; las transitivas, solo licencias permisivas aprobadas por la OSI (`deny.toml`). Una dependencia nueva se justifica en el PR.

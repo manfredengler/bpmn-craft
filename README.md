@@ -63,6 +63,55 @@ claude mcp add bpmn-craft -- "$PWD/target/release/bpmn-craft" mcp --root /ruta/a
 
 Luego basta con pedirle al agente, por ejemplo: *"Dibuja en alta.bpmn el proceso de alta de un cliente con carriles Ventas y Operaciones"*.
 
+## Claude
+
+### Plugin para Claude Code
+
+El plugin conecta el servidor MCP de bpmn-craft (confinado a la carpeta del proyecto) y agrega una skill con buenas prácticas de modelado BPMN.
+
+```text
+/plugin marketplace add manfredengler/bpmn-craft
+/plugin install bpmn-craft@bpmn-craft
+```
+
+En Claude Code 2.1.275 o posterior basta una línea: `/plugin install bpmn-craft --marketplace manfredengler/bpmn-craft`.
+
+El plugin necesita el comando `bpmn-craft` en el `PATH`:
+
+| Sistema | Cómo |
+|---|---|
+| macOS (desde el `.dmg`) | `sudo ln -sf /Applications/bpmn-craft.app/Contents/MacOS/bpmn-craft /usr/local/bin/bpmn-craft` |
+| Linux (`.deb`) | Ya queda en `/usr/bin`. Con AppImage, usa `cargo install` |
+| Windows | Agrega la carpeta donde se instaló bpmn-craft al `PATH` |
+| Cualquiera, con Rust | `cargo install --locked --git https://github.com/manfredengler/bpmn-craft bpmn-craft` |
+
+### Sin plugin: un prompt
+
+Pega esto en Claude Code (o en cualquier agente con terminal) dentro de la carpeta de tus diagramas:
+
+```text
+Conecta bpmn-craft como servidor MCP de este proyecto: verifica que el comando `bpmn-craft` exista
+(si no, instálalo con `cargo install --locked --git https://github.com/manfredengler/bpmn-craft bpmn-craft`),
+luego ejecuta `claude mcp add bpmn-craft --scope project -- bpmn-craft mcp --root .` y confirma con
+`claude mcp list`. Después usa sus tools para modelar procesos BPMN: borrador con diagram_put,
+cambios con node_add/flow_add y siempre diagram_validate al terminar.
+```
+
+### Claude Desktop y otros clientes MCP
+
+Agrega a la configuración MCP del cliente (en Claude Desktop: Configuración → Desarrollador → Editar configuración), con rutas absolutas:
+
+```json
+{
+  "mcpServers": {
+    "bpmn-craft": {
+      "command": "/usr/local/bin/bpmn-craft",
+      "args": ["mcp", "--root", "/Users/tu-usuario/diagramas"]
+    }
+  }
+}
+```
+
 ## Formatos
 
 | Extensión | App | Import | Export | Notas |

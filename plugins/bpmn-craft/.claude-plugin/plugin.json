@@ -1,0 +1,31 @@
+{
+  "name": "bpmn-craft",
+  "version": "0.1.1",
+  "description": "Diagramas BPMN para personas y agentes: el servidor MCP de bpmn-craft y una skill para modelar procesos.",
+  "author": {
+    "name": "bpmn-craft contributors"
+  },
+  "icon": "icon.png",
+  "homepage": "https://github.com/manfredengler/bpmn-craft",
+  "repository": "https://github.com/manfredengler/bpmn-craft",
+  "license": "MIT OR Apache-2.0",
+  "keywords": [
+    "bpmn",
+    "mcp",
+    "diagramas",
+    "procesos",
+    "bizagi",
+    "mermaid",
+    "n8n"
+  ],
+  "mcpServers": {
+    "bpmn-craft": {
+      "command": "bpmn-craft",
+      "args": [
+        "mcp",
+        "--root",
+        "."
+      ]
+    }
+  }
+}

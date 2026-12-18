@@ -13,6 +13,7 @@ Instaladores, CI y calidad.
 - **Controles de calidad deterministas**: rustfmt, límites de complejidad cognitiva, largo de funciones y anidamiento en clippy, `unsafe` prohibido, cargo-deny para licencias, vulnerabilidades y orígenes, y hooks de pre-commit.
 - **Demo** en video y WebP, y capturas del editor en el README, generadas por `scripts/demo.sh` a partir de renders deterministas.
 - Asociación de archivos `.bpmn` con el editor en los instaladores.
+- **Plugin para Claude Code** (`/plugin marketplace add manfredengler/bpmn-craft`): conecta el servidor MCP a la carpeta del proyecto y agrega una skill de modelado BPMN. También un prompt y la configuración para Claude Desktop en el README.
 
 ### Cambiado
 
