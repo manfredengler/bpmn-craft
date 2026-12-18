@@ -4,6 +4,10 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.9.0] - 2026-12-18
+
+Íconos de una librería abierta en todo el editor y el SVG, y un video de la demo nuevo.
+
 ### Cambiado
 
 - **Íconos de [Phosphor](https://phosphoricons.com) (MIT) en lugar de emojis**: tipos de tarea, disparadores de eventos, barra de herramientas y panel de problemas. El editor los toma de `egui-phosphor` y el SVG usa los mismos trazados, así se ven iguales en todo sistema. En el SVG, los marcadores de bucle, multiinstancia, subproceso colapsado y ad hoc se dibujan como en el editor.
@@ -214,6 +218,7 @@ Primera versión pública.
 - n8n pierde los message flows y los nombres de los pools; las uniones paralelas pasan como `No Op`, no como `Merge`.
 - Los emoji de los marcadores de tarea están probados en macOS; en Windows y Linux falta verificarlos.
 
+[0.9.0]: https://github.com/manfredengler/bpmn-craft/releases/tag/v0.9.0
 [0.8.0]: https://github.com/manfredengler/bpmn-craft/releases/tag/v0.8.0
 [0.7.0]: https://github.com/manfredengler/bpmn-craft/releases/tag/v0.7.0
 [0.6.0]: https://github.com/manfredengler/bpmn-craft/releases/tag/v0.6.0
