@@ -76,7 +76,7 @@ done
 ```sh
 cargo install cargo-packager --locked
 cargo build --release -p bpmn-craft-desktop -p bpmn-craft
-cargo packager --release -p bpmn-craft-desktop   # .dmg / .deb y AppImage / .msi y .exe según el sistema
+cargo packager --release -p bpmn-craft-desktop   # .dmg / .deb / .msi y .exe según el sistema
 ```
 
 La configuración está en `[package.metadata.packager]` de `apps/desktop/Cargo.toml`. Al subir un tag `vX.Y.Z`, el workflow [Release](.github/workflows/release.yml) los genera para todos los sistemas y publica la release con la sección del CHANGELOG. Para publicar: sube la versión en `Cargo.toml`, agrega la sección al CHANGELOG y crea el tag.

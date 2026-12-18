@@ -30,7 +30,7 @@ Principios: **minimalista** (un modelo, un registro de tools, un módulo por for
 - Import y export: BPMN 2.0 (Bizagi, Camunda, Flowable, Signavio, bpmn.io), Mermaid, Excalidraw y n8n. Export a SVG.
 - Ordenamiento automático por carriles, validación estructural, CLI y servidor MCP por stdio.
 - Editor de escritorio nativo con deshacer, zoom, conexión por arrastre y recarga desde disco.
-- Instaladores para macOS (`.dmg`), Windows (`.msi` y `.exe`) y Linux (`.deb` y AppImage), con la CLI incluida.
+- Instaladores para macOS (`.dmg`), Windows (`.msi` y `.exe`) y Linux (`.deb`), con la CLI incluida.
 
 **No incluye (por ahora)**
 
@@ -81,7 +81,7 @@ El plugin necesita el comando `bpmn-craft` en el `PATH`:
 | Sistema | Cómo |
 |---|---|
 | macOS (desde el `.dmg`) | `sudo ln -sf /Applications/bpmn-craft.app/Contents/MacOS/bpmn-craft /usr/local/bin/bpmn-craft` |
-| Linux (`.deb`) | Ya queda en `/usr/bin`. Con AppImage, usa `cargo install` |
+| Linux (`.deb`) | Ya queda en `/usr/bin` |
 | Windows | Agrega la carpeta donde se instaló bpmn-craft al `PATH` |
 | Cualquiera, con Rust | `cargo install --locked --git https://github.com/manfredengler/bpmn-craft bpmn-craft` |
 

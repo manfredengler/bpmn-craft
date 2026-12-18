@@ -8,7 +8,7 @@ Instaladores, CI y calidad.
 
 ### Agregado
 
-- **Instaladores** para macOS (`.dmg`, Apple Silicon e Intel), Windows (`.msi` y `.exe`) y Linux (`.deb` y AppImage), con la CLI y el servidor MCP incluidos junto al editor. También archivos de la CLI sola (`.tar.gz` y `.zip`). Se generan con cargo-packager en GitHub Actions al publicar un tag y se adjuntan a la release con `SHA256SUMS.txt`.
+- **Instaladores** para macOS (`.dmg`, Apple Silicon e Intel), Windows (`.msi` y `.exe`) y Linux (`.deb`), con la CLI y el servidor MCP incluidos junto al editor. También archivos de la CLI sola (`.tar.gz` y `.zip`). Se generan con cargo-packager en GitHub Actions al publicar un tag y se adjuntan a la release con `SHA256SUMS.txt`.
 - **CI** en GitHub Actions: formato, clippy sin avisos, tests en Linux, macOS y Windows, versión mínima de Rust y cargo-deny.
 - **Controles de calidad deterministas**: rustfmt, límites de complejidad cognitiva, largo de funciones y anidamiento en clippy, `unsafe` prohibido, cargo-deny para licencias, vulnerabilidades y orígenes, y hooks de pre-commit.
 - **Demo** en video y WebP, y capturas del editor en el README, generadas por `scripts/demo.sh` a partir de renders deterministas.
