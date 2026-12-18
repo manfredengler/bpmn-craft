@@ -7,7 +7,7 @@ use crate::{Diagram, Flow, Kind, Lane, Node, Pool, Repeat, TimeKind, Trigger};
 use anyhow::{Context, Result};
 use quick_xml::Reader;
 use quick_xml::events::{BytesStart, Event};
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 /// Containers and decorations that carry nothing this model needs.
 const IGNORED: &[&str] = &[
@@ -394,6 +394,22 @@ impl Reading {
                 (n.pool, n.lane) = (pool, lane);
             }
         }
+        // Many tools link a task to the data object itself, which is not drawn: use its reference.
+        let mut shown: BTreeMap<&String, &String> = BTreeMap::new();
+        for (r, o) in &self.object_of {
+            if shown.get(o).is_none_or(|first| r < *first) {
+                shown.insert(o, r);
+            }
+        }
+        for f in &mut d.flows {
+            for end in [&mut f.source, &mut f.target] {
+                if d.nodes.iter().all(|n| n.id != *end)
+                    && let Some(r) = shown.get(end)
+                {
+                    *end = (*r).clone();
+                }
+            }
+        }
         // Lanes list only flow nodes: an artifact goes in the lane of what it is linked to.
         let linked: Vec<(String, String)> = d
             .flows
@@ -428,7 +444,8 @@ fn add_definition(n: &mut Node, t: Trigger) {
 }
 
 fn esc(s: &str) -> String {
-    quick_xml::escape::escape(s).into_owned()
+    // XML turns raw line breaks and tabs inside attributes into spaces when read: keep them as references.
+    quick_xml::escape::escape(s).replace('\r', "&#13;").replace('\n', "&#10;").replace('\t', "&#9;")
 }
 
 pub fn write(d: &Diagram) -> String {
@@ -861,5 +878,29 @@ pub(crate) mod tests {
         let xml = r#"<definitions><process id="p"><startEvent id="s"/><task id="t"><property id="v" name="monto"/></task><endEvent id="e"/></process></definitions>"#;
         let d = parse(xml).unwrap();
         assert!(crate::ensure_editable(&d).is_err());
+    }
+
+    /// Found in the OMG interchange suite: names broken over lines, and data linked to the
+    /// data object instead of its drawn reference.
+    #[test]
+    fn line_breaks_in_names_and_links_to_the_data_object_survive() {
+        let xml = r#"<?xml version="1.0"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" id="d">
+  <bpmn:process id="p">
+    <bpmn:startEvent id="s" name="Factura&#xD;&#xA;recibida" />
+    <bpmn:task id="t" name="Revisar">
+      <bpmn:dataOutputAssociation id="out"><bpmn:targetRef>obj</bpmn:targetRef></bpmn:dataOutputAssociation>
+    </bpmn:task>
+    <bpmn:sequenceFlow id="f" sourceRef="s" targetRef="t" />
+    <bpmn:dataObjectReference id="doc" name="Factura" dataObjectRef="obj" />
+    <bpmn:dataObject id="obj" />
+  </bpmn:process>
+</bpmn:definitions>"#;
+        let d = parse(xml).unwrap();
+        assert_eq!(d.node("s").unwrap().name, "Factura\r\nrecibida");
+        assert!(d.flows.iter().any(|f| f.association && f.source == "t" && f.target == "doc"));
+        let back = parse(&write(&d)).unwrap();
+        assert_eq!(back.node("s").unwrap().name, "Factura\r\nrecibida");
+        assert!(back.flows.iter().any(|f| f.association && f.source == "t" && f.target == "doc"));
     }
 }
