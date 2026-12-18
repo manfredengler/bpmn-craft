@@ -12,6 +12,7 @@ n8n de ida y vuelta, probado contra n8n real en Docker y 148 plantillas pública
 - **Lectura tolerante**: un archivo roto a la mitad (BPMN, Mermaid, n8n, Excalidraw o JSON) se abre con todo lo que estaba bien escrito hasta ahí, y el error dice la línea y la columna. Guardar encima queda bloqueado para no perder el resto; «Guardar como…» guarda lo que se ve.
 - **n8n sin pérdida**: un flujo de n8n pasa por `.bpmn`, Mermaid o Excalidraw y vuelve a n8n con los mismos nodos, parámetros, credenciales, notas, sub-nodos de IA (modelo, memoria, herramientas) y conexiones, incluidas las salidas de `If`/`Switch` y las entradas de `Merge`. En BPMN viaja en `extensionElements` (`craft:n8n`).
 - **Uniones paralelas como `Merge`** en n8n, con una entrada por rama; los subprocesos ejecutan su contenido.
+- **Flechas de otro color**: los flujos se dibujan en verde azulado, aparte del negro de cajas, pools y carriles, en el editor (claro y oscuro) y en el SVG.
 - `scripts/n8n-check.sh`: levanta n8n en Docker, importa y exporta los ejemplos y una carpeta de flujos, compara, y ejecuta los que tienen disparador manual.
 
 ### Cambiado

@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1418" height="710" viewBox="0 0 1418 710" font-family="system-ui, sans-serif">
-<defs><marker id="arrow" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0L10,5L0,10z" fill="#222"/></marker><marker id="open" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0L10,5L0,10" fill="none" stroke="#222" stroke-width="1.5"/></marker></defs>
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0L10,5L0,10z" fill="#0e7490"/></marker><marker id="open" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0L10,5L0,10" fill="none" stroke="#0e7490" stroke-width="1.5"/></marker></defs>
 <rect width="100%" height="100%" fill="#fff"/>
 <rect x="70" y="70" width="1308" height="600" fill="none" stroke="#222" stroke-width="1.5"/>
 <path d="M100 70V670" stroke="#222" stroke-width="1.5"/>
@@ -16,19 +16,19 @@
 <rect x="100" y="530" width="1278" height="140" fill="none" stroke="#222" stroke-width="1.5"/>
 <path d="M130 530V670" stroke="#222" stroke-width="1.5"/>
 <text x="119" y="600" font-size="12" text-anchor="middle" transform="rotate(-90 119 600)">Finanzas</text>
-<polyline points="326,180 326,220" fill="none" stroke="#222" stroke-width="1.5" stroke-dasharray="2 4"/>
-<polyline points="701,410 701,450" fill="none" stroke="#222" stroke-width="1.5" stroke-dasharray="2 4"/>
-<polyline points="226,140 276,140" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
-<polyline points="376,140 426,140" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
-<polyline points="476,140 1162,140" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
+<polyline points="326,180 326,220" fill="none" stroke="#0e7490" stroke-width="1.5" stroke-dasharray="2 4"/>
+<polyline points="701,410 701,450" fill="none" stroke="#0e7490" stroke-width="1.5" stroke-dasharray="2 4"/>
+<polyline points="226,140 276,140" fill="none" stroke="#0e7490" stroke-width="1.5" marker-end="url(#arrow)"/>
+<polyline points="376,140 426,140" fill="none" stroke="#0e7490" stroke-width="1.5" marker-end="url(#arrow)"/>
+<polyline points="476,140 1162,140" fill="none" stroke="#0e7490" stroke-width="1.5" marker-end="url(#arrow)"/>
 <text x="823" y="134" font-size="11" text-anchor="middle">sí</text>
-<polyline points="476,140 563.5,140 563.5,370 651,370" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
+<polyline points="476,140 563.5,140 563.5,370 651,370" fill="none" stroke="#0e7490" stroke-width="1.5" marker-end="url(#arrow)"/>
 <text x="567.5" y="249" font-size="11" text-anchor="middle">no</text>
-<polyline points="751,370 926,370" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
-<polyline points="962,370 987,370 987,600 1012,600" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
-<polyline points="1112,600 1137,600 1137,140 1162,140" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
-<polyline points="1262,140 1312,140" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
-<polyline points="802.1904761904761,455 748.6190476190476,410" fill="none" stroke="#222" stroke-width="1.5" stroke-dasharray="2 4"/>
+<polyline points="751,370 926,370" fill="none" stroke="#0e7490" stroke-width="1.5" marker-end="url(#arrow)"/>
+<polyline points="962,370 987,370 987,600 1012,600" fill="none" stroke="#0e7490" stroke-width="1.5" marker-end="url(#arrow)"/>
+<polyline points="1112,600 1137,600 1137,140 1162,140" fill="none" stroke="#0e7490" stroke-width="1.5" marker-end="url(#arrow)"/>
+<polyline points="1262,140 1312,140" fill="none" stroke="#0e7490" stroke-width="1.5" marker-end="url(#arrow)"/>
+<polyline points="802.1904761904761,455 748.6190476190476,410" fill="none" stroke="#0e7490" stroke-width="1.5" stroke-dasharray="2 4"/>
 <circle cx="208" cy="140" r="18" fill="#fff" stroke="#222" stroke-width="2"/>
 <text x="208" y="140" font-size="15" text-anchor="middle" dominant-baseline="central">✉</text>
 <text x="208" y="172" font-size="12" text-anchor="middle">Llega un reclamo</text>

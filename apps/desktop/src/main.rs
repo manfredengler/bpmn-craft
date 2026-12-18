@@ -1718,6 +1718,8 @@ impl Editor {
     fn draw_flows(&self, ui: &egui::Ui, painter: &egui::Painter, view: Rect, boxes: &core::geom::Containers) -> Option<String> {
         let vis = ui.visuals();
         let (ink, accent, fill) = (vis.text_color(), self.prefs.accent(), vis.window_fill);
+        // Flows in their own colour (teal), apart from the ink of boxes, pools and lanes.
+        let line = if vis.dark_mode { Color32::from_rgb(34, 211, 238) } else { Color32::from_rgb(14, 116, 144) };
         let mut flow_hit: Option<(f32, String)> = None;
         let pointer = ui.input(|i| i.pointer.hover_pos());
         let routed: Vec<(&core::Flow, Vec<(f64, f64)>)> =
@@ -1726,7 +1728,7 @@ impl Editor {
         for ((f, _), pts) in routed.iter().zip(hopped) {
             let pts: Vec<Pos2> = pts.iter().map(|&(x, y)| self.to_screen(view, x, y)).collect();
             let selected = self.sel == Sel::Flow(f.id.clone());
-            let stroke = Stroke::new(if selected { 2.5 } else { 1.5 }, if selected { accent } else { ink });
+            let stroke = Stroke::new(if selected { 2.5 } else { 1.5 }, if selected { accent } else { line });
             if f.association {
                 painter.extend(Shape::dotted_line(&pts, stroke.color, 5.0 * self.zoom, stroke.width * 0.7));
             } else if f.message {

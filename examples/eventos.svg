@@ -1,16 +1,16 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1026" height="296" viewBox="0 0 1026 296" font-family="system-ui, sans-serif">
-<defs><marker id="arrow" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0L10,5L0,10z" fill="#222"/></marker><marker id="open" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0L10,5L0,10" fill="none" stroke="#222" stroke-width="1.5"/></marker></defs>
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0L10,5L0,10z" fill="#0e7490"/></marker><marker id="open" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0L10,5L0,10" fill="none" stroke="#0e7490" stroke-width="1.5"/></marker></defs>
 <rect width="100%" height="100%" fill="#fff"/>
-<polyline points="136,140 186,140" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
-<polyline points="222,140 272,140" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
-<polyline points="372,140 422,140" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
-<polyline points="458,140 508,140" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
-<polyline points="558,140 608,140" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
-<polyline points="558,140 583,140 583,238 608,238" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
-<polyline points="644,140 694,140" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
-<polyline points="644,238 694,238" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
-<polyline points="730,238 755,238 755,140 780,140" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
-<polyline points="880,140 930,140" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
+<polyline points="136,140 186,140" fill="none" stroke="#0e7490" stroke-width="1.5" marker-end="url(#arrow)"/>
+<polyline points="222,140 272,140" fill="none" stroke="#0e7490" stroke-width="1.5" marker-end="url(#arrow)"/>
+<polyline points="372,140 422,140" fill="none" stroke="#0e7490" stroke-width="1.5" marker-end="url(#arrow)"/>
+<polyline points="458,140 508,140" fill="none" stroke="#0e7490" stroke-width="1.5" marker-end="url(#arrow)"/>
+<polyline points="558,140 608,140" fill="none" stroke="#0e7490" stroke-width="1.5" marker-end="url(#arrow)"/>
+<polyline points="558,140 583,140 583,238 608,238" fill="none" stroke="#0e7490" stroke-width="1.5" marker-end="url(#arrow)"/>
+<polyline points="644,140 694,140" fill="none" stroke="#0e7490" stroke-width="1.5" marker-end="url(#arrow)"/>
+<polyline points="644,238 694,238" fill="none" stroke="#0e7490" stroke-width="1.5" marker-end="url(#arrow)"/>
+<polyline points="730,238 755,238 755,140 780,140" fill="none" stroke="#0e7490" stroke-width="1.5" marker-end="url(#arrow)"/>
+<polyline points="880,140 930,140" fill="none" stroke="#0e7490" stroke-width="1.5" marker-end="url(#arrow)"/>
 <circle cx="118" cy="140" r="18" fill="#fff" stroke="#222" stroke-width="2"/>
 <text x="118" y="140" font-size="15" text-anchor="middle" dominant-baseline="central">🕓</text>
 <text x="118" y="172" font-size="12" text-anchor="middle">Inicio de mes</text>

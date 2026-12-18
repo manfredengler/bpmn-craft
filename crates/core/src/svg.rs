@@ -2,6 +2,9 @@
 
 use crate::{Diagram, Kind};
 
+/// Flows in their own colour, apart from the black of boxes, pools and lanes.
+const FLOW: &str = "#0e7490";
+
 fn esc(s: &str) -> String {
     quick_xml::escape::escape(s).into_owned()
 }
@@ -41,7 +44,7 @@ pub fn write(d: &Diagram) -> String {
         } else {
             " marker-end=\"url(#arrow)\""
         };
-        body += &format!("<polyline points=\"{}\" fill=\"none\" stroke=\"#222\" stroke-width=\"1.5\"{style}/>\n", p.join(" "));
+        body += &format!("<polyline points=\"{}\" fill=\"none\" stroke=\"{FLOW}\" stroke-width=\"1.5\"{style}/>\n", p.join(" "));
         if f.default && pts.len() > 1 {
             // A short slash across the start of the flow.
             let ((ax, ay), (bx, by)) = (pts[0], pts[1]);
@@ -49,7 +52,7 @@ pub fn write(d: &Diagram) -> String {
             let (ux, uy) = ((bx - ax) / len, (by - ay) / len);
             let (mx, my) = (ax + ux * 10.0, ay + uy * 10.0);
             body += &format!(
-                "<path d=\"M{} {}L{} {}\" stroke=\"#222\" stroke-width=\"1.5\"/>\n",
+                "<path d=\"M{} {}L{} {}\" stroke=\"{FLOW}\" stroke-width=\"1.5\"/>\n",
                 mx - uy * 6.0 - ux * 4.0,
                 my + ux * 6.0 - uy * 4.0,
                 mx + uy * 6.0 + ux * 4.0,
@@ -97,8 +100,8 @@ pub fn write(d: &Diagram) -> String {
     }
     format!(
         "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{maxx}\" height=\"{maxy}\" viewBox=\"0 0 {maxx} {maxy}\" font-family=\"system-ui, sans-serif\">\n\
-<defs><marker id=\"arrow\" viewBox=\"0 0 10 10\" refX=\"10\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto\"><path d=\"M0,0L10,5L0,10z\" fill=\"#222\"/></marker>\
-<marker id=\"open\" viewBox=\"0 0 10 10\" refX=\"10\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M0,0L10,5L0,10\" fill=\"none\" stroke=\"#222\" stroke-width=\"1.5\"/></marker></defs>\n\
+<defs><marker id=\"arrow\" viewBox=\"0 0 10 10\" refX=\"10\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto\"><path d=\"M0,0L10,5L0,10z\" fill=\"#0e7490\"/></marker>\
+<marker id=\"open\" viewBox=\"0 0 10 10\" refX=\"10\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M0,0L10,5L0,10\" fill=\"none\" stroke=\"#0e7490\" stroke-width=\"1.5\"/></marker></defs>\n\
 <rect width=\"100%\" height=\"100%\" fill=\"#fff\"/>\n{body}</svg>\n"
     )
 }
