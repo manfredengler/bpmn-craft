@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1294" height="598" viewBox="0 0 1294 598" font-family="system-ui, sans-serif">
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0L10,5L0,10z" fill="#222"/></marker></defs>
+<rect width="100%" height="100%" fill="#fff"/>
+<rect x="100" y="70" width="1154" height="328" fill="none" stroke="#222" stroke-width="1.5"/>
+<path d="M130 70V398" stroke="#222" stroke-width="1.5"/>
+<text x="119" y="234" font-size="12" text-anchor="middle" transform="rotate(-90 119 234)">Empresa</text>
+<rect x="100" y="438" width="1154" height="120" fill="none" stroke="#222" stroke-width="1.5"/>
+<path d="M130 438V558" stroke="#222" stroke-width="1.5"/>
+<text x="119" y="498" font-size="12" text-anchor="middle" transform="rotate(-90 119 498)">Cliente</text>
+<rect x="130" y="70" width="1124" height="140" fill="none" stroke="#222" stroke-width="1.5"/>
+<path d="M160 70V210" stroke="#222" stroke-width="1.5"/>
+<text x="149" y="140" font-size="12" text-anchor="middle" transform="rotate(-90 149 140)">Ventas</text>
+<rect x="130" y="210" width="1124" height="188" fill="none" stroke="#222" stroke-width="1.5"/>
+<path d="M160 210V398" stroke="#222" stroke-width="1.5"/>
+<text x="149" y="304" font-size="12" text-anchor="middle" transform="rotate(-90 149 304)">Operaciones</text>
+<polyline points="208,438 208,158" fill="none" stroke="#222" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#arrow)"/>
+<text x="212" y="292" font-size="11" text-anchor="middle">Formulario</text>
+<polyline points="1088,344 1088,438" fill="none" stroke="#222" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#arrow)"/>
+<text x="1092" y="385" font-size="11" text-anchor="middle">Correo</text>
+<polyline points="757,180 757,438" fill="none" stroke="#222" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#arrow)"/>
+<text x="761" y="303" font-size="11" text-anchor="middle">Aviso</text>
+<polyline points="582,308 632,308" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
+<polyline points="732,308 782,308" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
+<polyline points="882,308 932,308" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
+<polyline points="226,140 276,140" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
+<polyline points="376,140 426,140" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
+<polyline points="476,140 501,140 501,304 526,304" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
+<text x="505" y="216" font-size="11" text-anchor="middle">sí</text>
+<polyline points="476,140 707,140" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
+<text x="595.5" y="134" font-size="11" text-anchor="middle">no</text>
+<polyline points="807,140 1070,140" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
+<polyline points="988,304 1038,304" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
+<polyline points="1138,304 1188,304" fill="none" stroke="#222" stroke-width="1.5" marker-end="url(#arrow)"/>
+<circle cx="208" cy="140" r="18" fill="#fff" stroke="#222" stroke-width="2"/>
+<text x="208" y="172" font-size="12" text-anchor="middle">Solicitud recibida</text>
+<rect x="276" y="100" width="100" height="80" rx="10" fill="#fff" stroke="#222" stroke-width="2"/>
+<text x="282" y="117" font-size="13">👤</text>
+<text x="326" y="144" font-size="12" text-anchor="middle">Revisar solicitud</text>
+<polygon points="451,115 476,140 451,165 426,140" fill="#fff" stroke="#222" stroke-width="2"/>
+<path d="M443 132L459 148M459 132L443 148" stroke="#222" stroke-width="3"/>
+<text x="451" y="179" font-size="12" text-anchor="middle">¿Aprobada?</text>
+<rect x="707" y="100" width="100" height="80" rx="10" fill="#fff" stroke="#222" stroke-width="2"/>
+<text x="713" y="117" font-size="13">✉</text>
+<text x="757" y="144" font-size="12" text-anchor="middle">Notificar rechazo</text>
+<circle cx="1088" cy="140" r="18" fill="#fff" stroke="#222" stroke-width="4"/>
+<text x="1088" y="172" font-size="12" text-anchor="middle">Rechazada</text>
+<rect x="526" y="240" width="462" height="128" rx="10" fill="none" stroke="#222" stroke-width="2"/>
+<text x="534" y="258" font-size="12">Registrar cliente</text>
+<rect x="1038" y="264" width="100" height="80" rx="10" fill="#fff" stroke="#222" stroke-width="2"/>
+<text x="1044" y="281" font-size="13">✉</text>
+<text x="1088" y="308" font-size="12" text-anchor="middle">Enviar bienvenida</text>
+<circle cx="1206" cy="304" r="18" fill="#fff" stroke="#222" stroke-width="4"/>
+<text x="1206" y="336" font-size="12" text-anchor="middle">Cliente activo</text>
+<circle cx="564" cy="308" r="18" fill="#fff" stroke="#222" stroke-width="2"/>
+<rect x="632" y="268" width="100" height="80" rx="10" fill="#fff" stroke="#222" stroke-width="2"/>
+<text x="638" y="285" font-size="13">⚙</text>
+<text x="682" y="312" font-size="12" text-anchor="middle">Crear en CRM</text>
+<rect x="782" y="268" width="100" height="80" rx="10" fill="#fff" stroke="#222" stroke-width="2"/>
+<text x="788" y="285" font-size="13">⚙</text>
+<text x="832" y="312" font-size="12" text-anchor="middle">Abrir cuenta</text>
+<circle cx="950" cy="308" r="18" fill="#fff" stroke="#222" stroke-width="4"/>
+</svg>

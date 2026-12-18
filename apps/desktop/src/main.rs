@@ -33,6 +33,8 @@ enum Sel {
     None,
     Node(String),
     Flow(String),
+    /// A pool or a lane.
+    Container(String),
 }
 
 const PALETTE: &[(&str, &[Kind])] = &[
@@ -79,6 +81,9 @@ struct Editor {
     warned_disk_change: bool,
     allow_close: bool,
     title: String,
+    /// Pool and lane bounds when the current drag started: where a drop lands is judged
+    /// against these, since the live ones grow to follow the dragged node.
+    drag_boxes: Option<core::geom::Containers>,
 }
 
 impl Default for Editor {
@@ -98,6 +103,7 @@ impl Default for Editor {
             warned_disk_change: false,
             allow_close: false,
             title: String::new(),
+            drag_boxes: None,
         }
     }
 }
@@ -204,9 +210,11 @@ impl Editor {
         if let Ok(d) = core::load(&p) {
             self.undo.push(std::mem::replace(&mut self.doc, d));
             self.mtime = now;
-            if let Sel::Node(id) | Sel::Flow(id) = &self.sel
+            if let Sel::Node(id) | Sel::Flow(id) | Sel::Container(id) = &self.sel
                 && self.doc.node(id).is_none()
                 && !self.doc.flows.iter().any(|f| &f.id == id)
+                && self.doc.pool(id).is_none()
+                && self.doc.lane(id).is_none()
             {
                 self.sel = Sel::None;
             }
@@ -308,6 +316,10 @@ impl Editor {
                 self.snapshot();
                 self.doc.remove_flow(id)
             }
+            Sel::Container(id) => {
+                self.snapshot();
+                self.doc.remove_container(id)
+            }
             Sel::None => Ok(()),
         };
         if let Err(e) = r {
@@ -324,21 +336,87 @@ impl Editor {
         (w.x as f64, w.y as f64)
     }
 
+    fn screen_rect(&self, view: Rect, r: core::Rect) -> Rect {
+        Rect::from_min_size(self.to_screen(view, r.x, r.y), vec2(r.w as f32, r.h as f32) * self.zoom)
+    }
+
     fn node_rect(&self, view: Rect, n: &core::Node) -> Rect {
-        let (w, h) = n.kind.size();
-        Rect::from_min_size(self.to_screen(view, n.x.unwrap_or(0.0), n.y.unwrap_or(0.0)), vec2(w as f32, h as f32) * self.zoom)
+        self.screen_rect(view, self.doc.rect(n))
+    }
+
+    /// Adds a lane to the selected element's pool, else to the first pool.
+    fn add_lane(&mut self) {
+        let pool = match &self.sel {
+            Sel::Node(id) => self.doc.node(id).and_then(|n| self.doc.pool_of(n)).map(String::from),
+            Sel::Container(id) => self.doc.lane(id).map(|l| l.pool.clone()).or_else(|| self.doc.pool(id).map(|p| p.id.clone())),
+            _ => None,
+        };
+        self.snapshot();
+        match self.doc.add_lane("", pool.as_deref()) {
+            Ok(id) => self.sel = Sel::Container(id),
+            Err(e) => self.fail(e),
+        }
+    }
+
+    /// Where a node dropped with its centre at `at` (world) belongs: the innermost open
+    /// subprocess there, else the lane, else the pool. `None` outside all of them.
+    fn container_at(&self, id: &str, at: (f64, f64), boxes: &core::geom::Containers) -> Option<String> {
+        let inside_self = |n: &core::Node| {
+            let mut cur = Some(n);
+            for _ in 0..64 {
+                match cur {
+                    Some(c) if c.id == id => return true,
+                    Some(c) => cur = c.parent.as_deref().and_then(|p| self.doc.node(p)),
+                    None => break,
+                }
+            }
+            false
+        };
+        let sub = self
+            .doc
+            .nodes
+            .iter()
+            .filter(|n| self.doc.is_expanded(&n.id) && !inside_self(n) && self.doc.rect(n).contains(at.0, at.1))
+            .max_by_key(|n| self.doc.depth(n));
+        if let Some(s) = sub {
+            return Some(s.id.clone());
+        }
+        let hit = |list: &[(String, core::Rect)]| list.iter().find(|(_, r)| r.contains(at.0, at.1)).map(|(i, _)| i.clone());
+        hit(&boxes.lanes).or_else(|| hit(&boxes.pools).filter(|p| !self.doc.lanes.iter().any(|l| &l.pool == p)))
+    }
+
+    /// After a drag: re-home the node if it was dropped in another lane, pool or subprocess.
+    fn drop_node(&mut self, id: &str) {
+        let Some(boxes) = self.drag_boxes.take() else { return };
+        let Some(n) = self.doc.node(id) else { return };
+        let current = n.parent.clone().or_else(|| n.lane.clone()).or_else(|| n.pool.clone());
+        let target = self.container_at(id, self.doc.center(n), &boxes);
+        if target == current || (target.is_none() && self.doc.pools.is_empty() && n.parent.is_none()) {
+            return;
+        }
+        if let Err(e) = self.doc.place_in(id, target.as_deref()) {
+            self.fail(e);
+            return;
+        }
+        // Keep it fully inside the lane band it was dropped in, so it does not straddle two.
+        if let Some(r) = target.as_deref().and_then(|t| self.doc.lane(t).and(boxes.get(t))) {
+            let me = self.doc.rect(self.doc.node(id).expect("still there"));
+            let lo = r.y + 10.0;
+            let hi = (r.bottom() - me.h - 10.0).max(lo);
+            let dy = me.y.clamp(lo, hi) - me.y;
+            self.doc.translate(id, 0.0, dy);
+        }
     }
 
     fn fit(&mut self, view: Rect) {
-        if self.doc.nodes.is_empty() {
+        if self.doc.nodes.is_empty() && self.doc.pools.is_empty() {
             return;
         }
         let (mut lo, mut hi) = (pos2(f32::MAX, f32::MAX), pos2(f32::MIN, f32::MIN));
-        for n in &self.doc.nodes {
-            let (w, h) = n.kind.size();
-            let (x, y) = (n.x.unwrap_or(0.0) as f32, n.y.unwrap_or(0.0) as f32);
-            lo = lo.min(pos2(x, y));
-            hi = hi.max(pos2(x + w as f32, y + h as f32 + 20.0));
+        let boxes = self.doc.containers();
+        for r in self.doc.nodes.iter().map(|n| self.doc.rect(n)).chain(boxes.pools.iter().map(|(_, r)| *r)) {
+            lo = lo.min(pos2(r.x as f32, r.y as f32));
+            hi = hi.max(pos2(r.right() as f32, r.bottom() as f32 + 20.0));
         }
         let size = (hi - lo) + vec2(120.0, 120.0);
         self.zoom = (view.width() / size.x).min(view.height() / size.y).clamp(0.2, 1.5);
@@ -368,7 +446,15 @@ impl Editor {
             if ui.add_enabled(!self.redo.is_empty(), egui::Button::new("Rehacer")).on_hover_text("⌘/Ctrl+Shift+Z").clicked() {
                 self.redo();
             }
-            if ui.button("Ordenar").on_hover_text("Acomoda todo de izquierda a derecha").clicked() {
+            if ui.button("➕ Pool").on_hover_text("Participante. El primero contiene todo lo que ya hay").clicked() {
+                self.snapshot();
+                self.sel = Sel::Container(self.doc.add_pool(""));
+            }
+            if ui.button("➕ Carril").on_hover_text("En el pool seleccionado, o en el primero (lo crea si no hay)").clicked() {
+                self.add_lane();
+            }
+            ui.separator();
+            if ui.button("Ordenar").on_hover_text("Acomoda todo de izquierda a derecha, carril por carril").clicked() {
                 self.snapshot();
                 self.doc.relayout();
                 self.fit_pending = true;
@@ -424,8 +510,12 @@ impl Editor {
                     });
                     if pick != current {
                         self.snapshot();
-                        let _ = self.doc.update_node(&id, None, Some(pick));
+                        if let Err(e) = self.doc.update_node(&id, None, Some(pick)) {
+                            self.undo.pop();
+                            self.fail(e);
+                        }
                     }
+                    self.container_combo(ui, &id);
                     if ui.button("Eliminar elemento").on_hover_text("Supr / Retroceso").clicked() {
                         self.delete_selection();
                     }
@@ -439,7 +529,29 @@ impl Editor {
                     if r.gained_focus() {
                         self.snapshot();
                     }
+                    let mut message = self.doc.flows[i].message;
+                    if ui.checkbox(&mut message, "Flujo de mensaje").on_hover_text("Entre pools distintos").changed() {
+                        self.snapshot();
+                        self.doc.flows[i].message = message;
+                    }
                     if ui.button("Eliminar flujo").clicked() {
+                        self.delete_selection();
+                    }
+                }
+                Sel::Container(id) => {
+                    let lane = self.doc.lane(&id).is_some();
+                    ui.label(egui::RichText::new(if lane { "Carril" } else { "Pool" }).strong());
+                    ui.label(egui::RichText::new(&id).weak());
+                    let name = match (self.doc.lanes.iter_mut().find(|l| l.id == id), self.doc.pools.iter_mut().find(|p| p.id == id)) {
+                        (Some(l), _) => &mut l.name,
+                        (_, Some(p)) => &mut p.name,
+                        _ => return,
+                    };
+                    let r = ui.add(egui::TextEdit::singleline(name).hint_text(if lane { "Rol o área" } else { "Participante" }));
+                    if r.gained_focus() {
+                        self.snapshot();
+                    }
+                    if ui.button(if lane { "Eliminar carril" } else { "Eliminar pool" }).on_hover_text("Los elementos se quedan").clicked() {
                         self.delete_selection();
                     }
                 }
@@ -465,6 +577,40 @@ impl Editor {
                 }
             }
         });
+    }
+
+    /// Lane, pool or subprocess the node sits in.
+    fn container_combo(&mut self, ui: &mut egui::Ui, id: &str) {
+        let Some(n) = self.doc.node(id) else { return };
+        let current = n.parent.clone().or_else(|| n.lane.clone()).or_else(|| n.pool.clone());
+        let mut options: Vec<(Option<String>, String)> = vec![(None, "(ninguno)".into())];
+        let shown = |name: &str, id: &str| if name.is_empty() { id.to_string() } else { name.to_string() };
+        for p in &self.doc.pools {
+            let lanes: Vec<_> = self.doc.lanes.iter().filter(|l| l.pool == p.id).collect();
+            if lanes.is_empty() {
+                options.push((Some(p.id.clone()), format!("Pool: {}", shown(&p.name, &p.id))));
+            }
+            for l in lanes {
+                options.push((Some(l.id.clone()), format!("Carril: {} / {}", shown(&p.name, &p.id), shown(&l.name, &l.id))));
+            }
+        }
+        for s in self.doc.nodes.iter().filter(|s| s.kind == Kind::SubProcess && s.id != id) {
+            options.push((Some(s.id.clone()), format!("Subproceso: {}", shown(&s.name, &s.id))));
+        }
+        let text = options.iter().find(|(o, _)| *o == current).map(|(_, t)| t.clone()).unwrap_or_default();
+        let mut pick = current.clone();
+        egui::ComboBox::from_label("Dentro de").selected_text(text).show_ui(ui, |ui| {
+            for (o, t) in options {
+                ui.selectable_value(&mut pick, o, t);
+            }
+        });
+        if pick != current {
+            self.snapshot();
+            if let Err(e) = self.doc.place_in(id, pick.as_deref()) {
+                self.undo.pop();
+                self.fail(e);
+            }
+        }
     }
 
     fn canvas(&mut self, ui: &mut egui::Ui) {
@@ -496,15 +642,43 @@ impl Editor {
             }
         }
 
-        // Flows first, so shapes draw over their ends.
+        // Pools and lanes behind everything; their header strip selects them.
+        let boxes = self.doc.containers();
+        let header = (core::geom::HEADER as f32) * self.zoom;
+        for (id, r) in boxes.pools.iter().chain(&boxes.lanes) {
+            let rect = self.screen_rect(view, *r);
+            let strip = Rect::from_min_size(rect.min, vec2(header, rect.height()));
+            let name = self.doc.lane(id).map(|l| l.name.clone()).or_else(|| self.doc.pool(id).map(|p| p.name.clone())).unwrap_or_default();
+            let lane = self.doc.lane(id).is_some();
+            let what = if lane { "Carril" } else { "Pool" };
+            let hr = ui.interact(strip, Id::unique(("container", id)), Sense::click());
+            hr.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{what} {}", if name.is_empty() { id } else { &name })));
+            if hr.clicked() {
+                self.sel = Sel::Container(id.clone());
+            }
+            let selected = self.sel == Sel::Container(id.clone());
+            let stroke = Stroke::new(if selected { 2.5 } else { 1.0 }, if selected { accent } else { ink });
+            painter.rect_stroke(rect, 0.0, stroke, StrokeKind::Inside);
+            painter.line_segment([strip.right_top(), strip.right_bottom()], stroke);
+            let g = painter.layout_no_wrap(name, FontId::proportional(12.0 * self.zoom), ink);
+            let at = pos2(strip.center().x - g.size().y / 2.0, strip.center().y + g.size().x / 2.0);
+            painter.add(egui::epaint::TextShape::new(at, g, ink).with_angle(-std::f32::consts::FRAC_PI_2));
+        }
+
+        // Flows next, so shapes draw over their ends.
         let mut flow_hit: Option<(f32, String)> = None;
         let pointer = ui.input(|i| i.pointer.hover_pos());
         for f in &self.doc.flows {
-            let Some(pts) = self.doc.route(f) else { continue };
+            let Some(pts) = self.doc.route_with(f, &boxes) else { continue };
             let pts: Vec<Pos2> = pts.iter().map(|&(x, y)| self.to_screen(view, x, y)).collect();
             let selected = self.sel == Sel::Flow(f.id.clone());
             let stroke = Stroke::new(if selected { 2.5 } else { 1.5 }, if selected { accent } else { ink });
-            painter.add(Shape::line(pts.clone(), stroke));
+            if f.message {
+                painter.extend(Shape::dashed_line(&pts, stroke, 6.0 * self.zoom, 4.0 * self.zoom));
+                painter.circle(pts[0], 3.5 * self.zoom, fill, stroke);
+            } else {
+                painter.add(Shape::line(pts.clone(), stroke));
+            }
             arrow_head(&painter, pts[pts.len() - 2], pts[pts.len() - 1], stroke.color, self.zoom);
             if !f.name.is_empty() {
                 let m = pts.len() / 2;
@@ -523,8 +697,13 @@ impl Editor {
         }
 
         let mut connect: Option<(String, Pos2)> = None;
-        for i in 0..self.doc.nodes.len() {
+        let mut dropped: Option<String> = None;
+        // Outer subprocesses first: their children draw, and take clicks, on top.
+        let mut order: Vec<usize> = (0..self.doc.nodes.len()).collect();
+        order.sort_by_key(|&i| self.doc.depth(&self.doc.nodes[i]));
+        for i in order {
             let n = self.doc.nodes[i].clone();
+            let expanded = self.doc.is_expanded(&n.id);
             let rect = self.node_rect(view, &n);
             let selected = self.sel == Sel::Node(n.id.clone());
             let label = if n.name.is_empty() { kind_label(n.kind).to_string() } else { n.name.clone() };
@@ -535,20 +714,20 @@ impl Editor {
             }
             if r.drag_started() {
                 self.snapshot();
+                self.drag_boxes = Some(boxes.clone());
             }
             if r.dragged() {
                 let d = r.drag_delta() / self.zoom;
-                let m = &mut self.doc.nodes[i];
-                m.x = Some(m.x.unwrap_or(0.0) + d.x as f64);
-                m.y = Some(m.y.unwrap_or(0.0) + d.y as f64);
+                self.doc.translate(&n.id, d.x as f64, d.y as f64);
             }
             if r.drag_stopped() {
-                let m = &mut self.doc.nodes[i];
-                m.x = m.x.map(|v| (v / 10.0).round() * 10.0);
-                m.y = m.y.map(|v| (v / 10.0).round() * 10.0);
+                let m = &self.doc.nodes[i];
+                let (x, y) = (m.x.unwrap_or(0.0), m.y.unwrap_or(0.0));
+                self.doc.translate(&n.id, (x / 10.0).round() * 10.0 - x, (y / 10.0).round() * 10.0 - y);
+                dropped = Some(n.id.clone());
             }
             let stroke = Stroke::new(if selected { 2.5 } else { 1.5 } * self.zoom.max(0.6), if selected { accent } else { ink });
-            draw_node(&painter, rect, &n, &label, fill, ink, stroke, self.zoom);
+            draw_node(&painter, rect, &n, &label, if expanded { Color32::TRANSPARENT } else { fill }, ink, stroke, self.zoom, expanded);
 
             // Connection handle on the selected node: drag it to another node.
             if selected {
@@ -569,11 +748,21 @@ impl Editor {
             }
         }
 
+        if let Some(id) = dropped {
+            self.drop_node(&id);
+        }
+
         if let Some((src, p)) = connect {
-            let target = self.doc.nodes.iter().find(|n| n.id != src && self.node_rect(view, n).contains(p)).map(|n| n.id.clone());
+            // Innermost node under the pointer: a child before the subprocess around it.
+            let target = self.doc.nodes.iter().filter(|n| n.id != src && self.node_rect(view, n).contains(p)).max_by_key(|n| self.doc.depth(n)).map(|n| n.id.clone());
             self.snapshot();
             let r = match target {
-                Some(t) => self.doc.add_flow(&src, &t, "").map(Sel::Flow),
+                Some(t) => {
+                    // Between pools only message flows are allowed.
+                    let pool = |id: &str| self.doc.node(id).and_then(|n| self.doc.pool_of(n)).map(String::from);
+                    let message = pool(&src) != pool(&t);
+                    self.doc.connect(&src, &t, "", message).map(Sel::Flow)
+                }
                 None => {
                     // Dropped on empty canvas: create a task there, connected.
                     let (x, y) = self.to_world(view, p);
@@ -606,7 +795,7 @@ fn arrow_head(painter: &egui::Painter, from: Pos2, to: Pos2, color: Color32, zoo
 }
 
 #[allow(clippy::too_many_arguments)]
-fn draw_node(painter: &egui::Painter, rect: Rect, n: &core::Node, label: &str, fill: Color32, ink: Color32, stroke: Stroke, zoom: f32) {
+fn draw_node(painter: &egui::Painter, rect: Rect, n: &core::Node, label: &str, fill: Color32, ink: Color32, stroke: Stroke, zoom: f32, expanded: bool) {
     let c = rect.center();
     let k = n.kind;
     let font = FontId::proportional(12.0 * zoom);
@@ -643,6 +832,11 @@ fn draw_node(painter: &egui::Painter, rect: Rect, n: &core::Node, label: &str, f
         painter.rect(rect, 10.0 * zoom, fill, s, StrokeKind::Inside);
         if !k.marker().is_empty() {
             painter.text(rect.min + vec2(6.0, 4.0) * zoom, Align2::LEFT_TOP, k.marker(), FontId::proportional(13.0 * zoom), ink);
+        }
+        if expanded {
+            // An open subprocess: name in the top-left corner, children inside.
+            painter.text(rect.min + vec2(8.0, 6.0) * zoom, Align2::LEFT_TOP, label, font, ink);
+            return;
         }
         if k == Kind::SubProcess {
             painter.text(rect.center_bottom() - vec2(0.0, 4.0 * zoom), Align2::CENTER_BOTTOM, "➕", FontId::proportional(13.0 * zoom), ink);
@@ -788,5 +982,36 @@ mod tests {
         assert_eq!(e.doc.name, "Mío");
         assert!(e.status.1);
         let _ = std::fs::remove_file(&p);
+    }
+
+    #[test]
+    fn pool_and_lane_buttons_then_drop_into_the_other_lane() {
+        let mut h = Harness::builder().with_size(vec2(1280.0, 800.0)).build_ui_state(|ui, e: &mut Editor| e.draw(ui), editor());
+        h.run_steps(3);
+        h.get_by_label("➕ Pool").click();
+        h.run_steps(3);
+        h.get_by_label("➕ Carril").click();
+        h.run_steps(3);
+        h.get_by_label("➕ Carril").click();
+        h.run_steps(3);
+        let d = &h.state().doc;
+        assert_eq!((d.pools.len(), d.lanes.len()), (1, 2));
+        let (l1, l2) = (d.lanes[0].id.clone(), d.lanes[1].id.clone());
+        assert!(d.nodes.iter().all(|n| n.lane.as_deref() == Some(l1.as_str())));
+        assert!(d.validate().is_empty(), "{:?}", d.validate());
+        assert!(h.query_by_label(&format!("Carril {l2}")).is_some());
+
+        // Drag "a" down into the empty second lane: it changes lane and sits inside it.
+        let e = h.state_mut();
+        let boxes = e.doc.containers();
+        let band = boxes.get(&l2).unwrap();
+        let a = e.doc.rect(e.doc.node("a").unwrap());
+        e.drag_boxes = Some(boxes);
+        e.doc.translate("a", 0.0, band.center().1 - a.center().1);
+        e.drop_node("a");
+        assert_eq!(e.doc.node("a").unwrap().lane.as_deref(), Some(l2.as_str()));
+        let lane = e.doc.containers().get(&l2).unwrap();
+        let a = e.doc.rect(e.doc.node("a").unwrap());
+        assert!(lane.contains(a.x, a.y) && lane.contains(a.right(), a.bottom()), "{a:?} {lane:?}");
     }
 }

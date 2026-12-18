@@ -10,10 +10,10 @@ Diagramas BPMN para personas y agentes. 100% Rust: núcleo, servidor MCP incorpo
 
 | Extensión | App | Import | Export | Notas |
 |---|---|---|---|---|
-| `.bpmn` / `.xml` | BPMN 2.0: **Bizagi**, Camunda, Flowable, Signavio, bpmn.io | ✅ | ✅ | Formato pivote. Bizagi Modeler importa y exporta BPMN 2.0. |
-| `.mmd` | **Mermaid** `flowchart` | ✅ | ✅ | Mermaid no tiene BPMN, así que el tipo exacto viaja en comentarios `%% bpmn:`. |
-| `.excalidraw` | **Excalidraw** | ✅ | ✅ | El tipo viaja en `customData`; también lee escenas dibujadas a mano. |
-| `.n8n.json` | **n8n** | ✅ | ✅ | Esqueleto ejecutable: trigger manual, `If`/`Switch` y `No Op` donde va cada paso. |
+| `.bpmn` / `.xml` | BPMN 2.0: **Bizagi**, Camunda, Flowable, Signavio, bpmn.io | ✅ | ✅ | Formato pivote. Bizagi Modeler importa y exporta BPMN 2.0. Pools, carriles, subprocesos y message flows. |
+| `.mmd` | **Mermaid** `flowchart` | ✅ | ✅ | Mermaid no tiene BPMN, así que el tipo exacto viaja en comentarios `%% bpmn:`. Pools, carriles y subprocesos son `subgraph`; los message flows, `-.->`. |
+| `.excalidraw` | **Excalidraw** | ✅ | ✅ | El tipo viaja en `customData`; también lee escenas dibujadas a mano. Pools y carriles son rectángulos de fondo. |
+| `.n8n.json` | **n8n** | ✅ | ✅ | Esqueleto ejecutable: trigger manual, `If`/`Switch` y `No Op` donde va cada paso. Carril y subproceso viajan en las notas; n8n no tiene message flows ni nombres de pool. |
 | `.svg` | imagen | — | ✅ | |
 | `.json` | modelo interno | ✅ | ✅ | |
 
@@ -37,9 +37,9 @@ Para conectarlo a Claude Code:
 claude mcp add bpmn-craft -- /ruta/a/bpmn-craft mcp --root /ruta/a/diagramas
 ```
 
-Tools: `diagram_put` (borrador completo en una llamada), `node_add`, `node_update`, `node_remove`, `flow_add`, `flow_remove`, `diagram_layout`, `diagram_validate`, `diagram_convert`, `diagram_get` y `formats`. `bpmn-craft tools` las lista, y `bpmn-craft call <tool> '<json>'` ejecuta cualquiera desde la terminal.
+Tools: `diagram_put` (borrador completo en una llamada), `node_add`, `node_update` (también mueve a un carril, pool o subproceso), `node_remove`, `flow_add` (con `message: true` para message flows), `flow_remove`, `container_add` y `container_remove` (pools y carriles), `rename`, `diagram_layout`, `diagram_validate`, `diagram_convert`, `diagram_get` y `formats`. `bpmn-craft tools` las lista, y `bpmn-craft call <tool> '<json>'` ejecuta cualquiera desde la terminal.
 
-Si un `.bpmn` tiene elementos que el modelo todavía no cubre (lanes, pools, data objects), ni las tools ni el editor lo sobrescriben, para no perder datos. Se puede abrir y guardar como un archivo nuevo, o convertirlo.
+Si un `.bpmn` tiene elementos que el modelo todavía no cubre (data objects, anotaciones, carriles anidados), ni las tools ni el editor lo sobrescriben, para no perder datos. Se puede abrir y guardar como un archivo nuevo, o convertirlo.
 
 ## Editor de escritorio
 
@@ -51,7 +51,9 @@ cargo run --release -p bpmn-craft-desktop -- proceso.bpmn
 
 - Agregar elementos: elige un tipo en la paleta. Si hay un elemento seleccionado, el nuevo queda conectado después de él.
 - Conectar: arrastra el punto azul del elemento seleccionado hasta otro elemento, o hasta un espacio vacío para crear una tarea conectada.
-- Mover: arrastra los elementos (se ajustan a una grilla de 10).
+- Mover: arrastra los elementos (se ajustan a una grilla de 10). Al soltar uno en otro carril, pool o subproceso abierto, pasa a estar dentro de él; un subproceso arrastra a sus hijos.
+- Pools y carriles: botones **➕ Pool** y **➕ Carril**. Se seleccionan por su franja de título. El combo **Dentro de** del panel derecho mueve un elemento a cualquier carril, pool o subproceso (así se abre un subproceso cerrado).
+- Conectar elementos de pools distintos crea un message flow (punteado); la casilla **Flujo de mensaje** lo cambia a mano.
 - Desplazar la vista: arrastra el fondo o usa la rueda. Zoom: ⌘/Ctrl + rueda, o pellizco.
 - Atajos: ⌘/Ctrl+Z deshace, ⌘/Ctrl+Shift+Z rehace, Supr borra y ⌘/Ctrl+S guarda.
 - El panel derecho tiene el nombre, el tipo, los problemas de validación y la lista de elementos (navegable con teclado).

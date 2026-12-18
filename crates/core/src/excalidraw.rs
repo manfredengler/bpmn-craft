@@ -1,6 +1,7 @@
 //! Excalidraw scene JSON. Events are ellipses, gateways diamonds, tasks rounded rectangles,
-//! flows bound arrows. The BPMN kind travels in each shape's `customData.bpmn`, which
-//! Excalidraw keeps; a hand-drawn scene without it is read by shape.
+//! flows bound arrows (message flows dashed), pools and lanes plain rectangles behind them.
+//! The BPMN kind and membership travel in each shape's `customData`, which Excalidraw keeps;
+//! a hand-drawn scene without it is read by shape.
 
 use crate::{Diagram, Kind, Node};
 use anyhow::{Result, bail};
@@ -38,9 +39,33 @@ pub fn write(d: &Diagram) -> String {
         bound.entry(&f.source).or_default().push(json!({"id": f.id, "type": "arrow"}));
         bound.entry(&f.target).or_default().push(json!({"id": f.id, "type": "arrow"}));
     }
+    // Pools and lanes first, so they sit behind everything; their names run up the header.
+    let boxes = d.containers();
+    for (j, (id, r)) in boxes.pools.iter().chain(&boxes.lanes).enumerate() {
+        let lane = d.lane(id);
+        let mut c = base(id, "rectangle", r.x, r.y, r.w, r.h, 40_000 + j);
+        c["customData"] = match lane {
+            Some(l) => json!({"bpmn": "lane", "pool": l.pool}),
+            None => json!({"bpmn": "participant"}),
+        };
+        let name = lane.map(|l| l.name.as_str()).or_else(|| d.pool(id).map(|p| p.name.as_str())).unwrap_or_default();
+        if !name.is_empty() {
+            let tid = format!("{id}_label");
+            c["boundElements"] = json!([{"id": tid, "type": "text"}]);
+            // Rotated a quarter turn about its centre so it reads bottom-up in the header strip.
+            let (cx, cy) = (r.x + crate::geom::HEADER / 2.0, r.y + r.h / 2.0);
+            let mut t = text(&tid, "", name, (cx - r.h / 2.0, cy - 10.0, r.h, 20.0), 50_000 + j);
+            t["containerId"] = Value::Null;
+            t["angle"] = json!(-std::f64::consts::FRAC_PI_2);
+            t["customData"] = json!({"labelOf": id});
+            els.push(t);
+        }
+        els.push(c);
+    }
     for (i, n) in d.nodes.iter().enumerate() {
-        let (w, h) = n.kind.size();
-        let (x, y) = (n.x.unwrap_or(0.0), n.y.unwrap_or(0.0));
+        let r = d.rect(n);
+        let (x, y, w, h) = (r.x, r.y, r.w, r.h);
+        let expanded = d.is_expanded(&n.id);
         let typ = if n.kind.is_event() { "ellipse" } else if n.kind.is_gateway() { "diamond" } else { "rectangle" };
         let mut s = base(&n.id, typ, x, y, w, h, i + 1);
         let mut b = bound.remove(n.id.as_str()).unwrap_or_default();
@@ -50,15 +75,22 @@ pub fn write(d: &Diagram) -> String {
         if n.kind == Kind::EndEvent {
             s["strokeWidth"] = json!(4);
         }
-        s["customData"] = json!({"bpmn": n.kind.tag()});
+        let mut cd = json!({"bpmn": n.kind.tag()});
+        for (k, v) in [("pool", &n.pool), ("lane", &n.lane), ("parent", &n.parent)] {
+            if let Some(v) = v {
+                cd[k] = json!(v);
+            }
+        }
+        s["customData"] = cd;
         if !n.name.is_empty() {
             let tid = format!("{}_label", n.id);
             b.push(json!({"id": tid, "type": "text"}));
-            // Events and gateways are small: put their label below the shape.
-            if typ == "rectangle" {
+            if typ == "rectangle" && !expanded {
                 els.push(text(&tid, &n.id, &n.name, (x, y + h / 2.0 - 10.0, w, 20.0), 10_000 + i));
             } else {
-                let mut t = text(&tid, "", &n.name, (x - 40.0, y + h + 4.0, w + 80.0, 20.0), 10_000 + i);
+                // Events and gateways are small: label below. An open subprocess: label on top.
+                let at = if expanded { (x + 8.0, y + 4.0, w - 16.0, 20.0) } else { (x - 40.0, y + h + 4.0, w + 80.0, 20.0) };
+                let mut t = text(&tid, "", &n.name, at, 10_000 + i);
                 t["containerId"] = Value::Null;
                 t["customData"] = json!({"labelOf": n.id});
                 els.push(t);
@@ -68,23 +100,30 @@ pub fn write(d: &Diagram) -> String {
         els.push(s);
     }
     for (i, f) in d.flows.iter().enumerate() {
-        let (Some(s), Some(t)) = (d.node(&f.source), d.node(&f.target)) else { continue };
-        let ((sx, sy), (tx, ty)) = (s.center(), t.center());
-        let (sx, tx) = (sx + s.kind.size().0 / 2.0, tx - t.kind.size().0 / 2.0);
-        let mut a = base(&f.id, "arrow", sx, sy, (tx - sx).abs(), (ty - sy).abs(), 20_000 + i);
+        let Some(pts) = d.route_with(f, &boxes) else { continue };
+        let (sx, sy) = pts[0];
+        let (minx, maxx) = pts.iter().fold((f64::MAX, f64::MIN), |(a, b), p| (a.min(p.0), b.max(p.0)));
+        let (miny, maxy) = pts.iter().fold((f64::MAX, f64::MIN), |(a, b), p| (a.min(p.1), b.max(p.1)));
+        let mut a = base(&f.id, "arrow", sx, sy, maxx - minx, maxy - miny, 20_000 + i);
         let m = a.as_object_mut().expect("object");
+        let rel: Vec<Value> = pts.iter().map(|(x, y)| json!([x - sx, y - sy])).collect();
         for (k, v) in [
-            ("points", json!([[0, 0], [tx - sx, ty - sy]])), ("lastCommittedPoint", Value::Null),
+            ("points", json!(rel)), ("lastCommittedPoint", Value::Null),
             ("startBinding", json!({"elementId": f.source, "focus": 0, "gap": 1})),
             ("endBinding", json!({"elementId": f.target, "focus": 0, "gap": 1})),
-            ("startArrowhead", Value::Null), ("endArrowhead", json!("arrow")), ("roundness", json!({"type": 2})),
+            ("startArrowhead", if f.message { json!("dot") } else { Value::Null }), ("endArrowhead", json!("arrow")),
+            ("roundness", Value::Null), ("elbowed", json!(true)),
+            ("strokeStyle", json!(if f.message { "dashed" } else { "solid" })),
+            ("customData", json!({"message": f.message})),
         ] {
             m.insert(k.into(), v);
         }
         if !f.name.is_empty() {
             let tid = format!("{}_label", f.id);
             m.insert("boundElements".into(), json!([{"id": tid, "type": "text"}]));
-            els.push(text(&tid, &f.id, &f.name, ((sx + tx) / 2.0 - 30.0, (sy + ty) / 2.0 - 10.0, 60.0, 20.0), 30_000 + i));
+            let k = pts.len() / 2;
+            let ((ax, ay), (bx, by)) = (pts[k - 1], pts[k]);
+            els.push(text(&tid, &f.id, &f.name, ((ax + bx) / 2.0 - 30.0, (ay + by) / 2.0 - 10.0, 60.0, 20.0), 30_000 + i));
         }
         els.push(a);
     }
@@ -110,6 +149,19 @@ pub fn parse(text: &str) -> Result<Diagram> {
     }
     for e in els.iter().filter(live) {
         let typ = e["type"].as_str().unwrap_or_default();
+        let id = s(e, "id");
+        let name = labels.get(&id).cloned().unwrap_or_default();
+        match e["customData"]["bpmn"].as_str() {
+            Some("participant") => {
+                d.pools.push(crate::Pool { id, name });
+                continue;
+            }
+            Some("lane") => {
+                d.lanes.push(crate::Lane { id, name, pool: s(&e["customData"], "pool") });
+                continue;
+            }
+            _ => {}
+        }
         let kind = match (e["customData"]["bpmn"].as_str().and_then(Kind::from_tag), typ) {
             (Some(k), _) => k,
             (None, "ellipse") => Kind::StartEvent, // fixed up below by connectivity
@@ -117,14 +169,19 @@ pub fn parse(text: &str) -> Result<Diagram> {
             (None, "rectangle") => Kind::Task,
             _ => continue,
         };
-        let id = s(e, "id");
-        d.nodes.push(Node { name: labels.get(&id).cloned().unwrap_or_default(), id, kind, x: e["x"].as_f64(), y: e["y"].as_f64() });
+        let mut n = Node::new(id, kind, name);
+        (n.x, n.y) = (e["x"].as_f64(), e["y"].as_f64());
+        let member = |k: &str| e["customData"][k].as_str().map(String::from);
+        (n.pool, n.lane, n.parent) = (member("pool"), member("lane"), member("parent"));
+        d.nodes.push(n);
     }
     for e in els.iter().filter(live).filter(|e| e["type"] == "arrow") {
         let (Some(a), Some(b)) = (e["startBinding"]["elementId"].as_str(), e["endBinding"]["elementId"].as_str()) else { continue };
-        if d.node(a).is_some() && d.node(b).is_some() {
+        let message = e["customData"]["message"].as_bool().unwrap_or(e["strokeStyle"] == "dashed");
+        let end_ok = |x: &str| d.node(x).is_some() || (message && d.pool(x).is_some());
+        if end_ok(a) && end_ok(b) {
             let id = s(e, "id");
-            d.flows.push(crate::Flow { name: labels.get(&id).cloned().unwrap_or_default(), id, source: a.into(), target: b.into() });
+            d.flows.push(crate::Flow { name: labels.get(&id).cloned().unwrap_or_default(), id, source: a.into(), target: b.into(), message });
         }
     }
     // Hand-drawn ellipses: start if nothing flows in, end if nothing flows out.

@@ -1,0 +1,261 @@
+{
+  "connections": {
+    "Abrir cuenta": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "re",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Crear en CRM": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Abrir cuenta",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Enviar bienvenida": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Cliente activo",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Notificar rechazo": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Rechazada",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Registrar cliente": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Enviar bienvenida",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Revisar solicitud": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "¿Aprobada?",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Solicitud recibida": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Revisar solicitud",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "rs": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Crear en CRM",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "¿Aprobada?": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Registrar cliente",
+            "type": "main"
+          }
+        ],
+        [
+          {
+            "index": 0,
+            "node": "Notificar rechazo",
+            "type": "main"
+          }
+        ]
+      ]
+    }
+  },
+  "name": "Alta de cliente",
+  "nodes": [
+    {
+      "id": "bpmn-s",
+      "name": "Solicitud recibida",
+      "notes": "bpmn:startEvent:s pool=empresa lane=ventas",
+      "parameters": {},
+      "position": [
+        190.0,
+        122.0
+      ],
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1.0
+    },
+    {
+      "id": "bpmn-rev",
+      "name": "Revisar solicitud",
+      "notes": "bpmn:userTask:rev pool=empresa lane=ventas",
+      "parameters": {},
+      "position": [
+        276.0,
+        100.0
+      ],
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1.0
+    },
+    {
+      "id": "bpmn-ok",
+      "name": "¿Aprobada?",
+      "notes": "bpmn:exclusiveGateway:ok pool=empresa lane=ventas",
+      "parameters": {},
+      "position": [
+        426.0,
+        115.0
+      ],
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.0
+    },
+    {
+      "id": "bpmn-rech",
+      "name": "Notificar rechazo",
+      "notes": "bpmn:sendTask:rech pool=empresa lane=ventas",
+      "parameters": {},
+      "position": [
+        707.0,
+        100.0
+      ],
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1.0
+    },
+    {
+      "id": "bpmn-e1",
+      "name": "Rechazada",
+      "notes": "bpmn:endEvent:e1 pool=empresa lane=ventas",
+      "parameters": {},
+      "position": [
+        1070.0,
+        122.0
+      ],
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1.0
+    },
+    {
+      "id": "bpmn-reg",
+      "name": "Registrar cliente",
+      "notes": "bpmn:subProcess:reg pool=empresa lane=ops",
+      "parameters": {},
+      "position": [
+        526.0,
+        240.0
+      ],
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1.0
+    },
+    {
+      "id": "bpmn-rs",
+      "name": "rs",
+      "notes": "bpmn:startEvent:rs parent=reg",
+      "parameters": {},
+      "position": [
+        546.0,
+        290.0
+      ],
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1.0
+    },
+    {
+      "id": "bpmn-crm",
+      "name": "Crear en CRM",
+      "notes": "bpmn:serviceTask:crm parent=reg",
+      "parameters": {},
+      "position": [
+        632.0,
+        268.0
+      ],
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1.0
+    },
+    {
+      "id": "bpmn-cta",
+      "name": "Abrir cuenta",
+      "notes": "bpmn:serviceTask:cta parent=reg",
+      "parameters": {},
+      "position": [
+        782.0,
+        268.0
+      ],
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1.0
+    },
+    {
+      "id": "bpmn-re",
+      "name": "re",
+      "notes": "bpmn:endEvent:re parent=reg",
+      "parameters": {},
+      "position": [
+        932.0,
+        290.0
+      ],
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1.0
+    },
+    {
+      "id": "bpmn-bien",
+      "name": "Enviar bienvenida",
+      "notes": "bpmn:sendTask:bien pool=empresa lane=ops",
+      "parameters": {},
+      "position": [
+        1038.0,
+        264.0
+      ],
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1.0
+    },
+    {
+      "id": "bpmn-e2",
+      "name": "Cliente activo",
+      "notes": "bpmn:endEvent:e2 pool=empresa lane=ops",
+      "parameters": {},
+      "position": [
+        1188.0,
+        286.0
+      ],
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1.0
+    }
+  ],
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

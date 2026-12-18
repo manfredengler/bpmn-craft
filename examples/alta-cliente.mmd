@@ -1,0 +1,52 @@
+flowchart LR
+%% title: Alta de cliente
+  subgraph empresa["Empresa"]
+  %% bpmn: empresa participant
+    subgraph ventas["Ventas"]
+    %% bpmn: ventas lane
+      s(("Solicitud recibida"))
+      %% bpmn: s startEvent
+      rev["Revisar solicitud"]
+      %% bpmn: rev userTask
+      ok{"¿Aprobada?"}
+      %% bpmn: ok exclusiveGateway
+      rech["Notificar rechazo"]
+      %% bpmn: rech sendTask
+      e1((("Rechazada")))
+      %% bpmn: e1 endEvent
+    end
+    subgraph ops["Operaciones"]
+    %% bpmn: ops lane
+      subgraph reg["Registrar cliente"]
+      %% bpmn: reg subProcess
+        rs(("rs"))
+        %% bpmn: rs startEvent
+        crm["Crear en CRM"]
+        %% bpmn: crm serviceTask
+        cta["Abrir cuenta"]
+        %% bpmn: cta serviceTask
+        re((("re")))
+        %% bpmn: re endEvent
+      end
+      bien["Enviar bienvenida"]
+      %% bpmn: bien sendTask
+      e2((("Cliente activo")))
+      %% bpmn: e2 endEvent
+    end
+  end
+  subgraph cliente["Cliente"]
+  %% bpmn: cliente participant
+  end
+  cliente -.->|"Formulario"| s
+  bien -.->|"Correo"| cliente
+  rech -.->|"Aviso"| cliente
+  rs --> crm
+  crm --> cta
+  cta --> re
+  s --> rev
+  rev --> ok
+  ok -->|"sí"| reg
+  ok -->|"no"| rech
+  rech --> e1
+  reg --> bien
+  bien --> e2

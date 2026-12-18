@@ -3,6 +3,8 @@
 
 pub mod bpmn;
 pub mod excalidraw;
+pub mod geom;
+pub use geom::Rect;
 pub mod mermaid;
 pub mod n8n;
 pub mod svg;
@@ -10,7 +12,6 @@ pub mod tools;
 
 use anyhow::{Result, bail};
 use serde::{Deserialize, Serialize};
-use std::collections::{HashMap, VecDeque};
 use std::path::Path;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -132,17 +133,27 @@ pub struct Node {
     pub kind: Kind,
     #[serde(default)]
     pub name: String,
-    /// Top-left position; `None` means "not placed yet", `layout` fills it in.
+    /// Top-left position; `None` means "not placed yet", `layout` fills it in. For an
+    /// expanded subprocess the drawn box comes from its children instead (`Diagram::rect`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub x: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub y: Option<f64>,
+    /// Pool this node belongs to. Only set on top-level nodes; children of a subprocess
+    /// belong where their subprocess does (`Diagram::pool_of`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pool: Option<String>,
+    /// Lane inside the pool, likewise only on top-level nodes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lane: Option<String>,
+    /// The subprocess this node is drawn inside.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent: Option<String>,
 }
 
 impl Node {
-    pub fn center(&self) -> (f64, f64) {
-        let (w, h) = self.kind.size();
-        (self.x.unwrap_or(0.0) + w / 2.0, self.y.unwrap_or(0.0) + h / 2.0)
+    pub fn new(id: impl Into<String>, kind: Kind, name: impl Into<String>) -> Self {
+        Node { id: id.into(), kind, name: name.into(), x: None, y: None, pool: None, lane: None, parent: None }
     }
 }
 
@@ -153,20 +164,49 @@ pub struct Flow {
     pub target: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub name: String,
+    /// A message flow between pools rather than a sequence flow inside one. Its ends may be
+    /// nodes or pools.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub message: bool,
+}
+
+/// A participant: one process, drawn as a horizontal pool.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Pool {
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Lane {
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+    pub pool: String,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Diagram {
     #[serde(default)]
     pub name: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pools: Vec<Pool>,
+    /// In drawing order, top to bottom within each pool.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub lanes: Vec<Lane>,
     #[serde(default)]
     pub nodes: Vec<Node>,
     #[serde(default)]
     pub flows: Vec<Flow>,
-    /// BPMN elements found on import that this model does not carry (lanes, pools,
-    /// data objects…). Saving the diagram back would drop them, so writers refuse.
+    /// BPMN elements found on import that this model does not carry (data objects, text
+    /// annotations…). Saving over the source would drop them, so in-place edits refuse.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub unsupported: Vec<String>,
+}
+
+fn missing(what: &str, id: &str) -> anyhow::Error {
+    anyhow::anyhow!("no {what} `{id}`")
 }
 
 impl Diagram {
@@ -174,40 +214,65 @@ impl Diagram {
         self.nodes.iter().find(|n| n.id == id)
     }
 
-    /// A fresh id with the given prefix, unique among nodes and flows.
-    pub fn fresh_id(&self, prefix: &str) -> String {
-        (1..)
-            .map(|i| format!("{prefix}_{i}"))
-            .find(|id| self.node(id).is_none() && self.flows.iter().all(|f| &f.id != id))
-            .expect("unbounded range")
+    fn node_mut(&mut self, id: &str) -> Result<&mut Node> {
+        self.nodes.iter_mut().find(|n| n.id == id).ok_or_else(|| missing("node", id))
     }
 
+    pub fn pool(&self, id: &str) -> Option<&Pool> {
+        self.pools.iter().find(|p| p.id == id)
+    }
+
+    pub fn lane(&self, id: &str) -> Option<&Lane> {
+        self.lanes.iter().find(|l| l.id == id)
+    }
+
+    fn id_taken(&self, id: &str) -> bool {
+        self.node(id).is_some() || self.flows.iter().any(|f| f.id == id) || self.pool(id).is_some() || self.lane(id).is_some()
+    }
+
+    /// A fresh id with the given prefix, unique across the diagram.
+    pub fn fresh_id(&self, prefix: &str) -> String {
+        (1..).map(|i| format!("{prefix}_{i}")).find(|id| !self.id_taken(id)).expect("unbounded range")
+    }
+
+    /// Connects two nodes with a sequence flow.
     pub fn add_flow(&mut self, source: &str, target: &str, name: &str) -> Result<String> {
+        self.connect(source, target, name, false)
+    }
+
+    /// Connects two ends. Message flows may also start or end at a pool.
+    pub fn connect(&mut self, source: &str, target: &str, name: &str, message: bool) -> Result<String> {
         for end in [source, target] {
-            if self.node(end).is_none() {
+            if self.node(end).is_none() && !(message && self.pool(end).is_some()) {
                 bail!("no node with id `{end}`");
             }
         }
-        let id = self.fresh_id("Flow");
-        self.flows.push(Flow { id: id.clone(), source: source.into(), target: target.into(), name: name.into() });
+        let id = self.fresh_id(if message { "MessageFlow" } else { "Flow" });
+        self.flows.push(Flow { id: id.clone(), source: source.into(), target: target.into(), name: name.into(), message });
         Ok(id)
     }
 
-    /// Adds a node. With `after = (source, label)` it is connected from `source` and placed to
-    /// its right, below any branches `source` already has.
+    /// Adds a node. With `after = (source, label)` it is connected from `source`, placed to
+    /// its right below any branches `source` already has, and put in the same pool, lane
+    /// and subprocess.
     pub fn add_node(&mut self, kind: Kind, name: &str, id: Option<&str>, after: Option<(&str, &str)>) -> Result<String> {
         let tag = kind.tag();
         let id = id.map(String::from).unwrap_or_else(|| self.fresh_id(&(tag[..1].to_uppercase() + &tag[1..])));
-        if self.node(&id).is_some() || self.flows.iter().any(|f| f.id == id) {
+        if self.id_taken(&id) {
             bail!("id `{id}` already exists");
         }
-        let mut n = Node { id: id.clone(), kind, name: name.into(), x: None, y: None };
+        let mut n = Node::new(id.clone(), kind, name);
         if let Some((prev, _)) = after {
-            let pn = self.node(prev).ok_or_else(|| anyhow::anyhow!("no node `{prev}`"))?;
-            let (cx, cy) = pn.center();
-            let branches = self.flows.iter().filter(|f| f.source == prev).count() as f64;
-            n.x = Some(cx + pn.kind.size().0 / 2.0 + 60.0);
-            n.y = Some(cy - kind.size().1 / 2.0 + branches * 120.0);
+            let pn = self.node(prev).ok_or_else(|| missing("node", prev))?;
+            let r = self.rect(pn);
+            let branches = self.flows.iter().filter(|f| f.source == prev && !f.message).count() as f64;
+            n.x = Some(r.right() + 60.0);
+            n.y = Some(r.center().1 - kind.size().1 / 2.0 + branches * 120.0);
+            (n.pool, n.lane, n.parent) = (pn.pool.clone(), pn.lane.clone(), pn.parent.clone());
+        } else if let Some(p) = self.pools.first() {
+            // With pools, every node lives in one: default to the first pool and lane.
+            n.pool = Some(p.id.clone());
+            n.lane = self.lanes.iter().find(|l| l.pool == p.id).map(|l| l.id.clone());
         }
         self.nodes.push(n);
         if let Some((prev, label)) = after {
@@ -217,24 +282,146 @@ impl Diagram {
     }
 
     pub fn update_node(&mut self, id: &str, name: Option<&str>, kind: Option<Kind>) -> Result<()> {
-        let n = self.nodes.iter_mut().find(|n| n.id == id).ok_or_else(|| anyhow::anyhow!("no node `{id}`"))?;
+        let has_children = self.is_expanded(id);
+        let n = self.node_mut(id)?;
+        if let Some(k) = kind {
+            if has_children && k != Kind::SubProcess {
+                bail!("`{id}` has nodes inside; move or remove them before changing its type");
+            }
+            n.kind = k;
+        }
         if let Some(name) = name {
             n.name = name.into();
-        }
-        if let Some(k) = kind {
-            n.kind = k;
         }
         Ok(())
     }
 
-    /// Removes a node and every flow touching it.
-    pub fn remove_node(&mut self, id: &str) -> Result<()> {
-        let before = self.nodes.len();
-        self.nodes.retain(|n| n.id != id);
-        if self.nodes.len() == before {
-            bail!("no node `{id}`");
+    /// Renames a node, flow, pool or lane.
+    pub fn rename(&mut self, id: &str, name: &str) -> Result<()> {
+        if let Some(n) = self.nodes.iter_mut().find(|n| n.id == id) {
+            n.name = name.into();
+        } else if let Some(f) = self.flows.iter_mut().find(|f| f.id == id) {
+            f.name = name.into();
+        } else if let Some(p) = self.pools.iter_mut().find(|p| p.id == id) {
+            p.name = name.into();
+        } else if let Some(l) = self.lanes.iter_mut().find(|l| l.id == id) {
+            l.name = name.into();
+        } else {
+            bail!("nothing with id `{id}`");
         }
-        self.flows.retain(|f| f.source != id && f.target != id);
+        Ok(())
+    }
+
+    /// Moves a node into a lane, a pool, a subprocess, or (with `None`) out of all of them.
+    pub fn place_in(&mut self, id: &str, container: Option<&str>) -> Result<()> {
+        self.node(id).ok_or_else(|| missing("node", id))?;
+        let (pool, lane, parent) = match container {
+            None => (None, None, None),
+            Some(c) if self.lane(c).is_some() => (self.lane(c).map(|l| l.pool.clone()), Some(c.to_string()), None),
+            Some(c) if self.pool(c).is_some() => {
+                if self.lanes.iter().any(|l| l.pool == c) {
+                    bail!("pool `{c}` has lanes: put `{id}` in one of them");
+                }
+                (Some(c.to_string()), None, None)
+            }
+            Some(c) => {
+                let sp = self.node(c).ok_or_else(|| anyhow::anyhow!("no lane, pool or subprocess `{c}`"))?;
+                if sp.kind != Kind::SubProcess {
+                    bail!("`{c}` is not a subprocess");
+                }
+                // Not into itself or anything inside it.
+                let mut at = Some(sp);
+                while let Some(n) = at {
+                    if n.id == id {
+                        bail!("`{id}` cannot go inside itself");
+                    }
+                    at = n.parent.as_deref().and_then(|p| self.node(p));
+                }
+                (None, None, Some(c.to_string()))
+            }
+        };
+        let n = self.node_mut(id)?;
+        (n.pool, n.lane, n.parent) = (pool, lane, parent);
+        Ok(())
+    }
+
+    /// Adds a pool. The first pool takes in every node that is in none.
+    pub fn add_pool(&mut self, name: &str) -> String {
+        let id = self.fresh_id("Participant");
+        let first = self.pools.is_empty();
+        self.pools.push(Pool { id: id.clone(), name: name.into() });
+        if first {
+            for n in self.nodes.iter_mut().filter(|n| n.parent.is_none()) {
+                n.pool = Some(id.clone());
+            }
+        }
+        id
+    }
+
+    /// Adds a lane to `pool` (default: the first pool, created if there is none). A pool's
+    /// first lane takes in every node already in the pool.
+    pub fn add_lane(&mut self, name: &str, pool: Option<&str>) -> Result<String> {
+        let pool = match pool {
+            Some(p) => self.pool(p).ok_or_else(|| missing("pool", p))?.id.clone(),
+            None => match self.pools.first() {
+                Some(p) => p.id.clone(),
+                None => {
+                    let n = if self.name.is_empty() { "Proceso".to_string() } else { self.name.clone() };
+                    self.add_pool(&n)
+                }
+            },
+        };
+        let id = self.fresh_id("Lane");
+        let first = !self.lanes.iter().any(|l| l.pool == pool);
+        // Keep a pool's lanes together, in order.
+        let at = self.lanes.iter().rposition(|l| l.pool == pool).map_or(self.lanes.len(), |i| i + 1);
+        self.lanes.insert(at, Lane { id: id.clone(), name: name.into(), pool: pool.clone() });
+        if first {
+            for n in self.nodes.iter_mut().filter(|n| n.parent.is_none() && n.pool.as_deref() == Some(&pool)) {
+                n.lane = Some(id.clone());
+            }
+        }
+        Ok(id)
+    }
+
+    /// Removes a pool or lane. Its nodes stay: a removed lane's go to the pool's first
+    /// remaining lane; a removed pool's leave every pool, and its lanes go with it.
+    pub fn remove_container(&mut self, id: &str) -> Result<()> {
+        if let Some(l) = self.lane(id).cloned() {
+            self.lanes.retain(|x| x.id != id);
+            let next = self.lanes.iter().find(|x| x.pool == l.pool).map(|x| x.id.clone());
+            for n in self.nodes.iter_mut().filter(|n| n.lane.as_deref() == Some(id)) {
+                n.lane = next.clone();
+                n.pool = Some(l.pool.clone());
+            }
+        } else if self.pool(id).is_some() {
+            self.pools.retain(|p| p.id != id);
+            self.lanes.retain(|l| l.pool != id);
+            let lanes: Vec<String> = self.lanes.iter().map(|l| l.id.clone()).collect();
+            for n in &mut self.nodes {
+                if n.pool.as_deref() == Some(id) || n.lane.as_ref().is_some_and(|l| !lanes.contains(l)) {
+                    (n.pool, n.lane) = (None, None);
+                }
+            }
+            self.flows.retain(|f| f.source != id && f.target != id);
+        } else {
+            bail!("no pool or lane `{id}`");
+        }
+        Ok(())
+    }
+
+    /// Removes a node, everything inside it, and every flow touching them.
+    pub fn remove_node(&mut self, id: &str) -> Result<()> {
+        self.node(id).ok_or_else(|| missing("node", id))?;
+        let mut gone = vec![id.to_string()];
+        let mut i = 0;
+        while i < gone.len() {
+            let kids: Vec<String> = self.children(&gone[i]).map(|n| n.id.clone()).collect();
+            gone.extend(kids);
+            i += 1;
+        }
+        self.nodes.retain(|n| !gone.contains(&n.id));
+        self.flows.retain(|f| !gone.contains(&f.source) && !gone.contains(&f.target));
         Ok(())
     }
 
@@ -247,82 +434,19 @@ impl Diagram {
         Ok(())
     }
 
-    /// Waypoints of a flow: out of the source's right edge, into the target's left edge, with
-    /// an elbow when they sit on different rows. Every renderer draws flows with this.
-    pub fn route(&self, f: &Flow) -> Option<Vec<(f64, f64)>> {
-        let (s, t) = (self.node(&f.source)?, self.node(&f.target)?);
-        let ((sx, sy), (tx, ty)) = (s.center(), t.center());
-        let (sx, tx) = (sx + s.kind.size().0 / 2.0, tx - t.kind.size().0 / 2.0);
-        if (sy - ty).abs() < 1.0 && tx > sx {
-            return Some(vec![(sx, sy), (tx, ty)]);
-        }
-        if tx > sx + 20.0 {
-            let mid = (sx + tx) / 2.0;
-            return Some(vec![(sx, sy), (mid, sy), (mid, ty), (tx, ty)]);
-        }
-        // Backwards (a loop): go out right, around below both shapes, and in from the left.
-        let below = sy.max(ty) + s.kind.size().1.max(t.kind.size().1) / 2.0 + 30.0;
-        Some(vec![(sx, sy), (sx + 20.0, sy), (sx + 20.0, below), (tx - 20.0, below), (tx - 20.0, ty), (tx, ty)])
-    }
-
-    /// Places nodes that have no position: left-to-right layers by longest path from the
-    /// starts, one row per node in a layer. Placed nodes keep their positions.
-    pub fn layout(&mut self) {
-        self.layout_where(|n| n.x.is_none() || n.y.is_none());
-    }
-
-    /// Re-places every node.
-    pub fn relayout(&mut self) {
-        self.layout_where(|_| true);
-    }
-
-    fn layout_where(&mut self, pick: impl Fn(&Node) -> bool) {
-        let idx: HashMap<&str, usize> = self.nodes.iter().enumerate().map(|(i, n)| (n.id.as_str(), i)).collect();
-        let mut indeg = vec![0usize; self.nodes.len()];
-        let mut out = vec![Vec::new(); self.nodes.len()];
-        for f in &self.flows {
-            if let (Some(&s), Some(&t)) = (idx.get(f.source.as_str()), idx.get(f.target.as_str())) {
-                out[s].push(t);
-                indeg[t] += 1;
-            }
-        }
-        // Longest-path layering over the DAG; back edges (loops) are ignored by visiting
-        // each node once in Kahn order, then any leftover cycle members get layer 0.
-        let mut layer = vec![0usize; self.nodes.len()];
-        let mut q: VecDeque<usize> = (0..self.nodes.len()).filter(|&i| indeg[i] == 0).collect();
-        let mut seen = vec![false; self.nodes.len()];
-        let mut left = indeg.clone();
-        while let Some(i) = q.pop_front() {
-            seen[i] = true;
-            for &t in &out[i] {
-                layer[t] = layer[t].max(layer[i] + 1);
-                left[t] -= 1;
-                if left[t] == 0 {
-                    q.push_back(t);
-                }
-            }
-        }
-        // Cycle members: put each one after its furthest already-placed predecessor.
-        for i in 0..self.nodes.len() {
-            if !seen[i] {
-                for (s, outs) in out.iter().enumerate() {
-                    if seen[s] && outs.contains(&i) {
-                        layer[i] = layer[i].max(layer[s] + 1);
-                    }
-                }
-            }
-        }
-        let mut row = HashMap::<usize, usize>::new();
-        for (i, n) in self.nodes.iter_mut().enumerate() {
-            if !pick(n) {
+    /// Moves a node by (dx, dy), and everything inside it.
+    pub fn translate(&mut self, id: &str, dx: f64, dy: f64) {
+        let mut todo = vec![id.to_string()];
+        let mut seen = std::collections::HashSet::new();
+        while let Some(cur) = todo.pop() {
+            if !seen.insert(cur.clone()) {
                 continue;
             }
-            let r = row.entry(layer[i]).or_default();
-            let (w, h) = n.kind.size();
-            // Centre each shape in a 150x120 cell so mixed sizes line up.
-            n.x = Some(100.0 + layer[i] as f64 * 150.0 + (100.0 - w) / 2.0);
-            n.y = Some(100.0 + *r as f64 * 120.0 + (80.0 - h) / 2.0);
-            *r += 1;
+            todo.extend(self.children(&cur).map(|n| n.id.clone()));
+            if let Some(n) = self.nodes.iter_mut().find(|n| n.id == cur) {
+                n.x = Some(n.x.unwrap_or(0.0) + dx);
+                n.y = Some(n.y.unwrap_or(0.0) + dy);
+            }
         }
     }
 
@@ -330,9 +454,9 @@ impl Diagram {
     pub fn validate(&self) -> Vec<String> {
         let mut issues = Vec::new();
         let mut seen = std::collections::HashSet::new();
-        for n in &self.nodes {
-            if !seen.insert(&n.id) {
-                issues.push(format!("duplicate id `{}`", n.id));
+        for id in self.nodes.iter().map(|n| &n.id).chain(self.pools.iter().map(|p| &p.id)).chain(self.lanes.iter().map(|l| &l.id)) {
+            if !seen.insert(id) {
+                issues.push(format!("duplicate id `{id}`"));
             }
         }
         if !self.nodes.iter().any(|n| n.kind == Kind::StartEvent) {
@@ -341,16 +465,51 @@ impl Diagram {
         if !self.nodes.iter().any(|n| n.kind == Kind::EndEvent) {
             issues.push("no end event".into());
         }
+        for l in &self.lanes {
+            if self.pool(&l.pool).is_none() {
+                issues.push(format!("lane `{}` is in missing pool `{}`", l.id, l.pool));
+            }
+        }
         for f in &self.flows {
-            for end in [&f.source, &f.target] {
-                if self.node(end).is_none() {
+            let ends: Vec<Option<&Node>> = [&f.source, &f.target].iter().map(|e| self.node(e)).collect();
+            for (end, n) in [&f.source, &f.target].iter().zip(&ends) {
+                if n.is_none() && !(f.message && self.pool(end).is_some()) {
                     issues.push(format!("flow `{}` points at missing node `{end}`", f.id));
+                }
+            }
+            let pool = |e: &str| -> Option<String> { self.node(e).map_or(Some(e), |n| self.pool_of(n)).map(String::from) };
+            if f.message {
+                if !self.pools.is_empty() && pool(&f.source) == pool(&f.target) {
+                    issues.push(format!("message flow `{}` stays inside one pool; use a sequence flow", f.id));
+                }
+            } else if let (Some(s), Some(t)) = (ends[0], ends[1]) {
+                if self.pool_of(s) != self.pool_of(t) {
+                    issues.push(format!("sequence flow `{}` crosses pools; use a message flow", f.id));
+                }
+                if s.parent != t.parent {
+                    issues.push(format!("sequence flow `{}` crosses a subprocess border", f.id));
                 }
             }
         }
         for n in &self.nodes {
-            let ins = self.flows.iter().filter(|f| f.target == n.id).count();
-            let outs = self.flows.iter().filter(|f| f.source == n.id).count();
+            if let Some(p) = &n.parent
+                && self.node(p).is_none_or(|p| p.kind != Kind::SubProcess)
+            {
+                issues.push(format!("`{}` is inside `{p}`, which is not a subprocess", n.id));
+            }
+            if n.parent.is_none() && !self.pools.is_empty() {
+                match self.pool_of(n) {
+                    None => issues.push(format!("`{}` is outside every pool", n.id)),
+                    Some(p) if self.lane_of(n).is_none() && self.lanes.iter().any(|l| l.pool == p) => {
+                        issues.push(format!("`{}` is in pool `{p}` but in none of its lanes", n.id))
+                    }
+                    _ => {}
+                }
+            }
+            let seq = |f: &&Flow| !f.message;
+            let ins = self.flows.iter().filter(seq).filter(|f| f.target == n.id).count();
+            let outs = self.flows.iter().filter(seq).filter(|f| f.source == n.id).count();
+            // Inside a subprocess, flow starts and ends at its own start/end events.
             if n.kind != Kind::StartEvent && ins == 0 {
                 issues.push(format!("`{}` has no incoming flow", n.id));
             }
@@ -448,7 +607,7 @@ mod tests {
             ("cancel", Kind::Task, "Cancel"),
             ("end", Kind::EndEvent, "Done"),
         ] {
-            d.nodes.push(Node { id: id.into(), kind, name: name.into(), x: None, y: None });
+            d.nodes.push(Node::new(id, kind, name));
         }
         for (s, t, n) in [("start", "check", ""), ("check", "gw", ""), ("gw", "ship", "yes"), ("gw", "cancel", "no"), ("ship", "end", ""), ("cancel", "end", "")] {
             d.add_flow(s, t, n).unwrap();
@@ -461,7 +620,7 @@ mod tests {
     fn layout_puts_targets_right_of_sources() {
         let d = sample();
         for f in &d.flows {
-            assert!(d.node(&f.source).unwrap().center().0 < d.node(&f.target).unwrap().center().0, "{f:?}");
+            assert!(d.center(d.node(&f.source).unwrap()).0 < d.center(d.node(&f.target).unwrap()).0, "{f:?}");
         }
     }
 
@@ -477,7 +636,7 @@ mod tests {
     fn validate_flags_dangling_nodes() {
         let mut d = sample();
         assert!(d.validate().is_empty(), "{:?}", d.validate());
-        d.nodes.push(Node { id: "lost".into(), kind: Kind::Task, name: String::new(), x: None, y: None });
+        d.nodes.push(Node::new("lost", Kind::Task, ""));
         assert!(d.validate().iter().any(|i| i.contains("lost")));
     }
 
@@ -499,5 +658,39 @@ mod tests {
             assert!(back.nodes.iter().any(|n| n.kind == Kind::EndEvent), "{ext}");
             assert!(back.nodes.iter().any(|n| n.kind.is_gateway()), "{ext}");
         }
+    }
+
+    #[test]
+    fn every_format_keeps_lanes_and_subprocesses() {
+        let mut d = bpmn::parse(bpmn::tests::BIZAGI_LIKE).unwrap();
+        d.relayout();
+        for (ext, _) in FORMATS.iter().filter(|f| f.0 != "svg") {
+            let p = Path::new("x").with_extension(ext);
+            let back = parse(&p, &render(&p, &d).unwrap()).unwrap();
+            assert_eq!(back.lanes.iter().map(|l| &l.id).collect::<Vec<_>>(), d.lanes.iter().map(|l| &l.id).collect::<Vec<_>>(), "{ext}");
+            for n in &d.nodes {
+                let b = back.node(&n.id).unwrap_or_else(|| panic!("{ext}: lost {}", n.id));
+                assert_eq!((&b.lane, &b.parent), (&n.lane, &n.parent), "{ext}: {}", n.id);
+            }
+        }
+    }
+
+    #[test]
+    fn lanes_absorb_nodes_and_placement_rejects_cycles() {
+        let mut d = sample();
+        let l1 = d.add_lane("Ventas", None).unwrap();
+        assert!(d.nodes.iter().all(|n| n.lane.as_deref() == Some(l1.as_str())));
+        let l2 = d.add_lane("Bodega", None).unwrap();
+        d.place_in("ship", Some(&l2)).unwrap();
+        assert!(d.validate().is_empty(), "{:?}", d.validate());
+        let sp = d.add_node(Kind::SubProcess, "Sub", None, None).unwrap();
+        let inner = d.add_node(Kind::Task, "Inner", None, None).unwrap();
+        d.place_in(&inner, Some(&sp)).unwrap();
+        assert!(d.place_in(&sp, Some(&inner)).is_err());
+        assert!(d.place_in(&sp, Some(&sp)).is_err());
+        d.remove_node(&sp).unwrap();
+        assert!(d.node(&inner).is_none());
+        d.remove_container(&l2).unwrap();
+        assert_eq!(d.node("ship").unwrap().lane.as_deref(), Some(l1.as_str()));
     }
 }

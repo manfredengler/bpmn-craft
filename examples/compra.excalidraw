@@ -497,6 +497,10 @@
       "angle": 0,
       "backgroundColor": "transparent",
       "boundElements": [],
+      "customData": {
+        "message": false
+      },
+      "elbowed": true,
       "endArrowhead": "arrow",
       "endBinding": {
         "elementId": "a",
@@ -515,8 +519,8 @@
       "opacity": 100,
       "points": [
         [
-          0,
-          0
+          0.0,
+          0.0
         ],
         [
           82.0,
@@ -524,9 +528,7 @@
         ]
       ],
       "roughness": 1,
-      "roundness": {
-        "type": 2
-      },
+      "roundness": null,
       "seed": 20000,
       "startArrowhead": null,
       "startBinding": {
@@ -549,6 +551,10 @@
       "angle": 0,
       "backgroundColor": "transparent",
       "boundElements": [],
+      "customData": {
+        "message": false
+      },
+      "elbowed": true,
       "endArrowhead": "arrow",
       "endBinding": {
         "elementId": "g",
@@ -567,8 +573,8 @@
       "opacity": 100,
       "points": [
         [
-          0,
-          0
+          0.0,
+          0.0
         ],
         [
           75.0,
@@ -576,9 +582,7 @@
         ]
       ],
       "roughness": 1,
-      "roundness": {
-        "type": 2
-      },
+      "roundness": null,
       "seed": 20001,
       "startArrowhead": null,
       "startBinding": {
@@ -642,6 +646,10 @@
           "type": "text"
         }
       ],
+      "customData": {
+        "message": false
+      },
+      "elbowed": true,
       "endArrowhead": "arrow",
       "endBinding": {
         "elementId": "c",
@@ -660,8 +668,8 @@
       "opacity": 100,
       "points": [
         [
-          0,
-          0
+          0.0,
+          0.0
         ],
         [
           75.0,
@@ -669,9 +677,7 @@
         ]
       ],
       "roughness": 1,
-      "roundness": {
-        "type": 2
-      },
+      "roundness": null,
       "seed": 20002,
       "startArrowhead": null,
       "startBinding": {
@@ -735,6 +741,10 @@
           "type": "text"
         }
       ],
+      "customData": {
+        "message": false
+      },
+      "elbowed": true,
       "endArrowhead": "arrow",
       "endBinding": {
         "elementId": "r",
@@ -753,8 +763,16 @@
       "opacity": 100,
       "points": [
         [
-          0,
-          0
+          0.0,
+          0.0
+        ],
+        [
+          37.5,
+          0.0
+        ],
+        [
+          37.5,
+          120.0
         ],
         [
           75.0,
@@ -762,9 +780,7 @@
         ]
       ],
       "roughness": 1,
-      "roundness": {
-        "type": 2
-      },
+      "roundness": null,
       "seed": 20003,
       "startArrowhead": null,
       "startBinding": {
@@ -787,6 +803,10 @@
       "angle": 0,
       "backgroundColor": "transparent",
       "boundElements": [],
+      "customData": {
+        "message": false
+      },
+      "elbowed": true,
       "endArrowhead": "arrow",
       "endBinding": {
         "elementId": "e",
@@ -805,8 +825,8 @@
       "opacity": 100,
       "points": [
         [
-          0,
-          0
+          0.0,
+          0.0
         ],
         [
           82.0,
@@ -814,9 +834,7 @@
         ]
       ],
       "roughness": 1,
-      "roundness": {
-        "type": 2
-      },
+      "roundness": null,
       "seed": 20004,
       "startArrowhead": null,
       "startBinding": {
@@ -839,6 +857,10 @@
       "angle": 0,
       "backgroundColor": "transparent",
       "boundElements": [],
+      "customData": {
+        "message": false
+      },
+      "elbowed": true,
       "endArrowhead": "arrow",
       "endBinding": {
         "elementId": "e",
@@ -857,8 +879,16 @@
       "opacity": 100,
       "points": [
         [
-          0,
-          0
+          0.0,
+          0.0
+        ],
+        [
+          41.0,
+          0.0
+        ],
+        [
+          41.0,
+          -120.0
         ],
         [
           82.0,
@@ -866,9 +896,7 @@
         ]
       ],
       "roughness": 1,
-      "roundness": {
-        "type": 2
-      },
+      "roundness": null,
       "seed": 20005,
       "startArrowhead": null,
       "startBinding": {

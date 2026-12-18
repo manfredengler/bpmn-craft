@@ -1,13 +1,19 @@
 //! Mermaid `flowchart`. Mermaid has no BPMN shapes, so kinds map to shapes:
-//! start `((…))`, end `(((…)))`, gateway `{…}`, intermediate event `>…]`, subprocess `[[…]]`,
-//! task `[…]`. The exact task or gateway type is kept in a `%% bpmn:` comment line so a
-//! round trip through bpmn-craft keeps it; other tools ignore comments.
+//! start `((…))`, end `(((…)))`, gateway `{…}`, intermediate event `>…]`, collapsed
+//! subprocess `[[…]]`, task `[…]`. Pools, lanes and expanded subprocesses are `subgraph`s;
+//! message flows are dotted `-.->`. The exact kind of everything is kept in `%% bpmn:` comment
+//! lines so a round trip keeps it; other tools ignore comments.
+//!
+//! Hand-written subgraphs without those comments read as: a top-level subgraph is a lane of
+//! one shared pool, unless it holds subgraphs itself (then it is a pool of lanes); a subgraph
+//! inside a lane is an expanded subprocess.
 
-use crate::{Diagram, Kind, Node};
+use crate::{Diagram, Kind, Lane, Node, Pool};
 use anyhow::Result;
+use std::collections::HashMap;
 
-fn shape(n: &Node) -> (&'static str, &'static str) {
-    match n.kind {
+fn shape(k: Kind) -> (&'static str, &'static str) {
+    match k {
         Kind::StartEvent => ("((", "))"),
         Kind::EndEvent => ("(((", ")))"),
         Kind::IntermediateThrowEvent | Kind::IntermediateCatchEvent => (">", "]"),
@@ -22,28 +28,60 @@ fn label(s: &str) -> String {
     format!("\"{}\"", s.replace('"', "#quot;"))
 }
 
+fn shown(name: &str, id: &str) -> String {
+    label(if name.is_empty() { id } else { name })
+}
+
 pub fn write(d: &Diagram) -> String {
     let mut out = String::from("flowchart LR\n");
     if !d.name.is_empty() {
         out += &format!("%% title: {}\n", d.name);
     }
-    for n in &d.nodes {
-        let (o, c) = shape(n);
-        let name = if n.name.is_empty() { &n.id } else { &n.name };
-        out += &format!("  {}{o}{}{c}\n", n.id, label(name));
-        out += &format!("  %% bpmn: {} {}\n", n.id, n.kind.tag());
+    let roots = |f: &dyn Fn(&Node) -> bool| d.nodes.iter().filter(|n| n.parent.is_none() && f(n)).collect::<Vec<_>>();
+    for p in &d.pools {
+        out += &format!("  subgraph {}[{}]\n  %% bpmn: {} participant\n", p.id, shown(&p.name, &p.id), p.id);
+        let lanes: Vec<&Lane> = d.lanes.iter().filter(|l| l.pool == p.id).collect();
+        for l in &lanes {
+            out += &format!("    subgraph {}[{}]\n    %% bpmn: {} lane\n", l.id, shown(&l.name, &l.id), l.id);
+            for n in roots(&|n| n.lane.as_deref() == Some(&l.id)) {
+                node(d, n, 3, &mut out);
+            }
+            out += "    end\n";
+        }
+        for n in roots(&|n| d.pool_of(n) == Some(&p.id) && (lanes.is_empty() || d.lane_of(n).is_none())) {
+            node(d, n, 2, &mut out);
+        }
+        out += "  end\n";
+    }
+    for n in roots(&|n| d.pool_of(n).is_none_or(|p| d.pool(p).is_none())) {
+        node(d, n, 1, &mut out);
     }
     for f in &d.flows {
+        let arrow = if f.message { "-.->" } else { "-->" };
         if f.name.is_empty() {
-            out += &format!("  {} --> {}\n", f.source, f.target);
+            out += &format!("  {} {arrow} {}\n", f.source, f.target);
         } else {
-            out += &format!("  {} -->|{}| {}\n", f.source, label(&f.name), f.target);
+            out += &format!("  {} {arrow}|{}| {}\n", f.source, label(&f.name), f.target);
         }
     }
     out
 }
 
-/// Splits `id<shape>` into id, opening bracket, and label.
+fn node(d: &Diagram, n: &Node, depth: usize, out: &mut String) {
+    let ind = "  ".repeat(depth);
+    if d.is_expanded(&n.id) && depth < 32 {
+        *out += &format!("{ind}subgraph {}[{}]\n{ind}%% bpmn: {} subProcess\n", n.id, shown(&n.name, &n.id), n.id);
+        for c in d.children(&n.id) {
+            node(d, c, depth + 1, out);
+        }
+        *out += &format!("{ind}end\n");
+        return;
+    }
+    let (o, c) = shape(n.kind);
+    *out += &format!("{ind}{}{o}{}{c}\n{ind}%% bpmn: {} {}\n", n.id, shown(&n.name, &n.id), n.id, n.kind.tag());
+}
+
+/// Splits `id<shape>` into id, kind (if a shape was given), and label.
 fn node_ref(s: &str) -> (String, Option<Kind>, String) {
     let s = s.trim();
     let end = s.find(|c: char| !(c.is_alphanumeric() || c == '_' || c == '-')).unwrap_or(s.len());
@@ -68,22 +106,21 @@ fn node_ref(s: &str) -> (String, Option<Kind>, String) {
     (id.to_string(), kind, text)
 }
 
+/// A `subgraph` as read: where it sits and what it holds.
+struct Sub {
+    id: String,
+    name: String,
+    outer: Option<usize>,
+    has_subs: bool,
+}
+
 pub fn parse(text: &str) -> Result<Diagram> {
     let mut d = Diagram::default();
-    let mut kinds = std::collections::HashMap::new();
-    let upsert = |d: &mut Diagram, s: &str| -> String {
-        let (id, kind, name) = node_ref(s);
-        match d.nodes.iter_mut().find(|n| n.id == id) {
-            Some(n) => {
-                if let Some(k) = kind {
-                    n.kind = k;
-                    n.name = name;
-                }
-            }
-            None => d.nodes.push(Node { id: id.clone(), kind: kind.unwrap_or(Kind::Task), name: if kind.is_some() { name } else { id.clone() }, x: None, y: None }),
-        }
-        id
-    };
+    let mut kinds: HashMap<String, String> = HashMap::new();
+    let mut subs: Vec<Sub> = Vec::new();
+    let mut open: Vec<usize> = Vec::new();
+    let mut home: HashMap<String, usize> = HashMap::new(); // node id -> subgraph it was first seen in
+    let mut edges: Vec<(String, String, String, bool)> = Vec::new();
     for line in text.lines().map(str::trim) {
         if let Some(rest) = line.strip_prefix("%% bpmn:") {
             let mut it = rest.split_whitespace();
@@ -96,42 +133,141 @@ pub fn parse(text: &str) -> Result<Diagram> {
             d.name = t.trim().to_string();
             continue;
         }
-        if line.is_empty() || line.starts_with("%%") || line.starts_with("flowchart") || line.starts_with("graph") || line.starts_with("classDef") || line.starts_with("class ") || line.starts_with("style ") || line == "end" || line.starts_with("subgraph") {
+        if let Some(rest) = line.strip_prefix("subgraph") {
+            let (id, _, name) = node_ref(rest);
+            let id = if id.is_empty() { format!("Subgraph_{}", subs.len() + 1) } else { id };
+            // `subgraph Some title` without an id: the whole text is the name.
+            let name = if name.is_empty() { rest.trim().trim_matches('"').to_string() } else { name };
+            if let Some(&o) = open.last() {
+                subs[o].has_subs = true;
+            }
+            subs.push(Sub { id, name, outer: open.last().copied(), has_subs: false });
+            open.push(subs.len() - 1);
             continue;
         }
-        // `a --> b -->|x| c` and `a -- x --> b`: split on arrows, carrying labels forward.
+        if line == "end" {
+            open.pop();
+            continue;
+        }
+        if line.is_empty() || line.starts_with("%%") || line.starts_with("flowchart") || line.starts_with("graph") || line.starts_with("classDef") || line.starts_with("class ") || line.starts_with("style ") || line.starts_with("direction") {
+            continue;
+        }
+        // `a --> b -->|x| c`, `a -- x --> b` and dotted `a -.-> b`: split on arrows.
         let mut parts = Vec::new();
         let mut labels = Vec::new();
         let mut rest = line;
-        while let Some(i) = rest.find("-->").or_else(|| rest.find("---")) {
+        loop {
+            let found = ["-.->", "-->", "---"].iter().filter_map(|a| rest.find(a).map(|i| (i, *a))).min();
+            let Some((i, arrow)) = found else { break };
             let (left, right) = rest.split_at(i);
-            let right = &right[3..];
-            // `a -- text --> b`: the text sits before the arrow.
+            let right = &right[arrow.len()..];
             let (left, pre) = match left.find(" -- ") {
                 Some(j) => (&left[..j], left[j + 4..].trim().to_string()),
                 None => (left, String::new()),
             };
             parts.push(left.trim().to_string());
             let right = right.trim_start();
+            let dotted = arrow == "-.->";
             if let Some(r) = right.strip_prefix('|') {
                 let j = r.find('|').unwrap_or(r.len());
-                labels.push(r[..j].trim().trim_matches('"').replace("#quot;", "\""));
+                labels.push((r[..j].trim().trim_matches('"').replace("#quot;", "\""), dotted));
                 rest = r.get(j + 1..).unwrap_or("");
             } else {
-                labels.push(pre);
+                labels.push((pre, dotted));
                 rest = right;
             }
         }
         parts.push(rest.trim().to_string());
-        let ids: Vec<String> = parts.iter().filter(|p| !p.is_empty()).map(|p| upsert(&mut d, p)).collect();
-        for (w, name) in ids.windows(2).zip(labels) {
-            d.add_flow(&w[0], &w[1], &name)?;
+        let mut ids = Vec::new();
+        for p in parts.iter().filter(|p| !p.is_empty()) {
+            let (id, kind, name) = node_ref(p);
+            match d.nodes.iter_mut().find(|n| n.id == id) {
+                Some(n) => {
+                    if let Some(k) = kind {
+                        (n.kind, n.name) = (k, name);
+                    }
+                }
+                None => {
+                    if let Some(&s) = open.last() {
+                        home.insert(id.clone(), s);
+                    }
+                    let name = if kind.is_some() { name } else { id.clone() };
+                    d.nodes.push(Node::new(id.clone(), kind.unwrap_or(Kind::Task), name));
+                }
+            }
+            ids.push(id);
+        }
+        for (w, (name, dotted)) in ids.windows(2).zip(labels) {
+            edges.push((w[0].clone(), w[1].clone(), name, dotted));
         }
     }
+
+    // What each subgraph is: from its comment, or by where it sits.
+    let role = |i: usize| -> &str {
+        if let Some(k) = kinds.get(&subs[i].id) {
+            return match k.as_str() {
+                "participant" => "pool",
+                "lane" => "lane",
+                _ => "sub",
+            };
+        }
+        match subs[i].outer {
+            None if subs[i].has_subs => "pool",
+            None => "lane",
+            Some(o) if subs[o].outer.is_none() && subs[o].has_subs && !kinds.contains_key(&subs[o].id) => "lane",
+            Some(o) if kinds.get(&subs[o].id).is_some_and(|k| k == "participant") => "lane",
+            _ => "sub",
+        }
+    };
+    let roles: Vec<&str> = (0..subs.len()).map(role).collect();
+    let mut shared_pool: Option<String> = None;
+    for (i, s) in subs.iter().enumerate() {
+        match roles[i] {
+            "pool" => d.pools.push(Pool { id: s.id.clone(), name: s.name.clone() }),
+            "lane" => {
+                let pool = match s.outer {
+                    Some(o) if roles[o] == "pool" => subs[o].id.clone(),
+                    _ => shared_pool
+                        .get_or_insert_with(|| {
+                            let id = "Participant_1".to_string();
+                            d.pools.push(Pool { id: id.clone(), name: d.name.clone() });
+                            id
+                        })
+                        .clone(),
+                };
+                d.lanes.push(Lane { id: s.id.clone(), name: s.name.clone(), pool });
+            }
+            _ => {
+                // The subgraph decides where it sits, even if an edge mentioned it first.
+                if let Some(o) = s.outer {
+                    home.insert(s.id.clone(), o);
+                }
+                match d.nodes.iter_mut().find(|n| n.id == s.id) {
+                    Some(n) => (n.kind, n.name) = (Kind::SubProcess, s.name.clone()),
+                    None => d.nodes.push(Node::new(s.id.clone(), Kind::SubProcess, s.name.clone())),
+                }
+            }
+        }
+    }
+    // Edges may name a pool or lane (message flows to a pool): those are not nodes.
+    let containers: Vec<String> = d.pools.iter().map(|p| p.id.clone()).chain(d.lanes.iter().map(|l| l.id.clone())).collect();
+    d.nodes.retain(|n| !containers.contains(&n.id));
     for n in &mut d.nodes {
         if let Some(k) = kinds.get(&n.id).and_then(|t| Kind::from_tag(t)) {
             n.kind = k;
         }
+        let Some(&s) = home.get(&n.id) else { continue };
+        match roles[s] {
+            "pool" => n.pool = Some(subs[s].id.clone()),
+            "lane" => {
+                n.lane = Some(subs[s].id.clone());
+                n.pool = d.lanes.iter().find(|l| l.id == subs[s].id).map(|l| l.pool.clone());
+            }
+            _ => n.parent = Some(subs[s].id.clone()),
+        }
+    }
+    for (a, b, name, dotted) in edges {
+        d.connect(&a, &b, &name, dotted)?;
     }
     Ok(d)
 }
@@ -149,5 +285,28 @@ mod tests {
         assert_eq!(d.node("B").unwrap().name, "Do it");
         assert!(d.flows.iter().any(|f| f.name == "ok"));
         assert!(d.flows.iter().any(|f| f.name == "no" && f.target == "B"));
+    }
+
+    #[test]
+    fn handwritten_subgraphs_become_lanes_of_one_pool() {
+        let d = parse("flowchart LR\n subgraph Ventas\n  A((Pedido)) --> B[Revisar]\n end\n subgraph Bodega\n  C[Despachar] --> D(((Fin)))\n end\n B --> C\n").unwrap();
+        assert_eq!(d.pools.len(), 1);
+        assert_eq!(d.lanes.iter().map(|l| l.name.as_str()).collect::<Vec<_>>(), ["Ventas", "Bodega"]);
+        assert_eq!(d.node("C").unwrap().lane.as_deref(), Some("Bodega"));
+        assert!(d.validate().is_empty(), "{:?}", d.validate());
+    }
+
+    #[test]
+    fn pools_lanes_and_subprocesses_round_trip() {
+        let mut d = crate::bpmn::parse(crate::bpmn::tests::BIZAGI_LIKE).unwrap();
+        d.relayout();
+        let back = parse(&write(&d)).unwrap();
+        assert_eq!(back.pools.len(), d.pools.len());
+        assert_eq!(back.lanes, d.lanes);
+        for n in &d.nodes {
+            let b = back.node(&n.id).unwrap();
+            assert_eq!((&b.lane, &b.parent, b.kind), (&n.lane, &n.parent, n.kind), "{}", n.id);
+        }
+        assert!(back.flows.iter().any(|f| f.message));
     }
 }

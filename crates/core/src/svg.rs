@@ -1,4 +1,4 @@
-//! SVG export: the same shapes the desktop editor draws.
+//! SVG export: the same shapes the desktop editor draws, pools and lanes included.
 
 use crate::{Diagram, Kind};
 
@@ -9,20 +9,36 @@ fn esc(s: &str) -> String {
 pub fn write(d: &Diagram) -> String {
     let (mut maxx, mut maxy) = (0.0f64, 0.0f64);
     let mut body = String::new();
+    let boxes = d.containers();
+    for (id, r) in boxes.pools.iter().chain(&boxes.lanes) {
+        maxx = maxx.max(r.right() + 40.0);
+        maxy = maxy.max(r.bottom() + 40.0);
+        let name = d.lane(id).map(|l| l.name.as_str()).or_else(|| d.pool(id).map(|p| p.name.as_str())).unwrap_or_default();
+        body += &format!("<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" fill=\"none\" stroke=\"#222\" stroke-width=\"1.5\"/>\n", r.x, r.y, r.w, r.h);
+        let hx = r.x + crate::geom::HEADER;
+        body += &format!("<path d=\"M{hx} {}V{}\" stroke=\"#222\" stroke-width=\"1.5\"/>\n", r.y, r.bottom());
+        let (cx, cy) = (r.x + crate::geom::HEADER / 2.0 + 4.0, r.y + r.h / 2.0);
+        body += &format!("<text x=\"{cx}\" y=\"{cy}\" font-size=\"12\" text-anchor=\"middle\" transform=\"rotate(-90 {cx} {cy})\">{}</text>\n", esc(name));
+    }
     for f in &d.flows {
-        let Some(pts) = d.route(f) else { continue };
+        let Some(pts) = d.route_with(f, &boxes) else { continue };
         let p: Vec<String> = pts.iter().map(|(x, y)| format!("{x},{y}")).collect();
-        body += &format!("<polyline points=\"{}\" fill=\"none\" stroke=\"#222\" stroke-width=\"1.5\" marker-end=\"url(#arrow)\"/>\n", p.join(" "));
+        let style = if f.message { " stroke-dasharray=\"6 4\"" } else { "" };
+        body += &format!("<polyline points=\"{}\" fill=\"none\" stroke=\"#222\" stroke-width=\"1.5\"{style} marker-end=\"url(#arrow)\"/>\n", p.join(" "));
         if !f.name.is_empty() {
             let m = pts.len() / 2;
             let ((ax, ay), (bx, by)) = (pts[m - 1], pts[m]);
             body += &format!("<text x=\"{}\" y=\"{}\" font-size=\"11\" text-anchor=\"middle\">{}</text>\n", (ax + bx) / 2.0 + 4.0, (ay + by) / 2.0 - 6.0, esc(&f.name));
         }
     }
-    for n in &d.nodes {
-        let (x, y) = (n.x.unwrap_or(0.0), n.y.unwrap_or(0.0));
-        let (w, h) = n.kind.size();
-        let (cx, cy) = n.center();
+    // Outer subprocesses first, so their children paint on top.
+    let mut order: Vec<&crate::Node> = d.nodes.iter().collect();
+    order.sort_by_key(|n| d.depth(n));
+    for n in order {
+        let r = d.rect(n);
+        let (x, y, w, h) = (r.x, r.y, r.w, r.h);
+        let (cx, cy) = r.center();
+        let expanded = d.is_expanded(&n.id);
         maxx = maxx.max(x + w + 60.0);
         maxy = maxy.max(y + h + 40.0);
         let k = n.kind;
@@ -42,17 +58,21 @@ pub fn write(d: &Diagram) -> String {
             };
         } else {
             let sw = if k == Kind::CallActivity { 4 } else { 2 };
-            body += &format!("<rect x=\"{x}\" y=\"{y}\" width=\"{w}\" height=\"{h}\" rx=\"10\" fill=\"#fff\" stroke=\"#222\" stroke-width=\"{sw}\"/>\n");
+            body += &format!("<rect x=\"{x}\" y=\"{y}\" width=\"{w}\" height=\"{h}\" rx=\"10\" fill=\"{}\" stroke=\"#222\" stroke-width=\"{sw}\"/>\n", if expanded { "none" } else { "#fff" });
             if !k.marker().is_empty() {
                 body += &format!("<text x=\"{}\" y=\"{}\" font-size=\"13\">{}</text>\n", x + 6.0, y + 17.0, k.marker());
             }
-            if k == Kind::SubProcess {
+            if k == Kind::SubProcess && !expanded {
                 body += &format!("<text x=\"{cx}\" y=\"{}\" font-size=\"13\" text-anchor=\"middle\">➕</text>\n", y + h - 6.0);
             }
         }
         if !n.name.is_empty() {
-            let ly = if k.is_event() || k.is_gateway() { y + h + 14.0 } else { cy + 4.0 };
-            body += &format!("<text x=\"{cx}\" y=\"{ly}\" font-size=\"12\" text-anchor=\"middle\">{}</text>\n", esc(&n.name));
+            if expanded {
+                body += &format!("<text x=\"{}\" y=\"{}\" font-size=\"12\">{}</text>\n", x + 8.0, y + 18.0, esc(&n.name));
+            } else {
+                let ly = if k.is_event() || k.is_gateway() { y + h + 14.0 } else { cy + 4.0 };
+                body += &format!("<text x=\"{cx}\" y=\"{ly}\" font-size=\"12\" text-anchor=\"middle\">{}</text>\n", esc(&n.name));
+            }
         }
     }
     format!(

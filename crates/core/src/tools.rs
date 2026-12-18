@@ -29,24 +29,42 @@ fn kind_prop() -> Value {
 pub fn specs() -> Vec<Spec> {
     vec![
         Spec { name: "formats", description: "List the file formats bpmn-craft reads and writes.", read_only: true, schema: || obj(json!({}), &[]) },
-        Spec { name: "diagram_get", description: "Read a diagram as JSON: nodes (id, kind, name, x, y) and flows (id, source, target, name).", read_only: true, schema: || obj(json!({"path": path_prop()}), &["path"]) },
+        Spec { name: "diagram_get", description: "Read a diagram as JSON: pools, lanes (id, name, pool), nodes (id, kind, name, x, y, pool, lane, parent) and flows (id, source, target, name, message).", read_only: true, schema: || obj(json!({"path": path_prop()}), &["path"]) },
         Spec {
             name: "diagram_put",
             description: "Create or replace a whole diagram in one call. Nodes without x/y are laid out automatically. Best way to draft a process from a description.",
             read_only: false,
-            schema: || obj(json!({"path": path_prop(), "diagram": {"type": "object", "description": "{name, nodes:[{id, kind, name, x?, y?}], flows:[{id, source, target, name?}]}"}}), &["path", "diagram"]),
+            schema: || obj(json!({"path": path_prop(), "diagram": {"type": "object", "description": "{name, pools?:[{id, name}], lanes?:[{id, name, pool}], nodes:[{id, kind, name, x?, y?, lane?, pool?, parent?}], flows:[{id, source, target, name?, message?}]}. `parent` is the id of the subProcess a node sits in; a lane implies its pool."}}), &["path", "diagram"]),
         },
         Spec {
             name: "node_add",
-            description: "Add a node. With `after`, it is connected from that node and placed to its right.",
+            description: "Add a node. With `after`, it is connected from that node, placed to its right and put in the same lane and subprocess; `container` overrides where it goes.",
             read_only: false,
-            schema: || obj(json!({"path": path_prop(), "kind": kind_prop(), "name": {"type": "string"}, "id": {"type": "string"}, "after": {"type": "string", "description": "id of the node to connect from"}, "label": {"type": "string", "description": "name of the flow from `after`"}}), &["path", "kind"]),
+            schema: || obj(json!({"path": path_prop(), "kind": kind_prop(), "name": {"type": "string"}, "id": {"type": "string"}, "after": {"type": "string", "description": "id of the node to connect from"}, "label": {"type": "string", "description": "name of the flow from `after`"}, "container": container_prop()}), &["path", "kind"]),
         },
-        Spec { name: "node_update", description: "Rename a node or change its kind.", read_only: false, schema: || obj(json!({"path": path_prop(), "id": {"type": "string"}, "name": {"type": "string"}, "kind": kind_prop()}), &["path", "id"]) },
-        Spec { name: "node_remove", description: "Remove a node and the flows touching it.", read_only: false, schema: || obj(json!({"path": path_prop(), "id": {"type": "string"}}), &["path", "id"]) },
-        Spec { name: "flow_add", description: "Connect two nodes with a sequence flow.", read_only: false, schema: || obj(json!({"path": path_prop(), "source": {"type": "string"}, "target": {"type": "string"}, "name": {"type": "string"}}), &["path", "source", "target"]) },
-        Spec { name: "flow_remove", description: "Remove a sequence flow by id.", read_only: false, schema: || obj(json!({"path": path_prop(), "id": {"type": "string"}}), &["path", "id"]) },
-        Spec { name: "diagram_layout", description: "Re-place every node left to right by flow order.", read_only: false, schema: || obj(json!({"path": path_prop()}), &["path"]) },
+        Spec {
+            name: "node_update",
+            description: "Rename a node, change its kind, or move it into a lane, pool or subprocess (`container`; empty string takes it out of all).",
+            read_only: false,
+            schema: || obj(json!({"path": path_prop(), "id": {"type": "string"}, "name": {"type": "string"}, "kind": kind_prop(), "container": container_prop()}), &["path", "id"]),
+        },
+        Spec { name: "node_remove", description: "Remove a node, the nodes inside it (for a subprocess) and the flows touching them.", read_only: false, schema: || obj(json!({"path": path_prop(), "id": {"type": "string"}}), &["path", "id"]) },
+        Spec {
+            name: "flow_add",
+            description: "Connect two nodes with a sequence flow, or with `message: true` two pools' nodes (or the pools themselves) with a message flow.",
+            read_only: false,
+            schema: || obj(json!({"path": path_prop(), "source": {"type": "string"}, "target": {"type": "string"}, "name": {"type": "string"}, "message": {"type": "boolean"}}), &["path", "source", "target"]),
+        },
+        Spec { name: "flow_remove", description: "Remove a sequence or message flow by id.", read_only: false, schema: || obj(json!({"path": path_prop(), "id": {"type": "string"}}), &["path", "id"]) },
+        Spec {
+            name: "container_add",
+            description: "Add a pool (participant) or a lane. The first pool takes in every node; a pool's first lane takes in the pool's nodes. A lane without `pool` goes in the first pool, created if needed.",
+            read_only: false,
+            schema: || obj(json!({"path": path_prop(), "kind": {"type": "string", "enum": ["pool", "lane"]}, "name": {"type": "string"}, "pool": {"type": "string", "description": "pool id, for a lane"}}), &["path", "kind"]),
+        },
+        Spec { name: "container_remove", description: "Remove a pool or lane. Its nodes stay (a lane's move to the pool's next lane).", read_only: false, schema: || obj(json!({"path": path_prop(), "id": {"type": "string"}}), &["path", "id"]) },
+        Spec { name: "rename", description: "Rename anything by id: node, flow, pool or lane.", read_only: false, schema: || obj(json!({"path": path_prop(), "id": {"type": "string"}, "name": {"type": "string"}}), &["path", "id", "name"]) },
+        Spec { name: "diagram_layout", description: "Re-place every node left to right by flow order, lane by lane.", read_only: false, schema: || obj(json!({"path": path_prop()}), &["path"]) },
         Spec { name: "diagram_validate", description: "List structural problems (missing start/end, dangling nodes, useless gateways).", read_only: true, schema: || obj(json!({"path": path_prop()}), &["path"]) },
         Spec {
             name: "diagram_convert",
@@ -72,6 +90,10 @@ impl Root {
         }
         Ok(full)
     }
+}
+
+fn container_prop() -> Value {
+    json!({"type": "string", "description": "id of a lane, pool or subProcess to put the node in"})
 }
 
 fn s<'a>(a: &'a Value, k: &str) -> Option<&'a str> {
@@ -120,12 +142,19 @@ pub fn call(root: &Root, name: &str, a: &Value) -> Result<Value> {
             edit(&p, |d| {
                 let k = kind(a)?.context("missing `kind`")?;
                 let after = s(a, "after").map(|prev| (prev, s(a, "label").unwrap_or_default()));
-                Ok(json!({"id": d.add_node(k, s(a, "name").unwrap_or_default(), s(a, "id"), after)?}))
+                let id = d.add_node(k, s(a, "name").unwrap_or_default(), s(a, "id"), after)?;
+                if let Some(c) = a["container"].as_str() {
+                    d.place_in(&id, Some(c).filter(|c| !c.is_empty()))?;
+                }
+                Ok(json!({"id": id}))
             })
         }
         "node_update" => edit(&path()?, |d| {
             let id = need(a, "id")?;
             d.update_node(id, a["name"].as_str(), kind(a)?)?;
+            if let Some(c) = a["container"].as_str() {
+                d.place_in(id, Some(c).filter(|c| !c.is_empty()))?;
+            }
             Ok(json!({"id": id}))
         }),
         "node_remove" => edit(&path()?, |d| {
@@ -133,7 +162,29 @@ pub fn call(root: &Root, name: &str, a: &Value) -> Result<Value> {
             d.remove_node(id)?;
             Ok(json!({"removed": id}))
         }),
-        "flow_add" => edit(&path()?, |d| Ok(json!({"id": d.add_flow(need(a, "source")?, need(a, "target")?, s(a, "name").unwrap_or_default())?}))),
+        "flow_add" => edit(&path()?, |d| {
+            let message = a["message"].as_bool().unwrap_or(false);
+            Ok(json!({"id": d.connect(need(a, "source")?, need(a, "target")?, s(a, "name").unwrap_or_default(), message)?}))
+        }),
+        "container_add" => edit(&path()?, |d| {
+            let name = s(a, "name").unwrap_or_default();
+            let id = match need(a, "kind")? {
+                "pool" => d.add_pool(name),
+                "lane" => d.add_lane(name, s(a, "pool"))?,
+                k => bail!("`kind` must be pool or lane, not `{k}`"),
+            };
+            Ok(json!({"id": id}))
+        }),
+        "container_remove" => edit(&path()?, |d| {
+            let id = need(a, "id")?;
+            d.remove_container(id)?;
+            Ok(json!({"removed": id}))
+        }),
+        "rename" => edit(&path()?, |d| {
+            let id = need(a, "id")?;
+            d.rename(id, a["name"].as_str().unwrap_or_default())?;
+            Ok(json!({"id": id}))
+        }),
         "flow_remove" => edit(&path()?, |d| {
             let id = need(a, "id")?;
             d.remove_flow(id)?;

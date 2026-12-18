@@ -1,7 +1,9 @@
 //! n8n workflow JSON. A BPMN process becomes a runnable skeleton: the start event a manual
 //! trigger, exclusive/inclusive gateways `If` (2 ways) or `Switch` (more), everything else a
 //! `No Op` placeholder to swap for a real node. The BPMN kind and id ride in each node's
-//! `notes` (`bpmn:<kind>:<id>`), so a workflow exported here comes back unchanged.
+//! `notes` (`bpmn:<kind>:<id> pool=… lane=… parent=…`), so a workflow exported here comes back
+//! with its structure. n8n has no pools, lanes or message flows: pool and lane names and
+//! message flows do not survive the trip.
 //!
 //! shortcut: parallel joins are plain No Op nodes, not `Merge`; flow labels are dropped. Upgrade
 //! when someone executes generated workflows with real parallel branches.
@@ -44,12 +46,12 @@ pub fn write(d: &Diagram) -> String {
     let mut nodes = Vec::new();
     let mut conns = Map::new();
     for n in &d.nodes {
-        let outs: Vec<_> = d.flows.iter().filter(|f| f.source == n.id && d.node(&f.target).is_some()).collect();
+        let outs: Vec<_> = d.flows.iter().filter(|f| !f.message && f.source == n.id && d.node(&f.target).is_some()).collect();
         let (typ, ver, params) = node_type(n.kind, outs.len());
         nodes.push(json!({
             "parameters": params, "id": format!("bpmn-{}", n.id), "name": names[n.id.as_str()],
             "type": typ, "typeVersion": ver, "position": [n.x.unwrap_or(0.0), n.y.unwrap_or(0.0)],
-            "notes": format!("bpmn:{}:{}", n.kind.tag(), n.id),
+            "notes": note(n),
         }));
         if outs.is_empty() {
             continue;
@@ -68,6 +70,32 @@ pub fn write(d: &Diagram) -> String {
         "nodes": nodes, "connections": conns, "settings": {"executionOrder": "v1"}, "pinData": {},
     }))
     .expect("serializable")
+}
+
+fn note(n: &Node) -> String {
+    let mut s = format!("bpmn:{}:{}", n.kind.tag(), n.id);
+    for (k, v) in [("pool", &n.pool), ("lane", &n.lane), ("parent", &n.parent)] {
+        if let Some(v) = v {
+            s += &format!(" {k}={v}");
+        }
+    }
+    s
+}
+
+/// Reads a `note` back: kind, id, and the pool, lane and parent it names.
+fn read_note(s: &str) -> Option<Node> {
+    let mut words = s.strip_prefix("bpmn:")?.split_whitespace();
+    let (k, id) = words.next()?.split_once(':')?;
+    let mut n = Node::new(id, Kind::from_tag(k)?, "");
+    for w in words {
+        match w.split_once('=') {
+            Some(("pool", v)) => n.pool = Some(v.into()),
+            Some(("lane", v)) => n.lane = Some(v.into()),
+            Some(("parent", v)) => n.parent = Some(v.into()),
+            _ => {}
+        }
+    }
+    Some(n)
 }
 
 fn kind_of_foreign(typ: &str) -> Kind {
@@ -101,14 +129,26 @@ pub fn parse(text: &str) -> Result<Diagram> {
         if typ == "n8n-nodes-base.stickyNote" {
             continue;
         }
-        let tagged = n["notes"].as_str().and_then(|s| s.strip_prefix("bpmn:")).and_then(|s| s.split_once(':')).and_then(|(k, id)| Some((Kind::from_tag(k)?, id.to_string())));
-        let (kind, id) = tagged.unwrap_or_else(|| {
+        let mut node = n["notes"].as_str().and_then(read_note).unwrap_or_else(|| {
             foreign = true;
-            (kind_of_foreign(typ), format!("Node_{}", i + 1))
+            Node::new(format!("Node_{}", i + 1), kind_of_foreign(typ), "")
         });
-        let pos = |j: usize| n["position"][j].as_f64();
-        id_of.insert(name.clone(), id.clone());
-        d.nodes.push(Node { id, kind, name, x: pos(0), y: pos(1) });
+        node.name = name.clone();
+        (node.x, node.y) = (n["position"][0].as_f64(), n["position"][1].as_f64());
+        // Recreate the pools and lanes the notes name; their names did not travel.
+        if let Some(l) = &node.lane
+            && d.lane(l).is_none()
+        {
+            let pool = node.pool.clone().unwrap_or_else(|| "Participant_1".into());
+            d.lanes.push(crate::Lane { id: l.clone(), name: l.clone(), pool });
+        }
+        for p in node.pool.iter().chain(d.lanes.iter().filter(|x| Some(&x.id) == node.lane.as_ref()).map(|x| &x.pool)) {
+            if d.pool(p).is_none() {
+                d.pools.push(crate::Pool { id: p.clone(), name: p.clone() });
+            }
+        }
+        id_of.insert(name, node.id.clone());
+        d.nodes.push(node);
     }
     let Some(conns) = v["connections"].as_object() else { return Ok(d) };
     for (from, c) in conns {
@@ -132,7 +172,7 @@ pub fn parse(text: &str) -> Result<Diagram> {
         let sinks: Vec<String> = d.nodes.iter().filter(|n| !d.flows.iter().any(|f| f.source == n.id)).map(|n| n.id.clone()).collect();
         if !sinks.is_empty() {
             let id = d.fresh_id("EndEvent");
-            d.nodes.push(Node { id: id.clone(), kind: Kind::EndEvent, name: "End".into(), x: None, y: None });
+            d.nodes.push(Node::new(id.clone(), Kind::EndEvent, "End"));
             for s in sinks {
                 d.add_flow(&s, &id, "")?;
             }
@@ -163,7 +203,7 @@ mod tests {
     fn wide_gateway_becomes_switch_with_one_output_per_branch() {
         let mut d = crate::tests::sample();
         let gw = "gw";
-        d.nodes.push(Node { id: "third".into(), kind: Kind::Task, name: "Third".into(), x: None, y: None });
+        d.nodes.push(Node::new("third", Kind::Task, "Third"));
         d.add_flow(gw, "third", "").unwrap();
         let v: Value = serde_json::from_str(&write(&d)).unwrap();
         let sw = v["nodes"].as_array().unwrap().iter().find(|n| n["type"] == "n8n-nodes-base.switch").unwrap();

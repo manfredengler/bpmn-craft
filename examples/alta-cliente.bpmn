@@ -1,0 +1,115 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" id="Definitions_1" name="Alta de cliente" targetNamespace="https://github.com/bpmn-craft" exporter="bpmn-craft" exporterVersion="0.1.0">
+  <bpmn:collaboration id="Collaboration_1">
+    <bpmn:participant id="empresa" name="Empresa" processRef="Process_empresa" />
+    <bpmn:participant id="cliente" name="Cliente" processRef="Process_cliente" />
+    <bpmn:messageFlow id="m1" name="Formulario" sourceRef="cliente" targetRef="s" />
+    <bpmn:messageFlow id="m2" name="Correo" sourceRef="bien" targetRef="cliente" />
+    <bpmn:messageFlow id="m3" name="Aviso" sourceRef="rech" targetRef="cliente" />
+  </bpmn:collaboration>
+  <bpmn:process id="Process_empresa" name="Empresa" isExecutable="false">
+    <bpmn:laneSet id="LaneSet_empresa">
+      <bpmn:lane id="ventas" name="Ventas">
+        <bpmn:flowNodeRef>s</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>rev</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>ok</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>rech</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>e1</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="ops" name="Operaciones">
+        <bpmn:flowNodeRef>reg</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>bien</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>e2</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:startEvent id="s" name="Solicitud recibida">
+      <bpmn:outgoing>f1</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:userTask id="rev" name="Revisar solicitud">
+      <bpmn:incoming>f1</bpmn:incoming>
+      <bpmn:outgoing>f2</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:exclusiveGateway id="ok" name="¿Aprobada?">
+      <bpmn:incoming>f2</bpmn:incoming>
+      <bpmn:outgoing>f3</bpmn:outgoing>
+      <bpmn:outgoing>f4</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:sendTask id="rech" name="Notificar rechazo">
+      <bpmn:incoming>f4</bpmn:incoming>
+      <bpmn:outgoing>f5</bpmn:outgoing>
+    </bpmn:sendTask>
+    <bpmn:endEvent id="e1" name="Rechazada">
+      <bpmn:incoming>f5</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:subProcess id="reg" name="Registrar cliente">
+      <bpmn:incoming>f3</bpmn:incoming>
+      <bpmn:outgoing>f6</bpmn:outgoing>
+      <bpmn:startEvent id="rs" name="">
+        <bpmn:outgoing>i1</bpmn:outgoing>
+      </bpmn:startEvent>
+      <bpmn:serviceTask id="crm" name="Crear en CRM">
+        <bpmn:incoming>i1</bpmn:incoming>
+        <bpmn:outgoing>i2</bpmn:outgoing>
+      </bpmn:serviceTask>
+      <bpmn:serviceTask id="cta" name="Abrir cuenta">
+        <bpmn:incoming>i2</bpmn:incoming>
+        <bpmn:outgoing>i3</bpmn:outgoing>
+      </bpmn:serviceTask>
+      <bpmn:endEvent id="re" name="">
+        <bpmn:incoming>i3</bpmn:incoming>
+      </bpmn:endEvent>
+      <bpmn:sequenceFlow id="i1" name="" sourceRef="rs" targetRef="crm" />
+      <bpmn:sequenceFlow id="i2" name="" sourceRef="crm" targetRef="cta" />
+      <bpmn:sequenceFlow id="i3" name="" sourceRef="cta" targetRef="re" />
+    </bpmn:subProcess>
+    <bpmn:sendTask id="bien" name="Enviar bienvenida">
+      <bpmn:incoming>f6</bpmn:incoming>
+      <bpmn:outgoing>f7</bpmn:outgoing>
+    </bpmn:sendTask>
+    <bpmn:endEvent id="e2" name="Cliente activo">
+      <bpmn:incoming>f7</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="f1" name="" sourceRef="s" targetRef="rev" />
+    <bpmn:sequenceFlow id="f2" name="" sourceRef="rev" targetRef="ok" />
+    <bpmn:sequenceFlow id="f3" name="sí" sourceRef="ok" targetRef="reg" />
+    <bpmn:sequenceFlow id="f4" name="no" sourceRef="ok" targetRef="rech" />
+    <bpmn:sequenceFlow id="f5" name="" sourceRef="rech" targetRef="e1" />
+    <bpmn:sequenceFlow id="f6" name="" sourceRef="reg" targetRef="bien" />
+    <bpmn:sequenceFlow id="f7" name="" sourceRef="bien" targetRef="e2" />
+  </bpmn:process>
+  <bpmn:process id="Process_cliente" name="Cliente" isExecutable="false">
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="BPMNDiagram_1">
+    <bpmndi:BPMNPlane id="BPMNPlane_1" bpmnElement="Collaboration_1">
+      <bpmndi:BPMNShape id="empresa_di" bpmnElement="empresa" isHorizontal="true"><dc:Bounds x="100" y="70" width="1154" height="328" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="cliente_di" bpmnElement="cliente" isHorizontal="true"><dc:Bounds x="130" y="438" width="1124" height="120" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="ventas_di" bpmnElement="ventas" isHorizontal="true"><dc:Bounds x="130" y="70" width="1124" height="140" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="ops_di" bpmnElement="ops" isHorizontal="true"><dc:Bounds x="130" y="210" width="1124" height="188" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="s_di" bpmnElement="s"><dc:Bounds x="190" y="122" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="rev_di" bpmnElement="rev"><dc:Bounds x="276" y="100" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="ok_di" bpmnElement="ok"><dc:Bounds x="426" y="115" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="rech_di" bpmnElement="rech"><dc:Bounds x="707" y="100" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="e1_di" bpmnElement="e1"><dc:Bounds x="1070" y="122" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="reg_di" bpmnElement="reg" isExpanded="true"><dc:Bounds x="526" y="240" width="462" height="128" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="rs_di" bpmnElement="rs"><dc:Bounds x="546" y="290" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="crm_di" bpmnElement="crm"><dc:Bounds x="632" y="268" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="cta_di" bpmnElement="cta"><dc:Bounds x="782" y="268" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="re_di" bpmnElement="re"><dc:Bounds x="932" y="290" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="bien_di" bpmnElement="bien"><dc:Bounds x="1038" y="264" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="e2_di" bpmnElement="e2"><dc:Bounds x="1188" y="286" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="m1_di" bpmnElement="m1"><di:waypoint x="208" y="438" /><di:waypoint x="208" y="158" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="m2_di" bpmnElement="m2"><di:waypoint x="1088" y="344" /><di:waypoint x="1088" y="438" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="m3_di" bpmnElement="m3"><di:waypoint x="757" y="180" /><di:waypoint x="757" y="438" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="i1_di" bpmnElement="i1"><di:waypoint x="582" y="308" /><di:waypoint x="632" y="308" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="i2_di" bpmnElement="i2"><di:waypoint x="732" y="308" /><di:waypoint x="782" y="308" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="i3_di" bpmnElement="i3"><di:waypoint x="882" y="308" /><di:waypoint x="932" y="308" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f1_di" bpmnElement="f1"><di:waypoint x="226" y="140" /><di:waypoint x="276" y="140" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f2_di" bpmnElement="f2"><di:waypoint x="376" y="140" /><di:waypoint x="426" y="140" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f3_di" bpmnElement="f3"><di:waypoint x="476" y="140" /><di:waypoint x="501" y="140" /><di:waypoint x="501" y="304" /><di:waypoint x="526" y="304" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f4_di" bpmnElement="f4"><di:waypoint x="476" y="140" /><di:waypoint x="707" y="140" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f5_di" bpmnElement="f5"><di:waypoint x="807" y="140" /><di:waypoint x="1070" y="140" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f6_di" bpmnElement="f6"><di:waypoint x="988" y="304" /><di:waypoint x="1038" y="304" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f7_di" bpmnElement="f7"><di:waypoint x="1138" y="304" /><di:waypoint x="1188" y="304" /></bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>
