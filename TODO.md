@@ -6,11 +6,11 @@ Lista viva. Cada punto puede convertirse en un issue; si te interesa uno, coment
 
 ### Próxima versión (0.2)
 
-- [ ] Instaladores: `.dmg` (macOS), `.msi` (Windows), `.deb` y AppImage (Linux), generados por CI.
-- [ ] CI en GitHub Actions: `cargo test`, `clippy` y `cargo deny` (licencias) en las tres plataformas.
-- [ ] Mensajes de validación en español (y en inglés como opción).
-- [ ] Tipos de evento: timer, mensaje, señal, error, condicional y terminación, en el modelo, los formatos y el editor.
-- [ ] Verificar los emoji de los marcadores en Windows y Linux.
+- [ ] Instaladores: `.dmg` (macOS), `.msi` (Windows), `.deb` y AppImage (Linux), generados por CI. ([#11](https://github.com/manfredengler/bpmn-craft/issues/11))
+- [ ] CI en GitHub Actions: `cargo test`, `clippy` y `cargo deny` (licencias) en las tres plataformas. ([#12](https://github.com/manfredengler/bpmn-craft/issues/12))
+- [ ] Mensajes de validación en español (y en inglés como opción). ([#13](https://github.com/manfredengler/bpmn-craft/issues/13))
+- [ ] Tipos de evento: timer, mensaje, señal, error, condicional y terminación, en el modelo, los formatos y el editor. ([#14](https://github.com/manfredengler/bpmn-craft/issues/14))
+- [ ] Verificar los emoji de los marcadores en Windows y Linux. ([#15](https://github.com/manfredengler/bpmn-craft/issues/15))
 
 ### Después
 
@@ -27,13 +27,13 @@ Todavía no hay decisión. Cada idea lista las preguntas abiertas; la discusión
 
 | Idea | Preguntas abiertas |
 |---|---|
-| **Lucidchart** | ¿Export a `.vsdx` (Lucid lo importa) o a su Standard Import (`.lucid`, JSON) por API? ¿Hace falta import, o basta con export? |
-| **Miro** | Su REST API v2 crea shapes y connectors con el token del usuario. ¿Vale la pena sin un formato de archivo, solo vía API? ¿Cómo se guarda el token de forma segura? |
-| **Appian** | Los process models viajan en paquetes propietarios (zip + XML). ¿Hay documentación pública suficiente, o la vía sigue siendo BPMN 2.0? |
-| **Colaboración en tiempo real** | CRDT (`yrs`) sobre WebSocket, con el mismo registro de tools. ¿Servidor propio, o sincronizar a través de git? ¿Cómo convive con la edición de agentes? |
-| **Plugins** | Servidores MCP externos que agregan formatos o tools sin recompilar. ¿O basta con un módulo por formato y PRs? |
-| **Otros motores de automatización** | Node-RED, Activepieces y Windmill tienen JSON abierto y se mapean igual que n8n. ¿Cuál se pide más? |
-| **Ejecutar el BPMN** | Integración con Flowable u Operaton (open source) para desplegar desde la CLI. ¿Está dentro del alcance de un modelador? |
-| **Versión web** | egui compila a WebAssembly. ¿Un editor en el navegador sin instalar nada aporta lo suficiente? |
-| **Diff visual** | Mostrar qué cambió entre dos versiones de un diagrama (útil con git y con agentes). |
-| **Generar desde texto o imagen** | Tool MCP que reciba una descripción o una foto de una pizarra y proponga el diagrama. ¿Se deja al agente o se agrega una tool? |
+| **Lucidchart** ([#1](https://github.com/manfredengler/bpmn-craft/issues/1)) | ¿Export a `.vsdx` (Lucid lo importa) o a su Standard Import (`.lucid`, JSON) por API? ¿Hace falta import, o basta con export? |
+| **Miro** ([#2](https://github.com/manfredengler/bpmn-craft/issues/2)) | Su REST API v2 crea shapes y connectors con el token del usuario. ¿Vale la pena sin un formato de archivo, solo vía API? ¿Cómo se guarda el token de forma segura? |
+| **Appian** ([#3](https://github.com/manfredengler/bpmn-craft/issues/3)) | Los process models viajan en paquetes propietarios (zip + XML). ¿Hay documentación pública suficiente, o la vía sigue siendo BPMN 2.0? |
+| **Colaboración en tiempo real** ([#5](https://github.com/manfredengler/bpmn-craft/issues/5)) | CRDT (`yrs`) sobre WebSocket, con el mismo registro de tools. ¿Servidor propio, o sincronizar a través de git? ¿Cómo convive con la edición de agentes? |
+| **Plugins** ([#6](https://github.com/manfredengler/bpmn-craft/issues/6)) | Servidores MCP externos que agregan formatos o tools sin recompilar. ¿O basta con un módulo por formato y PRs? |
+| **Otros motores de automatización** ([#4](https://github.com/manfredengler/bpmn-craft/issues/4)) | Node-RED, Activepieces y Windmill tienen JSON abierto y se mapean igual que n8n. ¿Cuál se pide más? |
+| **Ejecutar el BPMN** ([#7](https://github.com/manfredengler/bpmn-craft/issues/7)) | Integración con Flowable u Operaton (open source) para desplegar desde la CLI. ¿Está dentro del alcance de un modelador? |
+| **Versión web** ([#8](https://github.com/manfredengler/bpmn-craft/issues/8)) | egui compila a WebAssembly. ¿Un editor en el navegador sin instalar nada aporta lo suficiente? |
+| **Diff visual** ([#9](https://github.com/manfredengler/bpmn-craft/issues/9)) | Mostrar qué cambió entre dos versiones de un diagrama (útil con git y con agentes). |
+| **Generar desde texto o imagen** ([#10](https://github.com/manfredengler/bpmn-craft/issues/10)) | Tool MCP que reciba una descripción o una foto de una pizarra y proponga el diagrama. ¿Se deja al agente o se agrega una tool? |
