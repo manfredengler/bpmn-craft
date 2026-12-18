@@ -2,7 +2,7 @@
 //! The MCP server lists `specs()` and dispatches `call`; the CLI does the same by name.
 //! To add a tool: one entry in `specs()` and one arm in `call`.
 
-use crate::{Diagram, Kind, Lang, TimeKind, Trigger};
+use crate::{Diagram, Kind, Lang, Repeat, TimeKind, Trigger};
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
@@ -29,13 +29,28 @@ fn kind_prop() -> Value {
 fn event_prop() -> Value {
     let mut tags: Vec<&str> = Trigger::ALL.iter().map(|t| t.tag()).collect();
     tags.push("");
-    json!({"type": "string", "enum": tags, "description": "events only: start/catch take message, timer, signal, conditional; throw takes message, signal; end takes message, signal, error, terminate. Empty string clears it."})
+    json!({"type": "string", "enum": tags, "description": "events only. startEvent: message, timer, signal, conditional, multiple, parallelMultiple (inside an eventSubProcess also error, escalation, compensate). intermediateCatchEvent: message, timer, signal, conditional, link, multiple, parallelMultiple. intermediateThrowEvent: message, signal, escalation, compensate, link, multiple. boundaryEvent: all but terminate and link. endEvent: message, signal, error, escalation, compensate, cancel (inside a transaction), multiple, terminate. A link throw jumps to the link catch with the same name. Empty string clears it."})
 }
 
 fn expr_props() -> Value {
     json!({
         "expr": {"type": "string", "description": "timer events: the time, ISO 8601 (PT15M, 2026-12-31T09:00:00Z, R3/PT1H) or cron; conditional events: the condition. Empty string clears it."},
         "time": {"type": "string", "enum": ["duration", "date", "cycle"], "description": "timer events: what `expr` is; guessed from it when left out"}
+    })
+}
+
+fn detail_props() -> Value {
+    json!({
+        "attached": {"type": "string", "description": "boundaryEvent: id of the activity it sits on (required for a new one, instead of `after`)"},
+        "interrupting": {"type": "boolean", "description": "boundaryEvent, or the startEvent of an eventSubProcess: false lets the activity or process go on (dashed). Default true."},
+        "parts": {"type": "array", "items": {"type": "string"}, "description": "multiple and parallelMultiple events: two or more triggers they are made of, e.g. [\"message\", \"timer\"]"},
+        "repeat": {"type": "string", "enum": ["loop", "parallel", "sequential", ""], "description": "activities: loop, or multi-instance in parallel or in sequence. Empty string clears it."},
+        "compensation": {"type": "boolean", "description": "activities: undoes another one; reached by an association from a compensate boundary event, not by sequence flows"},
+        "collection": {"type": "boolean", "description": "dataObjectReference: a list of items"},
+        "x": {"type": "number", "description": "group: left edge (groups are drawn around nodes, not laid out)"},
+        "y": {"type": "number", "description": "group: top edge"},
+        "w": {"type": "number", "description": "group: width"},
+        "h": {"type": "number", "description": "group: height"}
     })
 }
 
@@ -53,7 +68,7 @@ pub fn specs() -> Vec<Spec> {
         },
         Spec {
             name: "diagram_get",
-            description: "Read a diagram as JSON: pools, lanes (id, name, pool, parent), nodes (id, kind, name, x, y, pool, lane, parent, event, expr, time) and flows (id, source, target, name, message, association, condition).",
+            description: "Read a diagram as JSON: pools, lanes (id, name, pool, parent), nodes (id, kind, name, x, y, pool, lane, parent, event, expr, time, parts, attached, interrupting, repeat, compensation, collection, w, h) and flows (id, source, target, name, message, association, condition, default).",
             read_only: true,
             schema: || obj(json!({"path": path_prop()}), &["path"]),
         },
@@ -63,30 +78,27 @@ pub fn specs() -> Vec<Spec> {
             read_only: false,
             schema: || {
                 obj(
-                    json!({"path": path_prop(), "diagram": {"type": "object", "description": "{name, pools?:[{id, name}], lanes?:[{id, name, pool, parent?}], nodes:[{id, kind, name, event?, expr?, time?, x?, y?, lane?, pool?, parent?}], flows:[{id, source, target, name?, message?, association?, condition?}]}. A node's `parent` is the id of the subProcess it sits in, a lane's the lane it is nested in; a lane implies its pool. `event` (timer, message, signal, error, conditional, terminate) refines an event, `expr` holds a timer's time or a condition. Data objects, data stores and text annotations link to nodes with `association: true` flows."}, "lang": lang_prop()}),
+                    json!({"path": path_prop(), "diagram": {"type": "object", "description": "{name, pools?:[{id, name}], lanes?:[{id, name, pool, parent?}], nodes:[{id, kind, name, event?, expr?, time?, x?, y?, lane?, pool?, parent?}], flows:[{id, source, target, name?, message?, association?, condition?}]}. A node's `parent` is the id of the subProcess it sits in, a lane's the lane it is nested in; a lane implies its pool. `event` refines an event (see node_add), `expr` holds a timer's time or a condition, `parts` a multiple event's triggers. A boundaryEvent has `attached` (its activity) and optionally `interrupting: false`. Activities take `repeat` (loop, parallel, sequential) and `compensation`. Data objects, data stores, text annotations and groups link to nodes with `association: true` flows; a sequence flow may be `default`."}, "lang": lang_prop()}),
                     &["path", "diagram"],
                 )
             },
         },
         Spec {
             name: "node_add",
-            description: "Add a node. With `after`, it is connected from that node, placed to its right and put in the same lane and subprocess; `container` overrides where it goes. A data object, data store or text annotation added `after` a node is linked to it by an association.",
+            description: "Add a node. With `after`, it is connected from that node, placed to its right and put in the same lane and subprocess; `container` overrides where it goes. A data object, data store or text annotation added `after` a node is linked to it by an association. A boundaryEvent needs `attached` (its activity) and an `event`; connect its exception path with flow_add from it.",
             read_only: false,
             schema: || {
-                let mut props = json!({"path": path_prop(), "kind": kind_prop(), "name": {"type": "string"}, "id": {"type": "string"}, "after": {"type": "string", "description": "id of the node to connect from"}, "label": {"type": "string", "description": "name of the flow from `after`"}, "container": container_prop(), "event": event_prop()});
-                merge(&mut props, expr_props());
-                obj(props, &["path", "kind"])
+                node_schema(
+                    json!({"after": {"type": "string", "description": "id of the node to connect from"}, "label": {"type": "string", "description": "name of the flow from `after`"}}),
+                    &["path", "kind"],
+                )
             },
         },
         Spec {
             name: "node_update",
-            description: "Rename a node, change its kind, event trigger or expression (a timer's time, a condition), or move it into a lane, pool or subprocess (`container`; empty string takes it out of all).",
+            description: "Rename a node, change its kind, event trigger, expression (a timer's time, a condition), markers (repeat, compensation, collection), boundary details (attached, interrupting) or multiple parts, or move it into a lane, pool or subprocess (`container`; empty string takes it out of all).",
             read_only: false,
-            schema: || {
-                let mut props = json!({"path": path_prop(), "id": {"type": "string"}, "name": {"type": "string"}, "kind": kind_prop(), "container": container_prop(), "event": event_prop()});
-                merge(&mut props, expr_props());
-                obj(props, &["path", "id"])
-            },
+            schema: || node_schema(json!({}), &["path", "id"]),
         },
         Spec {
             name: "node_remove",
@@ -100,18 +112,18 @@ pub fn specs() -> Vec<Spec> {
             read_only: false,
             schema: || {
                 obj(
-                    json!({"path": path_prop(), "source": {"type": "string"}, "target": {"type": "string"}, "name": {"type": "string"}, "message": {"type": "boolean"}, "condition": condition_prop()}),
+                    json!({"path": path_prop(), "source": {"type": "string"}, "target": {"type": "string"}, "name": {"type": "string"}, "message": {"type": "boolean"}, "condition": condition_prop(), "default": default_prop()}),
                     &["path", "source", "target"],
                 )
             },
         },
         Spec {
             name: "flow_update",
-            description: "Rename a flow or set a sequence flow's condition expression.",
+            description: "Rename a flow, set a sequence flow's condition expression, or make it its source's default flow.",
             read_only: false,
             schema: || {
                 obj(
-                    json!({"path": path_prop(), "id": {"type": "string"}, "name": {"type": "string"}, "condition": condition_prop()}),
+                    json!({"path": path_prop(), "id": {"type": "string"}, "name": {"type": "string"}, "condition": condition_prop(), "default": default_prop()}),
                     &["path", "id"],
                 )
             },
@@ -187,6 +199,19 @@ fn condition_prop() -> Value {
     json!({"type": "string", "description": "sequence flows: condition expression, e.g. ${amount > 1000}. Empty string clears it."})
 }
 
+/// node_add and node_update: what any node takes, plus `more`.
+fn node_schema(more: Value, required: &[&str]) -> Value {
+    let mut props = json!({"path": path_prop(), "kind": kind_prop(), "name": {"type": "string"}, "id": {"type": "string"}, "container": container_prop(), "event": event_prop()});
+    merge(&mut props, more);
+    merge(&mut props, expr_props());
+    merge(&mut props, detail_props());
+    obj(props, required)
+}
+
+fn default_prop() -> Value {
+    json!({"type": "boolean", "description": "the flow taken when no other condition holds, out of an activity or an exclusive, inclusive or complex gateway (one per source; it has no condition)"})
+}
+
 fn merge(into: &mut Value, more: Value) {
     if let (Some(a), Value::Object(b)) = (into.as_object_mut(), more) {
         a.extend(b);
@@ -236,6 +261,70 @@ fn set_expr(d: &mut Diagram, id: &str, a: &Value) -> Result<()> {
     }
 }
 
+/// Applies `attached`, `interrupting`, `parts`, `repeat`, `compensation`, `collection` and a
+/// group's `x`, `y`, `w`, `h` when given.
+fn set_details(d: &mut Diagram, id: &str, a: &Value) -> Result<()> {
+    if let Some(h) = s(a, "attached") {
+        d.attach(id, h)?;
+    }
+    if let Some(parts) = a["parts"].as_array() {
+        let parts: Vec<Trigger> = parts
+            .iter()
+            .map(|p| p.as_str().and_then(Trigger::from_tag).with_context(|| format!("unknown part {p}")))
+            .collect::<Result<_>>()?;
+        d.set_parts(id, &parts)?;
+    }
+    let kind = d.node(id).with_context(|| format!("no node `{id}`"))?.kind;
+    let repeat = match a["repeat"].as_str() {
+        None => None,
+        Some("") => Some(None),
+        Some(r) => Some(Some(Repeat::from_tag(r).with_context(|| format!("unknown repeat `{r}`: loop, parallel or sequential"))?)),
+    };
+    let marker = repeat.is_some_and(|r| r.is_some()) || a["compensation"].as_bool() == Some(true);
+    if marker && !kind.is_activity() {
+        bail!("`{id}` is not an activity: only activities take loop and compensation markers");
+    }
+    if a["collection"].as_bool() == Some(true) && kind != Kind::DataObject {
+        bail!("only a dataObjectReference can be a collection");
+    }
+    let n = d.nodes.iter_mut().find(|n| n.id == id).expect("checked above");
+    if let Some(i) = a["interrupting"].as_bool() {
+        n.interrupting = i;
+    }
+    if let Some(r) = repeat {
+        n.repeat = r;
+    }
+    if let Some(c) = a["compensation"].as_bool() {
+        n.compensation = c;
+    }
+    if let Some(c) = a["collection"].as_bool() {
+        n.collection = c;
+    }
+    if kind == Kind::Group {
+        (n.x, n.y) = (a["x"].as_f64().or(n.x), a["y"].as_f64().or(n.y));
+        (n.w, n.h) = (a["w"].as_f64().or(n.w), a["h"].as_f64().or(n.h));
+    }
+    Ok(())
+}
+
+fn node_add(d: &mut Diagram, a: &Value) -> Result<Value> {
+    let k = kind(a)?.context("missing `kind`")?;
+    let after = s(a, "after").map(|prev| (prev, s(a, "label").unwrap_or_default()));
+    if k == Kind::BoundaryEvent && (after.is_some() || s(a, "attached").is_none()) {
+        bail!("a boundaryEvent goes on an activity: give `attached`, not `after`");
+    }
+    let id = d.add_node(k, s(a, "name").unwrap_or_default(), s(a, "id"), after)?;
+    if let Some(t) = event(a)? {
+        d.set_event(&id, t)?;
+    }
+    set_expr(d, &id, a)?;
+    if let Some(c) = a["container"].as_str() {
+        d.place_in(&id, Some(c).filter(|c| !c.is_empty()))?;
+    }
+    set_details(d, &id, a)?;
+    Ok(json!({"id": id}))
+}
+
 fn lang(a: &Value) -> Lang {
     if s(a, "lang") == Some("en") { Lang::En } else { Lang::Es }
 }
@@ -268,19 +357,7 @@ pub fn call(root: &Root, name: &str, a: &Value) -> Result<Value> {
             if !p.exists() {
                 crate::save(&p, &Diagram::default())?;
             }
-            edit(&p, |d| {
-                let k = kind(a)?.context("missing `kind`")?;
-                let after = s(a, "after").map(|prev| (prev, s(a, "label").unwrap_or_default()));
-                let id = d.add_node(k, s(a, "name").unwrap_or_default(), s(a, "id"), after)?;
-                if let Some(t) = event(a)? {
-                    d.set_event(&id, t)?;
-                }
-                set_expr(d, &id, a)?;
-                if let Some(c) = a["container"].as_str() {
-                    d.place_in(&id, Some(c).filter(|c| !c.is_empty()))?;
-                }
-                Ok(json!({"id": id}))
-            })
+            edit(&p, |d| node_add(d, a))
         }
         "node_update" => edit(&path()?, |d| {
             let id = need(a, "id")?;
@@ -292,6 +369,7 @@ pub fn call(root: &Root, name: &str, a: &Value) -> Result<Value> {
             if let Some(c) = a["container"].as_str() {
                 d.place_in(id, Some(c).filter(|c| !c.is_empty()))?;
             }
+            set_details(d, id, a)?;
             Ok(json!({"id": id}))
         }),
         "node_remove" => edit(&path()?, |d| {
@@ -305,6 +383,9 @@ pub fn call(root: &Root, name: &str, a: &Value) -> Result<Value> {
             if let Some(c) = s(a, "condition") {
                 d.set_condition(&id, c)?;
             }
+            if let Some(def) = a["default"].as_bool() {
+                d.set_default(&id, def)?;
+            }
             Ok(json!({"id": id}))
         }),
         "flow_update" => edit(&path()?, |d| {
@@ -315,6 +396,9 @@ pub fn call(root: &Root, name: &str, a: &Value) -> Result<Value> {
             }
             if let Some(c) = a["condition"].as_str() {
                 d.set_condition(id, c)?;
+            }
+            if let Some(def) = a["default"].as_bool() {
+                d.set_default(id, def)?;
             }
             Ok(json!({"id": id}))
         }),

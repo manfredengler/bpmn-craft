@@ -1,0 +1,968 @@
+{
+  "connections": {
+    "2 h": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Avisar demora",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "7 días": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Escalar",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "A revisión 2": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Revisar pedido",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Atender escalamiento": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Avisos enviados",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Avisar demora": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Aviso enviado",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Calcular envío": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Esperar lo esencial",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Cancelado": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Revertir",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Cliente cancela": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Registrar cancelación",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Cobrar": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "te",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Confirmaciones": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "eb",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Despachar": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Confirmaciones",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Escalado": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Atender escalamiento",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Escalar": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Cerrado sin entrega",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Esperar lo esencial": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Pedido listo",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Facturar": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Esperar lo esencial",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Pago rechazado": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Pedido anulado",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Pedido listo": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Despachar",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Pedido por canal o fecha": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Revisar pedido",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Pedido recibido": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Revisar pedido",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Pedir datos": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "A revisión",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Preparar envío": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Esperar lo esencial",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Recibir confirmación": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Entregado",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Registrar cancelación": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Cancelación avisada",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Reservar stock": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "¿Hay stock?",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Reservar y cobrar": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "pg",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Revisar pedido": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "¿Completo?",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Validar pago": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Reservar y cobrar",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "eb": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Recibir confirmación",
+            "type": "main"
+          },
+          {
+            "index": 0,
+            "node": "7 días",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "pg": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Facturar",
+            "type": "main"
+          },
+          {
+            "index": 0,
+            "node": "Calcular envío",
+            "type": "main"
+          },
+          {
+            "index": 0,
+            "node": "Preparar envío",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "ts": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Reservar stock",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "¿Completo?": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Validar pago",
+            "type": "main"
+          }
+        ],
+        [
+          {
+            "index": 0,
+            "node": "Pedir datos",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "¿Hay stock?": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Cobrar",
+            "type": "main"
+          }
+        ],
+        [
+          {
+            "index": 0,
+            "node": "Sin stock",
+            "type": "main"
+          }
+        ]
+      ]
+    }
+  },
+  "name": "Catálogo BPMN 2.0",
+  "nodes": [
+    {
+      "id": "bpmn-s1",
+      "name": "Pedido recibido",
+      "notes": "bpmn:startEvent:s1 pool=empresa lane=atencion event=message",
+      "parameters": {},
+      "position": [
+        328.0,
+        122.0
+      ],
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1.0
+    },
+    {
+      "id": "bpmn-s2",
+      "name": "Pedido por canal o fecha",
+      "notes": "bpmn:startEvent:s2 pool=empresa lane=atencion event=multiple parts=message,timer",
+      "parameters": {},
+      "position": [
+        328.0,
+        242.0
+      ],
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1.0
+    },
+    {
+      "id": "bpmn-t1",
+      "name": "Revisar pedido",
+      "notes": "bpmn:userTask:t1 pool=empresa lane=atencion",
+      "parameters": {},
+      "position": [
+        677.0,
+        100.0
+      ],
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1.0
+    },
+    {
+      "id": "bpmn-g1",
+      "name": "¿Completo?",
+      "notes": "bpmn:inclusiveGateway:g1 pool=empresa lane=atencion",
+      "parameters": {},
+      "position": [
+        952.0,
+        115.0
+      ],
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.0
+    },
+    {
+      "id": "bpmn-t3",
+      "name": "Pedir datos",
+      "notes": "bpmn:manualTask:t3 pool=empresa lane=atencion",
+      "parameters": {},
+      "position": [
+        1052.0,
+        100.0
+      ],
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1.0
+    },
+    {
+      "id": "bpmn-lt",
+      "name": "A revisión",
+      "notes": "bpmn:intermediateThrowEvent:lt pool=empresa lane=atencion event=link",
+      "parameters": {},
+      "position": [
+        1497.0,
+        122.0
+      ],
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1.0
+    },
+    {
+      "id": "bpmn-lc",
+      "name": "A revisión 2",
+      "notes": "bpmn:intermediateCatchEvent:lc named=10 pool=empresa lane=atencion event=link",
+      "parameters": {},
+      "position": [
+        328.0,
+        362.0
+      ],
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1.0
+    },
+    {
+      "id": "bpmn-t2",
+      "name": "Validar pago",
+      "notes": "bpmn:serviceTask:t2 pool=empresa lane=atencion",
+      "parameters": {},
+      "position": [
+        1052.0,
+        220.0
+      ],
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1.0
+    },
+    {
+      "id": "bpmn-b1",
+      "name": "Pago rechazado",
+      "notes": "bpmn:boundaryEvent:b1 pool=empresa lane=atencion event=error attached=t2",
+      "parameters": {},
+      "position": [
+        1102.0,
+        282.0
+      ],
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1.0
+    },
+    {
+      "id": "bpmn-e2",
+      "name": "Pedido anulado",
+      "notes": "bpmn:endEvent:e2 pool=empresa lane=atencion event=error",
+      "parameters": {},
+      "position": [
+        1497.0,
+        242.0
+      ],
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1.0
+    },
+    {
+      "id": "bpmn-b2",
+      "name": "2 h",
+      "notes": "bpmn:boundaryEvent:b2 pool=empresa lane=atencion event=timer attached=t2 nonInterrupting time=timeDuration expr=PT2H",
+      "parameters": {},
+      "position": [
+        1056.0,
+        282.0
+      ],
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1.0
+    },
+    {
+      "id": "bpmn-t4",
+      "name": "Avisar demora",
+      "notes": "bpmn:sendTask:t4 pool=empresa lane=atencion",
+      "parameters": {},
+      "position": [
+        1465.0,
+        340.0
+      ],
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1.0
+    },
+    {
+      "id": "bpmn-e3",
+      "name": "Aviso enviado",
+      "notes": "bpmn:endEvent:e3 pool=empresa lane=atencion",
+      "parameters": {},
+      "position": [
+        1885.0,
+        122.0
+      ],
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1.0
+    },
+    {
+      "id": "bpmn-tx",
+      "name": "Reservar y cobrar",
+      "notes": "bpmn:transaction:tx pool=empresa lane=atencion",
+      "parameters": {},
+      "position": [
+        1202.0,
+        460.0
+      ],
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1.0
+    },
+    {
+      "id": "bpmn-ts",
+      "name": "ts",
+      "notes": "bpmn:startEvent:ts named=0 parent=tx",
+      "parameters": {},
+      "position": [
+        1254.0,
+        510.0
+      ],
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1.0
+    },
+    {
+      "id": "bpmn-r1",
+      "name": "Reservar stock",
+      "notes": "bpmn:scriptTask:r1 parent=tx repeat=parallel",
+      "parameters": {},
+      "position": [
+        1372.0,
+        488.0
+      ],
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1.0
+    },
+    {
+      "id": "bpmn-gx",
+      "name": "¿Hay stock?",
+      "notes": "bpmn:exclusiveGateway:gx parent=tx",
+      "parameters": {},
+      "position": [
+        1522.0,
+        503.0
+      ],
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.0
+    },
+    {
+      "id": "bpmn-r2",
+      "name": "Cobrar",
+      "notes": "bpmn:task:r2 parent=tx repeat=sequential",
+      "parameters": {},
+      "position": [
+        1622.0,
+        488.0
+      ],
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1.0
+    },
+    {
+      "id": "bpmn-bcomp",
+      "name": "bcomp",
+      "notes": "bpmn:boundaryEvent:bcomp named=0 parent=tx event=compensate attached=r2",
+      "parameters": {},
+      "position": [
+        1672.0,
+        550.0
+      ],
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1.0
+    },
+    {
+      "id": "bpmn-comp",
+      "name": "Devolver pago",
+      "notes": "bpmn:task:comp parent=tx compensation",
+      "parameters": {},
+      "position": [
+        1222.0,
+        608.0
+      ],
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1.0
+    },
+    {
+      "id": "bpmn-te",
+      "name": "te",
+      "notes": "bpmn:endEvent:te named=0 parent=tx",
+      "parameters": {},
+      "position": [
+        1772.0,
+        510.0
+      ],
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1.0
+    },
+    {
+      "id": "bpmn-tc",
+      "name": "Sin stock",
+      "notes": "bpmn:endEvent:tc parent=tx event=cancel",
+      "parameters": {},
+      "position": [
+        1654.0,
+        630.0
+      ],
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1.0
+    },
+    {
+      "id": "bpmn-bc",
+      "name": "Cancelado",
+      "notes": "bpmn:boundaryEvent:bc pool=empresa lane=atencion event=cancel attached=tx",
+      "parameters": {},
+      "position": [
+        1778.0,
+        690.0
+      ],
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1.0
+    },
+    {
+      "id": "bpmn-e4",
+      "name": "Revertir",
+      "notes": "bpmn:endEvent:e4 pool=empresa lane=atencion event=compensate",
+      "parameters": {},
+      "position": [
+        1885.0,
+        242.0
+      ],
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1.0
+    },
+    {
+      "id": "bpmn-pg",
+      "name": "pg",
+      "notes": "bpmn:parallelGateway:pg named=0 pool=empresa lane=operaciones",
+      "parameters": {},
+      "position": [
+        1878.0,
+        807.0
+      ],
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1.0
+    },
+    {
+      "id": "bpmn-t5",
+      "name": "Facturar",
+      "notes": "bpmn:subProcess:t5 pool=empresa lane=operaciones",
+      "parameters": {},
+      "position": [
+        1998.0,
+        792.0
+      ],
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1.0
+    },
+    {
+      "id": "bpmn-t6",
+      "name": "Calcular envío",
+      "notes": "bpmn:businessRuleTask:t6 pool=empresa lane=operaciones repeat=loop",
+      "parameters": {},
+      "position": [
+        1998.0,
+        960.0
+      ],
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1.0
+    },
+    {
+      "id": "bpmn-ah",
+      "name": "Preparar envío",
+      "notes": "bpmn:adHocSubProcess:ah pool=empresa lane=operaciones",
+      "parameters": {},
+      "position": [
+        1978.0,
+        1104.0
+      ],
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1.0
+    },
+    {
+      "id": "bpmn-a1",
+      "name": "Embalar",
+      "notes": "bpmn:task:a1 parent=ah",
+      "parameters": {},
+      "position": [
+        1998.0,
+        1132.0
+      ],
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1.0
+    },
+    {
+      "id": "bpmn-a2",
+      "name": "Etiquetar",
+      "notes": "bpmn:task:a2 parent=ah",
+      "parameters": {},
+      "position": [
+        1998.0,
+        1252.0
+      ],
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1.0
+    },
+    {
+      "id": "bpmn-cg",
+      "name": "Esperar lo esencial",
+      "notes": "bpmn:complexGateway:cg pool=empresa lane=operaciones",
+      "parameters": {},
+      "position": [
+        2168.0,
+        807.0
+      ],
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.0
+    },
+    {
+      "id": "bpmn-listo",
+      "name": "Pedido listo",
+      "notes": "bpmn:intermediateThrowEvent:listo pool=empresa lane=operaciones",
+      "parameters": {},
+      "position": [
+        2268.0,
+        814.0
+      ],
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1.0
+    },
+    {
+      "id": "bpmn-ca",
+      "name": "Despachar",
+      "notes": "bpmn:callActivity:ca pool=empresa lane=operaciones",
+      "parameters": {},
+      "position": [
+        2354.0,
+        792.0
+      ],
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1.0
+    },
+    {
+      "id": "bpmn-ipm",
+      "name": "Confirmaciones",
+      "notes": "bpmn:intermediateCatchEvent:ipm pool=empresa lane=operaciones event=parallelMultiple parts=message,signal",
+      "parameters": {},
+      "position": [
+        2504.0,
+        814.0
+      ],
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1.0
+    },
+    {
+      "id": "bpmn-eb",
+      "name": "eb",
+      "notes": "bpmn:eventBasedGateway:eb named=0 pool=empresa lane=operaciones",
+      "parameters": {},
+      "position": [
+        2590.0,
+        807.0
+      ],
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1.0
+    },
+    {
+      "id": "bpmn-rt",
+      "name": "Recibir confirmación",
+      "notes": "bpmn:receiveTask:rt pool=empresa lane=operaciones",
+      "parameters": {},
+      "position": [
+        2690.0,
+        792.0
+      ],
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1.0
+    },
+    {
+      "id": "bpmn-e1",
+      "name": "Entregado",
+      "notes": "bpmn:endEvent:e1 pool=empresa lane=operaciones event=message",
+      "parameters": {},
+      "position": [
+        2840.0,
+        814.0
+      ],
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1.0
+    },
+    {
+      "id": "bpmn-ic2",
+      "name": "7 días",
+      "notes": "bpmn:intermediateCatchEvent:ic2 pool=empresa lane=operaciones event=timer time=timeDuration expr=P7D",
+      "parameters": {},
+      "position": [
+        2722.0,
+        982.0
+      ],
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1.0
+    },
+    {
+      "id": "bpmn-th",
+      "name": "Escalar",
+      "notes": "bpmn:intermediateThrowEvent:th pool=empresa lane=operaciones event=escalation",
+      "parameters": {},
+      "position": [
+        2840.0,
+        982.0
+      ],
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1.0
+    },
+    {
+      "id": "bpmn-e5",
+      "name": "Cerrado sin entrega",
+      "notes": "bpmn:endEvent:e5 pool=empresa lane=operaciones event=terminate",
+      "parameters": {},
+      "position": [
+        2926.0,
+        814.0
+      ],
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1.0
+    },
+    {
+      "id": "bpmn-es",
+      "name": "Cancelación del cliente",
+      "notes": "bpmn:eventSubProcess:es pool=empresa lane=operaciones",
+      "parameters": {},
+      "position": [
+        190.0,
+        768.0
+      ],
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1.0
+    },
+    {
+      "id": "bpmn-es_s",
+      "name": "Cliente cancela",
+      "notes": "bpmn:startEvent:es_s parent=es event=conditional nonInterrupting time=timeDate expr=${cliente.cancela}",
+      "parameters": {},
+      "position": [
+        210.0,
+        818.0
+      ],
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1.0
+    },
+    {
+      "id": "bpmn-es_t",
+      "name": "Registrar cancelación",
+      "notes": "bpmn:task:es_t parent=es",
+      "parameters": {},
+      "position": [
+        296.0,
+        796.0
+      ],
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1.0
+    },
+    {
+      "id": "bpmn-es_e",
+      "name": "Cancelación avisada",
+      "notes": "bpmn:endEvent:es_e parent=es event=signal",
+      "parameters": {},
+      "position": [
+        446.0,
+        818.0
+      ],
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1.0
+    },
+    {
+      "id": "bpmn-es2",
+      "name": "Escalamiento",
+      "notes": "bpmn:eventSubProcess:es2 pool=empresa lane=operaciones",
+      "parameters": {},
+      "position": [
+        190.0,
+        936.0
+      ],
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1.0
+    },
+    {
+      "id": "bpmn-es2_s",
+      "name": "Escalado",
+      "notes": "bpmn:startEvent:es2_s parent=es2 event=escalation",
+      "parameters": {},
+      "position": [
+        210.0,
+        986.0
+      ],
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1.0
+    },
+    {
+      "id": "bpmn-es2_t",
+      "name": "Atender escalamiento",
+      "notes": "bpmn:userTask:es2_t parent=es2",
+      "parameters": {},
+      "position": [
+        296.0,
+        964.0
+      ],
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1.0
+    },
+    {
+      "id": "bpmn-es2_e",
+      "name": "Avisos enviados",
+      "notes": "bpmn:endEvent:es2_e parent=es2 event=multiple parts=message,signal",
+      "parameters": {},
+      "position": [
+        446.0,
+        986.0
+      ],
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1.0
+    }
+  ],
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

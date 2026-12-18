@@ -108,10 +108,10 @@ fn kind_color(k: Kind) -> Color32 {
     match k {
         Kind::StartEvent => Color32::from_rgb(22, 163, 74),
         Kind::EndEvent => Color32::from_rgb(220, 38, 38),
-        Kind::IntermediateThrowEvent | Kind::IntermediateCatchEvent => Color32::from_rgb(217, 119, 6),
-        Kind::SubProcess | Kind::CallActivity => Color32::from_rgb(124, 58, 237),
+        Kind::IntermediateThrowEvent | Kind::IntermediateCatchEvent | Kind::BoundaryEvent => Color32::from_rgb(217, 119, 6),
+        k if k.is_subprocess() || k == Kind::CallActivity => Color32::from_rgb(124, 58, 237),
         Kind::DataObject | Kind::DataStore => Color32::from_rgb(13, 148, 136),
-        Kind::TextAnnotation => Color32::from_rgb(120, 113, 108),
+        Kind::TextAnnotation | Kind::Group => Color32::from_rgb(120, 113, 108),
         k if k.is_gateway() => Color32::from_rgb(202, 138, 4),
         _ => Color32::from_rgb(37, 99, 235),
     }
@@ -141,7 +141,7 @@ fn main() -> eframe::Result {
     )
 }
 
-#[derive(Clone, PartialEq)]
+#[derive(Clone, PartialEq, Debug)]
 enum Sel {
     None,
     Node(String),
@@ -153,7 +153,11 @@ enum Sel {
 }
 
 const PALETTE: &[(&str, &str, &[Kind])] = &[
-    ("Eventos", "Events", &[Kind::StartEvent, Kind::IntermediateThrowEvent, Kind::IntermediateCatchEvent, Kind::EndEvent]),
+    (
+        "Eventos",
+        "Events",
+        &[Kind::StartEvent, Kind::IntermediateThrowEvent, Kind::IntermediateCatchEvent, Kind::BoundaryEvent, Kind::EndEvent],
+    ),
     (
         "Actividades",
         "Activities",
@@ -168,10 +172,17 @@ const PALETTE: &[(&str, &str, &[Kind])] = &[
             Kind::BusinessRuleTask,
             Kind::CallActivity,
             Kind::SubProcess,
+            Kind::EventSubProcess,
+            Kind::Transaction,
+            Kind::AdHocSubProcess,
         ],
     ),
-    ("Compuertas", "Gateways", &[Kind::ExclusiveGateway, Kind::ParallelGateway, Kind::InclusiveGateway, Kind::EventBasedGateway]),
-    ("Datos y notas", "Data and notes", &[Kind::DataObject, Kind::DataStore, Kind::TextAnnotation]),
+    (
+        "Compuertas",
+        "Gateways",
+        &[Kind::ExclusiveGateway, Kind::ParallelGateway, Kind::InclusiveGateway, Kind::ComplexGateway, Kind::EventBasedGateway],
+    ),
+    ("Datos y notas", "Data and notes", &[Kind::DataObject, Kind::DataStore, Kind::TextAnnotation, Kind::Group]),
 ];
 
 fn kind_label(k: Kind) -> &'static str {
@@ -180,6 +191,7 @@ fn kind_label(k: Kind) -> &'static str {
         Kind::EndEvent => t("Fin", "End"),
         Kind::IntermediateThrowEvent => t("Evento intermedio (lanza)", "Intermediate event (throw)"),
         Kind::IntermediateCatchEvent => t("Evento intermedio (espera)", "Intermediate event (catch)"),
+        Kind::BoundaryEvent => t("Evento de borde", "Boundary event"),
         Kind::Task => t("Tarea", "Task"),
         Kind::UserTask => t("Tarea de usuario", "User task"),
         Kind::ServiceTask => t("Tarea de servicio", "Service task"),
@@ -190,6 +202,11 @@ fn kind_label(k: Kind) -> &'static str {
         Kind::BusinessRuleTask => t("Regla de negocio", "Business rule"),
         Kind::CallActivity => t("Llamar proceso", "Call activity"),
         Kind::SubProcess => t("Subproceso", "Subprocess"),
+        Kind::EventSubProcess => t("Subproceso de evento", "Event subprocess"),
+        Kind::Transaction => t("Transacción", "Transaction"),
+        Kind::AdHocSubProcess => t("Subproceso ad hoc", "Ad hoc subprocess"),
+        Kind::ComplexGateway => t("Compleja", "Complex"),
+        Kind::Group => t("Grupo", "Group"),
         Kind::ExclusiveGateway => t("Exclusiva (XOR)", "Exclusive (XOR)"),
         Kind::ParallelGateway => t("Paralela (AND)", "Parallel (AND)"),
         Kind::InclusiveGateway => t("Inclusiva (OR)", "Inclusive (OR)"),
@@ -197,6 +214,15 @@ fn kind_label(k: Kind) -> &'static str {
         Kind::DataObject => t("Objeto de datos", "Data object"),
         Kind::DataStore => t("Almacén de datos", "Data store"),
         Kind::TextAnnotation => t("Anotación", "Annotation"),
+    }
+}
+
+fn repeat_label(r: Option<core::Repeat>) -> &'static str {
+    match r {
+        None => t("Una vez", "Once"),
+        Some(core::Repeat::Loop) => t("Bucle (mientras se cumpla)", "Loop (while it holds)"),
+        Some(core::Repeat::Parallel) => t("Varias instancias en paralelo", "Multi-instance, parallel"),
+        Some(core::Repeat::Sequential) => t("Varias instancias en secuencia", "Multi-instance, sequential"),
     }
 }
 
@@ -218,6 +244,12 @@ fn trigger_label(trigger: Option<core::Trigger>) -> &'static str {
         Some(Error) => t("⚡ Error", "⚡ Error"),
         Some(Conditional) => t("📄 Condicional", "📄 Conditional"),
         Some(Terminate) => t("⚫ Terminación", "⚫ Terminate"),
+        Some(Escalation) => t("Escalamiento", "Escalation"),
+        Some(Compensation) => t("Compensación", "Compensation"),
+        Some(Link) => t("Enlace", "Link"),
+        Some(Cancel) => t("Cancelación", "Cancel"),
+        Some(Multiple) => t("Múltiple (cualquiera)", "Multiple (any)"),
+        Some(ParallelMultiple) => t("Múltiple en paralelo (todos)", "Parallel multiple (all)"),
     }
 }
 
@@ -461,6 +493,9 @@ impl Editor {
 
     /// Adds a node after the selected one (connected), or in the middle of the view.
     fn add(&mut self, kind: Kind, view: Rect) {
+        if kind == Kind::BoundaryEvent {
+            return self.add_boundary();
+        }
         self.snapshot();
         // New elements chain after the selected flow element; data and notes link to one too.
         let after = match &self.sel {
@@ -478,6 +513,37 @@ impl Editor {
                 self.sel = Sel::Node(id);
             }
             Err(e) => self.fail(e),
+        }
+    }
+
+    /// A boundary event on the selected activity, interrupting on a timer until changed.
+    fn add_boundary(&mut self) {
+        let host = match &self.sel {
+            Sel::Node(id) if self.doc.node(id).is_some_and(|n| n.kind.is_activity()) => id.clone(),
+            _ => {
+                self.status = (
+                    t(
+                        "Selecciona primero la actividad que lleva el evento de borde",
+                        "Select the activity the boundary event goes on first",
+                    )
+                    .into(),
+                    true,
+                );
+                return;
+            }
+        };
+        self.snapshot();
+        let r = self.doc.add_node(Kind::BoundaryEvent, "", None, None).and_then(|id| {
+            self.doc.attach(&id, &host)?;
+            self.doc.set_event(&id, Some(core::Trigger::Timer))?;
+            Ok(id)
+        });
+        match r {
+            Ok(id) => self.sel = Sel::Node(id),
+            Err(e) => {
+                self.undo.pop();
+                self.fail(e);
+            }
         }
     }
 
@@ -670,6 +736,19 @@ impl Editor {
     /// After a drag: re-home the node if it was dropped in another lane, pool or subprocess.
     fn drop_node(&mut self, id: &str, boxes: &core::geom::Containers) {
         let Some(n) = self.doc.node(id) else { return };
+        if n.kind == Kind::Group {
+            return; // drawn around nodes, in no lane
+        }
+        if let Some(host) = n.attached.as_deref().and_then(|h| self.doc.node(h)) {
+            // Back onto the nearest edge of its activity.
+            let (r, me) = (self.doc.rect(host), self.doc.rect(n));
+            let (cx, cy) = me.center();
+            let (x, y) = (cx.clamp(r.x, r.right()), cy.clamp(r.y, r.bottom()));
+            let edges = [(x - r.x, r.x, y), (r.right() - x, r.right(), y), (y - r.y, x, r.y), (r.bottom() - y, x, r.bottom())];
+            let (_, ex, ey) = edges.into_iter().fold((f64::MAX, x, y), |best, e| if e.0 < best.0 { e } else { best });
+            self.doc.translate(id, ex - cx, ey - cy);
+            return;
+        }
         let current = n.parent.clone().or_else(|| n.lane.clone()).or_else(|| n.pool.clone());
         let target = self.container_at(id, self.doc.center(n), boxes);
         if target == current || (target.is_none() && self.doc.pools.is_empty() && n.parent.is_none()) {
@@ -862,6 +941,7 @@ impl Editor {
         }
         self.event_combo(ui, id);
         self.expr_editor(ui, id);
+        self.detail_props(ui, id);
         self.container_combo(ui, id);
         if ui.button(t("Eliminar elemento", "Delete element")).on_hover_text(t("Supr / Retroceso", "Delete / Backspace")).clicked() {
             self.delete_selection();
@@ -925,6 +1005,23 @@ impl Editor {
                 .on_hover_text(t("Se guarda como conditionExpression en BPMN", "Saved as conditionExpression in BPMN"));
             if r.gained_focus() {
                 self.snapshot();
+            }
+        }
+        let src = self.doc.node(&self.doc.flows[i].source).map(|n| n.kind);
+        let can_default =
+            src.is_some_and(|k| k.is_activity() || matches!(k, Kind::ExclusiveGateway | Kind::InclusiveGateway | Kind::ComplexGateway));
+        if self.doc.flows[i].is_sequence() && can_default {
+            let mut on = self.doc.flows[i].default;
+            if ui
+                .checkbox(&mut on, t("Flujo por defecto", "Default flow"))
+                .on_hover_text(t("Se toma cuando ninguna otra condición se cumple", "Taken when no other condition holds"))
+                .changed()
+            {
+                self.snapshot();
+                if let Err(e) = self.doc.set_default(id, on) {
+                    self.undo.pop();
+                    self.fail(e);
+                }
             }
         }
         if !association {
@@ -998,11 +1095,12 @@ impl Editor {
         if !n.kind.is_event() {
             return;
         }
-        let (kind, current) = (n.kind, n.event);
+        let current = n.event;
         let mut pick = current;
         egui::ComboBox::from_label(t("Disparador", "Trigger")).selected_text(trigger_label(current)).show_ui(ui, |ui| {
             ui.selectable_value(&mut pick, None, trigger_label(None));
-            for t in core::Trigger::ALL.into_iter().filter(|t| t.fits(kind)) {
+            let n = self.doc.node(id).expect("checked above");
+            for t in core::Trigger::ALL.into_iter().filter(|t| self.doc.trigger_allowed(n, *t)) {
                 ui.selectable_value(&mut pick, Some(t), trigger_label(Some(t)));
             }
         });
@@ -1012,6 +1110,84 @@ impl Editor {
                 self.undo.pop();
                 self.fail(e);
             }
+        }
+    }
+
+    /// Boundary host, interrupting, multiple parts, loop and compensation markers, collections.
+    fn detail_props(&mut self, ui: &mut egui::Ui, id: &str) {
+        let Some(n) = self.doc.node(id).cloned() else { return };
+        let in_event_sub = n.parent.as_deref().and_then(|p| self.doc.node(p)).is_some_and(|p| p.kind == Kind::EventSubProcess);
+        let before = self.doc.clone();
+        if n.kind == Kind::BoundaryEvent {
+            let hosts: Vec<(String, String)> = self
+                .doc
+                .nodes
+                .iter()
+                .filter(|h| h.kind.is_activity())
+                .map(|h| (h.id.clone(), if h.name.is_empty() { h.id.clone() } else { h.name.clone() }))
+                .collect();
+            let mut pick = n.attached.clone().unwrap_or_default();
+            let text = hosts.iter().find(|h| h.0 == pick).map(|h| h.1.clone()).unwrap_or_default();
+            let label = ui.label(t("Sobre la actividad", "On the activity")).id;
+            egui::ComboBox::from_id_salt("host")
+                .width(ui.available_width())
+                .truncate()
+                .selected_text(text)
+                .show_ui(ui, |ui| {
+                    for (hid, name) in hosts {
+                        ui.selectable_value(&mut pick, hid, name);
+                    }
+                })
+                .response
+                .labelled_by(label);
+            if Some(&pick) != n.attached.as_ref()
+                && let Err(e) = self.doc.attach(id, &pick)
+            {
+                self.fail(e);
+            }
+        }
+        let i = self.doc.nodes.iter().position(|m| m.id == id).expect("checked above");
+        if n.kind == Kind::BoundaryEvent || (n.kind == Kind::StartEvent && in_event_sub) {
+            ui.checkbox(&mut self.doc.nodes[i].interrupting, t("Interrumpe la actividad", "Interrupts the activity")).on_hover_text(t(
+                "Apagado: la actividad sigue y se abre un camino en paralelo (borde punteado)",
+                "Off: the activity goes on and a parallel path opens (dashed border)",
+            ));
+        }
+        if n.event.is_some_and(core::Trigger::is_multiple) {
+            ui.label(t("Hecho de", "Made of"));
+            for part in core::Trigger::ALL.into_iter().filter(|p| p.fits_part(n.kind)) {
+                let mut on = n.parts.contains(&part);
+                if ui.checkbox(&mut on, trigger_label(Some(part))).changed() {
+                    let parts: Vec<core::Trigger> =
+                        core::Trigger::ALL.into_iter().filter(|p| if *p == part { on } else { n.parts.contains(p) }).collect();
+                    if let Err(e) = self.doc.set_parts(id, &parts) {
+                        self.fail(e);
+                    }
+                }
+            }
+        }
+        if n.kind.is_activity() {
+            let mut pick = n.repeat;
+            egui::ComboBox::from_label(t("Repetición", "Repeats")).selected_text(repeat_label(pick)).show_ui(ui, |ui| {
+                for r in [None, Some(core::Repeat::Loop), Some(core::Repeat::Parallel), Some(core::Repeat::Sequential)] {
+                    ui.selectable_value(&mut pick, r, repeat_label(r));
+                }
+            });
+            self.doc.nodes[i].repeat = pick;
+            ui.checkbox(&mut self.doc.nodes[i].compensation, t("Compensa a otra actividad", "Compensates another activity")).on_hover_text(
+                t(
+                    "Deshace lo que hizo otra; se une con una asociación desde un evento de compensación en su borde",
+                    "Undoes another one; linked by an association from a compensation event on its border",
+                ),
+            );
+        }
+        if n.kind == Kind::DataObject {
+            ui.checkbox(&mut self.doc.nodes[i].collection, t("Colección (lista)", "Collection (list)"));
+        }
+        if self.doc != before {
+            let after = std::mem::replace(&mut self.doc, before);
+            self.snapshot();
+            self.doc = after;
         }
     }
 
@@ -1067,7 +1243,7 @@ impl Editor {
                 options.push((Some(l.id.clone()), tf!("Carril: {} / {}", "Lane: {} / {}", shown(&p.name, &p.id), path.join(" / "))));
             }
         }
-        for s in self.doc.nodes.iter().filter(|s| s.kind == Kind::SubProcess && s.id != id) {
+        for s in self.doc.nodes.iter().filter(|s| s.kind.is_subprocess() && s.id != id) {
             options.push((Some(s.id.clone()), tf!("Subproceso: {}", "Subprocess: {}", shown(&s.name, &s.id))));
         }
         let text = options.iter().find(|(o, _)| *o == current).map(|(_, t)| t.clone()).unwrap_or_default();
@@ -1239,6 +1415,12 @@ impl Editor {
                 let d = vec![pts[0], pts[0] + dir + side, pts[0] + dir * 2.0, pts[0] + dir - side];
                 painter.add(Shape::convex_polygon(d, fill, stroke));
             }
+            if f.default {
+                // A slash across the start: taken when nothing else holds.
+                let dir = (pts[1] - pts[0]).normalized() * self.zoom;
+                let (m, side) = (pts[0] + dir * 10.0, vec2(-dir.y, dir.x));
+                painter.line_segment([m + side * 6.0 - dir * 4.0, m - side * 6.0 + dir * 4.0], stroke);
+            }
             let text = if f.name.is_empty() { &f.condition } else { &f.name };
             if !text.is_empty() {
                 let m = pts.len() / 2;
@@ -1269,9 +1451,13 @@ impl Editor {
         let (ink, accent, fill, dark) = (vis.strong_text_color(), self.prefs.accent(), vis.window_fill, vis.dark_mode);
         let mut connect: Option<(String, Pos2)> = None;
         let mut dropped: Vec<String> = Vec::new();
-        // Outer subprocesses first: their children draw, and take clicks, on top.
+        // Groups behind everything, outer subprocesses before their children, boundary events
+        // over their activity: later ones draw, and take clicks, on top.
         let mut order: Vec<usize> = (0..self.doc.nodes.len()).collect();
-        order.sort_by_key(|&i| self.doc.depth(&self.doc.nodes[i]));
+        order.sort_by_key(|&i| {
+            let n = &self.doc.nodes[i];
+            (n.kind != Kind::Group, self.doc.depth(n), n.kind == Kind::BoundaryEvent)
+        });
         for i in order {
             let n = self.doc.nodes[i].clone();
             let expanded = self.doc.is_expanded(&n.id);
@@ -1287,7 +1473,11 @@ impl Editor {
                 dropped = moved;
             }
             let stroke = Stroke::new(if selected { 2.5 } else { 1.5 } * self.zoom.max(0.6), if selected { accent } else { ink });
-            let body = if expanded || n.kind == Kind::TextAnnotation { Color32::TRANSPARENT } else { self.prefs.fill(n.kind, fill, dark) };
+            let body = if expanded || matches!(n.kind, Kind::TextAnnotation | Kind::Group) {
+                Color32::TRANSPARENT
+            } else {
+                self.prefs.fill(n.kind, fill, dark)
+            };
             draw_node(painter, rect, &n, &label, body, ink, stroke, self.zoom, expanded);
 
             // Connection handle on the one selected node: drag it to another node.
@@ -1407,6 +1597,11 @@ fn draw_node(
     let c = rect.center();
     let k = n.kind;
     let font = FontId::proportional(12.0 * zoom);
+    if k == Kind::Group {
+        painter.extend(dashed(&outline(rect), stroke, 8.0 * zoom, 4.0 * zoom));
+        painter.text(rect.min + vec2(8.0, 6.0) * zoom, Align2::LEFT_TOP, &n.name, font, ink);
+        return;
+    }
     if k == Kind::TextAnnotation {
         let arm = 12.0 * zoom;
         painter.add(Shape::line(
@@ -1425,6 +1620,12 @@ fn draw_node(
             vec![corner, pos2(corner.x, corner.y + fold), pos2(rect.right(), rect.top() + fold)],
             Stroke::new(1.0, stroke.color),
         ));
+        if n.collection {
+            let b = pos2(c.x, rect.bottom() - 4.0 * zoom);
+            for dx in [-4.0, 0.0, 4.0] {
+                painter.line_segment([b + vec2(dx * zoom, -9.0 * zoom), b + vec2(dx * zoom, 0.0)], Stroke::new(1.5 * zoom, ink));
+            }
+        }
     } else if k == Kind::DataStore {
         let ry = 7.0 * zoom;
         let rad = vec2(rect.width() / 2.0, ry);
@@ -1439,16 +1640,21 @@ fn draw_node(
     } else if k.is_event() {
         let r = rect.width() / 2.0;
         let w = if k == Kind::EndEvent { stroke.width * 2.2 } else { stroke.width };
-        painter.circle(c, r, fill, Stroke::new(w, stroke.color));
-        if matches!(k, Kind::IntermediateThrowEvent | Kind::IntermediateCatchEvent) {
-            painter.circle_stroke(c, r - 3.0 * zoom, Stroke::new(1.0, stroke.color));
+        let ring = |rad: f32, s: Stroke| {
+            if n.interrupting {
+                painter.circle_stroke(c, rad, s);
+            } else {
+                painter.extend(dashed(&circle_points(c, rad), s, 4.0 * zoom, 3.0 * zoom));
+            }
+        };
+        painter.circle_filled(c, r, fill);
+        ring(r, Stroke::new(w, stroke.color));
+        if matches!(k, Kind::IntermediateThrowEvent | Kind::IntermediateCatchEvent | Kind::BoundaryEvent) {
+            ring(r - 3.0 * zoom, Stroke::new(1.0, stroke.color));
         }
         if let Some(t) = n.event {
-            if t == core::Trigger::Terminate {
-                painter.circle_filled(c, r * 0.6, ink);
-            } else {
-                painter.text(c, Align2::CENTER_CENTER, t.marker(), FontId::proportional(15.0 * zoom), ink);
-            }
+            let throws = matches!(k, Kind::IntermediateThrowEvent | Kind::EndEvent);
+            draw_trigger(painter, c, r, t, ink, throws, zoom);
         }
     } else if k.is_gateway() {
         let pts = vec![rect.center_top(), rect.right_center(), rect.center_bottom(), rect.left_center()];
@@ -1467,23 +1673,35 @@ fn draw_node(
             Kind::InclusiveGateway => {
                 painter.circle_stroke(c, s * 1.2, Stroke::new(2.5 * zoom, ink));
             }
+            Kind::ComplexGateway => {
+                painter.line_segment([c - vec2(s, s), c + vec2(s, s)], mark);
+                painter.line_segment([c + vec2(s, -s), c + vec2(-s, s)], mark);
+                painter.line_segment([c - vec2(0.0, s * 1.3), c + vec2(0.0, s * 1.3)], mark);
+                painter.line_segment([c - vec2(s * 1.3, 0.0), c + vec2(s * 1.3, 0.0)], mark);
+            }
             _ => {
                 painter.circle_stroke(c, s * 1.3, Stroke::new(1.0, ink));
             }
         }
     } else {
         let s = if k == Kind::CallActivity { Stroke::new(stroke.width * 2.0, stroke.color) } else { stroke };
-        painter.rect(rect, 10.0 * zoom, fill, s, StrokeKind::Inside);
+        if k == Kind::EventSubProcess {
+            painter.rect_filled(rect, 10.0 * zoom, fill);
+            painter.extend(dashed(&outline(rect), s, 2.0 * zoom, 3.0 * zoom));
+        } else {
+            painter.rect(rect, 10.0 * zoom, fill, s, StrokeKind::Inside);
+        }
+        if k == Kind::Transaction {
+            painter.rect_stroke(rect.shrink(4.0 * zoom), 8.0 * zoom, Stroke::new(1.0, stroke.color), StrokeKind::Inside);
+        }
         if !k.marker().is_empty() {
             painter.text(rect.min + vec2(6.0, 4.0) * zoom, Align2::LEFT_TOP, k.marker(), FontId::proportional(13.0 * zoom), ink);
         }
+        activity_markers(painter, rect, n, ink, zoom, expanded);
         if expanded {
             // An open subprocess: name in the top-left corner, children inside.
             painter.text(rect.min + vec2(8.0, 6.0) * zoom, Align2::LEFT_TOP, label, font, ink);
             return;
-        }
-        if k == Kind::SubProcess {
-            painter.text(rect.center_bottom() - vec2(0.0, 4.0 * zoom), Align2::CENTER_BOTTOM, "➕", FontId::proportional(13.0 * zoom), ink);
         }
         let g = painter.layout(label.to_string(), font, ink, rect.width() - 12.0 * zoom);
         painter.galley(c - g.size() / 2.0, g, ink);
@@ -1493,6 +1711,119 @@ fn draw_node(
     if !n.name.is_empty() {
         let g = painter.layout(label.to_string(), font, ink, 140.0 * zoom);
         painter.galley(pos2(c.x - g.size().x / 2.0, rect.bottom() + 4.0 * zoom), g, ink);
+    }
+}
+
+/// A rectangle's outline as a closed path, for dashed borders.
+fn outline(r: Rect) -> Vec<Pos2> {
+    vec![r.left_top(), r.right_top(), r.right_bottom(), r.left_bottom(), r.left_top()]
+}
+
+fn circle_points(c: Pos2, r: f32) -> Vec<Pos2> {
+    (0..=48).map(|i| c + Vec2::angled(i as f32 / 48.0 * std::f32::consts::TAU) * r).collect()
+}
+
+fn dashed(path: &[Pos2], stroke: Stroke, dash: f32, gap: f32) -> Vec<Shape> {
+    Shape::dashed_line(path, stroke, dash, gap)
+}
+
+/// An event's trigger symbol. The newer ones are drawn, not typed: no font has them all.
+/// Throwing events (intermediate throw, end) fill theirs.
+fn draw_trigger(painter: &egui::Painter, c: Pos2, r: f32, t: core::Trigger, ink: Color32, throws: bool, zoom: f32) {
+    use core::Trigger::*;
+    let line = Stroke::new(1.5 * zoom, ink);
+    let fill = if throws { ink } else { Color32::TRANSPARENT };
+    let at = |pts: &[(f32, f32)]| -> Vec<Pos2> { pts.iter().map(|&(x, y)| c + vec2(x, y) * r).collect() };
+    let poly = |pts: &[(f32, f32)]| painter.add(Shape::convex_polygon(at(pts), fill, line));
+    match t {
+        Terminate => {
+            painter.circle_filled(c, r * 0.6, ink);
+        }
+        Escalation => {
+            poly(&[(0.0, -0.55), (0.0, 0.15), (-0.35, 0.45)]);
+            poly(&[(0.0, -0.55), (0.35, 0.45), (0.0, 0.15)]);
+        }
+        Compensation => {
+            poly(&[(-0.5, 0.0), (0.0, -0.3), (0.0, 0.3)]);
+            poly(&[(0.0, 0.0), (0.45, -0.3), (0.45, 0.3)]);
+        }
+        Link => {
+            poly(&[(-0.45, -0.14), (0.05, -0.14), (0.05, 0.14), (-0.45, 0.14)]);
+            poly(&[(0.05, -0.36), (0.45, 0.0), (0.05, 0.36)]);
+        }
+        Cancel => {
+            let w = Stroke::new(3.0 * zoom, ink);
+            painter.line_segment([c + vec2(-0.35, -0.35) * r, c + vec2(0.35, 0.35) * r], w);
+            painter.line_segment([c + vec2(0.35, -0.35) * r, c + vec2(-0.35, 0.35) * r], w);
+        }
+        Multiple => {
+            let pts: Vec<(f32, f32)> = (0..5)
+                .map(|i| {
+                    let a = -std::f32::consts::FRAC_PI_2 + i as f32 * std::f32::consts::TAU / 5.0;
+                    (0.5 * a.cos(), 0.5 * a.sin() + 0.04)
+                })
+                .collect();
+            poly(&pts);
+        }
+        ParallelMultiple => {
+            poly(&[(-0.13, -0.48), (0.13, -0.48), (0.13, 0.48), (-0.13, 0.48)]);
+            poly(&[(-0.48, -0.13), (0.48, -0.13), (0.48, 0.13), (-0.48, 0.13)]);
+        }
+        _ => {
+            painter.text(c, Align2::CENTER_CENTER, t.marker(), FontId::proportional(15.0 * zoom), ink);
+        }
+    }
+}
+
+/// Markers along an activity's bottom edge: loop or multi-instance, collapsed `+`, ad hoc `~`,
+/// compensation.
+fn activity_markers(painter: &egui::Painter, rect: Rect, n: &core::Node, ink: Color32, zoom: f32, expanded: bool) {
+    let k = n.kind;
+    let mut marks: Vec<u8> = Vec::new(); // l loop, p parallel, s sequential, + collapsed, ~ ad hoc, c compensation
+    marks.extend(n.repeat.map(|r| match r {
+        core::Repeat::Loop => b'l',
+        core::Repeat::Parallel => b'p',
+        core::Repeat::Sequential => b's',
+    }));
+    if k.is_subprocess() && !expanded {
+        marks.push(b'+');
+    }
+    if k == Kind::AdHocSubProcess {
+        marks.push(b'~');
+    }
+    if n.compensation {
+        marks.push(b'c');
+    }
+    let (size, line) = (14.0 * zoom, Stroke::new(1.5 * zoom, ink));
+    let x0 = rect.center().x - (marks.len() as f32 * size) / 2.0 + size / 2.0;
+    for (i, m) in marks.into_iter().enumerate() {
+        let c = pos2(x0 + i as f32 * size, rect.bottom() - 10.0 * zoom);
+        let h = 5.0 * zoom;
+        match m {
+            b'l' => {
+                let pts: Vec<Pos2> =
+                    (0..=20).map(|j| c + Vec2::angled((-0.3 + j as f32 / 20.0 * 1.6) * std::f32::consts::PI) * h).collect();
+                let end = pts[0];
+                painter.add(Shape::line(pts, line));
+                painter.line_segment([end, end + vec2(-3.0, -1.0) * zoom], line);
+                painter.line_segment([end, end + vec2(1.0, -3.5) * zoom], line);
+            }
+            b'p' => (-1..=1).for_each(|d| {
+                painter.line_segment([c + vec2(d as f32 * 3.5 * zoom, -h), c + vec2(d as f32 * 3.5 * zoom, h)], line);
+            }),
+            b's' => (-1..=1).for_each(|d| {
+                painter.line_segment([c + vec2(-h, d as f32 * 3.5 * zoom), c + vec2(h, d as f32 * 3.5 * zoom)], line);
+            }),
+            b'+' => {
+                painter.rect_stroke(Rect::from_center_size(c, vec2(2.0 * h, 2.0 * h)), 0.0, Stroke::new(1.0, ink), StrokeKind::Inside);
+                painter.line_segment([c - vec2(h * 0.6, 0.0), c + vec2(h * 0.6, 0.0)], line);
+                painter.line_segment([c - vec2(0.0, h * 0.6), c + vec2(0.0, h * 0.6)], line);
+            }
+            b'~' => {
+                painter.text(c, Align2::CENTER_CENTER, "~", FontId::proportional(16.0 * zoom), ink);
+            }
+            _ => draw_trigger(painter, c, h * 2.0, core::Trigger::Compensation, ink, false, zoom),
+        }
     }
 }
 
@@ -1854,6 +2185,45 @@ mod tests {
     }
 
     #[test]
+    fn boundary_event_markers_and_default_flow_from_the_panels() {
+        let mut h = Harness::builder().with_size(vec2(1280.0, 800.0)).build_ui_state(|ui, e: &mut Editor| e.draw(ui), editor());
+        h.run_steps(3);
+        h.get_by_label("Evento de borde").click();
+        h.run_steps(3);
+        assert!(h.state().status.1, "needs an activity selected first");
+        let task = h.state().doc.nodes.iter().find(|n| n.kind.is_activity()).unwrap().id.clone();
+        h.state_mut().sel = Sel::Node(task.clone());
+        h.run_steps(3);
+        h.get_by_label("Evento de borde").click();
+        h.run_steps(3);
+        let b = match &h.state().sel {
+            Sel::Node(id) => id.clone(),
+            s => panic!("{s:?}"),
+        };
+        assert_eq!(h.state().doc.node(&b).unwrap().attached.as_deref(), Some(task.as_str()));
+        h.get_by_label("Interrumpe la actividad").click();
+        h.run_steps(3);
+        assert!(!h.state().doc.node(&b).unwrap().interrupting);
+
+        h.state_mut().sel = Sel::Node(task.clone());
+        h.run_steps(3);
+        h.get_by_label("Compensa a otra actividad").click();
+        h.run_steps(3);
+        assert!(h.state().doc.node(&task).unwrap().compensation);
+        h.get_by_label("Compensa a otra actividad").click();
+        h.run_steps(3);
+
+        let f = h.state().doc.flows.iter().find(|f| f.source == task && f.is_sequence()).unwrap().id.clone();
+        h.state_mut().sel = Sel::Flow(f.clone());
+        h.run_steps(3);
+        h.get_by_label("Flujo por defecto").click();
+        h.run_steps(3);
+        assert!(h.state().doc.flows.iter().find(|x| x.id == f).unwrap().default);
+        h.state_mut().undo();
+        assert!(!h.state().doc.flows.iter().find(|x| x.id == f).unwrap().default, "undoable");
+    }
+
+    #[test]
     fn pool_and_lane_buttons_then_drop_into_the_other_lane() {
         let mut h = Harness::builder().with_size(vec2(1280.0, 800.0)).build_ui_state(|ui, e: &mut Editor| e.draw(ui), editor());
         h.run_steps(3);
@@ -1959,6 +2329,19 @@ mod demo {
                 .with_pixels_per_point(2.0)
                 .wgpu()
                 .build_ui_state(|ui, e: &mut Editor| e.draw(ui), Editor { doc: doc.clone(), prefs, sel, ..Editor::default() });
+            h.run_steps(4);
+            h.render().unwrap().save(out("looks").join(format!("{name}.png"))).unwrap();
+        }
+        // Every BPMN element the editor draws, in one process.
+        let all = core::load(Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/catalogo.bpmn"))).unwrap();
+        for (name, prefs) in
+            [("catalogo", Prefs { theme: 1, ..Prefs::default() }), ("catalogo-dark", Prefs { theme: 2, ..Prefs::default() })]
+        {
+            let mut h = Harness::builder()
+                .with_size(vec2(1800.0, 1000.0))
+                .with_pixels_per_point(2.0)
+                .wgpu()
+                .build_ui_state(|ui, e: &mut Editor| e.draw(ui), Editor { doc: all.clone(), prefs, ..Editor::default() });
             h.run_steps(4);
             h.render().unwrap().save(out("looks").join(format!("{name}.png"))).unwrap();
         }

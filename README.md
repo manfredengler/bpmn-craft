@@ -26,9 +26,9 @@ Principios: **minimalista** (un modelo, un registro de tools, un módulo por for
 
 ## Alcance
 
-**Incluye (v0.3.0)**
+**Incluye (v0.4.0, en preparación)**
 
-- Elementos BPMN: eventos de inicio, intermedios y de fin, con disparador de mensaje, temporizador, señal, error, condición o terminación; tareas (usuario, servicio, script, manual, envío, recepción, regla de negocio); llamada a proceso; subprocesos (cerrados o abiertos con contenido); compuertas exclusiva, paralela, inclusiva y basada en eventos; flujos de secuencia (con condición) y de mensaje; expresiones de temporizadores y condiciones; objetos y almacenes de datos y anotaciones; pools, carriles y subcarriles.
+- Los elementos de proceso y colaboración de BPMN 2.0.2, uno por uno ([inventario](docs/bpmn-cobertura.md)): eventos de inicio, intermedios, de borde (que interrumpen o no) y de fin, con todos sus disparadores (mensaje, temporizador, señal, condición, error, escalamiento, compensación, enlace, cancelación, terminación, múltiple y múltiple paralelo); tareas de todos los tipos y llamada a proceso; subprocesos, subprocesos de evento, transacciones y subprocesos ad hoc; marcadores de bucle, multiinstancia y compensación; compuertas exclusiva, paralela, inclusiva, compleja y basada en eventos; flujos de secuencia (con condición o por defecto) y de mensaje; objetos de datos (y colecciones), almacenes, anotaciones y grupos; pools, carriles y subcarriles.
 - Import y export: BPMN 2.0 (Bizagi, Camunda, Flowable, Signavio, bpmn.io), Mermaid, Excalidraw y n8n. Export a SVG.
 - Ordenamiento automático por carriles, validación estructural, CLI y servidor MCP por stdio.
 - Editor de escritorio nativo con deshacer, zoom, conexión por arrastre, selección múltiple, copiar y pegar, alinear, tema claro u oscuro, colores por tipo de elemento y recarga desde disco, en español o inglés según el idioma del sistema (o `BPMN_CRAFT_LANG=es|en`).
@@ -37,7 +37,7 @@ Principios: **minimalista** (un modelo, un registro de tools, un módulo por for
 **No incluye (por ahora)**
 
 - Ejecutar procesos: bpmn-craft modela, no es un motor. Para ejecutar BPMN están Flowable u Operaton; para automatizar, el export a n8n.
-- Eventos de escalamiento, compensación y enlace, y propiedades de ejecución. Si un `.bpmn` los trae, se puede abrir, pero no se sobrescribe para no perder datos.
+- Coreografías, conversaciones, mensajes y errores con nombre, entradas y salidas de datos y propiedades de ejecución ([lista](TODO.md#pendiente-del-estándar-más-adelante-o-buscando-ayuda)). Si un `.bpmn` los trae, se puede abrir, pero no se sobrescribe para no perder datos.
 - Lucidchart, Miro y Appian (en evaluación, ver [TODO](TODO.md)), colaboración en tiempo real y versión web (en evaluación, [#8](https://github.com/manfredengler/bpmn-craft/issues/8)).
 
 ## Inicio rápido

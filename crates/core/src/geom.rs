@@ -105,13 +105,14 @@ impl Diagram {
     }
 
     fn rect_depth(&self, n: &Node, depth: usize) -> Rect {
-        if depth < 32 && n.kind == Kind::SubProcess {
+        if depth < 32 && n.kind.is_subprocess() {
             let inner = self.children(&n.id).map(|c| self.rect_depth(c, depth + 1)).reduce(Rect::union);
             if let Some(b) = inner {
                 return Rect { x: b.x - SUB_PAD, y: b.y - SUB_HEADER, w: b.w + 2.0 * SUB_PAD, h: b.h + SUB_HEADER + SUB_PAD };
             }
         }
         let (w, h) = n.kind.size();
+        let (w, h) = if n.kind == Kind::Group { (n.w.unwrap_or(w), n.h.unwrap_or(h)) } else { (w, h) };
         Rect { x: n.x.unwrap_or(0.0), y: n.y.unwrap_or(0.0), w, h }
     }
 
@@ -236,8 +237,17 @@ impl Diagram {
             let mid = (sy + ty) / 2.0;
             return Some(vec![(sx, sy), (sx, mid), (tx, mid), (tx, ty)]);
         }
-        let ((_, sy), (_, ty)) = (s.center(), t.center());
+        let ((scx, sy), (_, ty)) = (s.center(), t.center());
         let (sx, tx) = (s.right(), t.x);
+        if self.node(&f.source).is_some_and(|n| n.kind == Kind::BoundaryEvent) {
+            // Out of the bottom of the boundary event, then across to the target.
+            let b = s.bottom();
+            if tx > scx && ty > b {
+                return Some(vec![(scx, b), (scx, ty), (tx, ty)]);
+            }
+            let below = if tx > scx { b + 20.0 } else { b.max(t.bottom()) + 30.0 };
+            return Some(vec![(scx, b), (scx, below), (tx - 20.0, below), (tx - 20.0, ty), (tx, ty)]);
+        }
         if (sy - ty).abs() < 1.0 && tx > sx {
             return Some(vec![(sx, sy), (tx, ty)]);
         }
@@ -281,13 +291,16 @@ impl Diagram {
 
     /// Positions (relative to the scope's origin) of every node in a scope and below it.
     fn arrange_scope(&self, parent: Option<&str>, depth: usize) -> (HashMap<String, (f64, f64)>, f64, f64) {
-        let members: Vec<&Node> = self.nodes.iter().filter(|n| n.parent.as_deref() == parent).collect();
+        // Boundary events follow their activity and groups stay where they were drawn: both
+        // are placed after the rest.
+        let members: Vec<&Node> =
+            self.nodes.iter().filter(|n| n.parent.as_deref() == parent && !matches!(n.kind, Kind::BoundaryEvent | Kind::Group)).collect();
         let mut out = HashMap::new();
         let mut inner: HashMap<&str, HashMap<String, (f64, f64)>> = HashMap::new();
         let sizes: Vec<(f64, f64)> = members
             .iter()
             .map(|n| {
-                if depth < 32 && n.kind == Kind::SubProcess && self.is_expanded(&n.id) {
+                if depth < 32 && n.kind.is_subprocess() && self.is_expanded(&n.id) {
                     let (pos, w, h) = self.arrange_scope(Some(&n.id), depth + 1);
                     inner.insert(&n.id, pos);
                     (w + 2.0 * SUB_PAD, h + SUB_HEADER + SUB_PAD)
@@ -377,6 +390,7 @@ impl Diagram {
             y += content.max(band.3);
         }
         let mut w = 0.0f64;
+        let mut placed: HashMap<&str, Rect> = HashMap::new();
         for (i, n) in members.iter().enumerate() {
             let b = band_of(n);
             let row_top: f64 = band_y[b] + (0..row[i]).map(|r| row_h[&(b, r)] + GAP_Y).sum::<f64>();
@@ -384,6 +398,7 @@ impl Diagram {
             let x = colx[layer[i]] + (colw[layer[i]] - nw) / 2.0 + side[i] as f64 * (nw + GAP_X / 2.0);
             let ny = row_top + (row_h[&(b, row[i])] - nh) / 2.0;
             w = w.max(x + nw);
+            placed.insert(n.id.as_str(), Rect { x, y: ny, w: nw, h: nh });
             match inner.remove(n.id.as_str()) {
                 // An expanded subprocess's own position is its children's box corner.
                 Some(kids) => {
@@ -398,7 +413,28 @@ impl Diagram {
                 }
             }
         }
+        self.place_extras(parent, &placed, y, &mut out);
         (out, w, y)
+    }
+
+    /// Boundary events along the bottom edge of their activity, from the right; groups without a
+    /// position below everything else.
+    fn place_extras(&self, parent: Option<&str>, placed: &HashMap<&str, Rect>, bottom: f64, out: &mut HashMap<String, (f64, f64)>) {
+        let mut count: HashMap<&str, f64> = HashMap::new();
+        for n in self.nodes.iter().filter(|n| n.parent.as_deref() == parent) {
+            let (w, h) = n.kind.size();
+            match (n.kind, n.attached.as_deref().and_then(|a| placed.get_key_value(a))) {
+                (Kind::BoundaryEvent, Some((host, r))) => {
+                    let k = count.entry(host).or_default();
+                    out.insert(n.id.clone(), ((r.right() - w - 14.0 - *k * (w + 10.0)).max(r.x - w / 2.0), r.bottom() - h / 2.0));
+                    *k += 1.0;
+                }
+                (Kind::Group, _) if n.x.is_none() || n.y.is_none() => {
+                    out.insert(n.id.clone(), (0.0, bottom + GAP_Y));
+                }
+                _ => {}
+            }
+        }
     }
 
     /// Longest-path layer of each node over the sequence flows among `members`. Back edges
@@ -407,8 +443,11 @@ impl Diagram {
         let idx: HashMap<&str, usize> = members.iter().enumerate().map(|(i, n)| (n.id.as_str(), i)).collect();
         let mut indeg = vec![0usize; members.len()];
         let mut out = vec![Vec::new(); members.len()];
+        // A flow out of a boundary event leaves from its activity's column.
+        let at =
+            |id: &str| idx.get(id).copied().or_else(|| self.node(id).and_then(|n| n.attached.as_deref()).and_then(|h| idx.get(h).copied()));
         for f in self.flows.iter().filter(|f| f.is_sequence()) {
-            if let (Some(&s), Some(&t)) = (idx.get(f.source.as_str()), idx.get(f.target.as_str())) {
+            if let (Some(s), Some(&t)) = (at(&f.source), idx.get(f.target.as_str())) {
                 out[s].push(t);
                 indeg[t] += 1;
             }

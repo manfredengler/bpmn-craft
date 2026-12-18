@@ -24,6 +24,37 @@ Objetivo: que la mayoría de los `.bpmn` reales de Bizagi o Camunda se abran **y
 - [x] Accesibilidad visual: colores sutiles que distingan cada familia de elementos (eventos, tareas, compuertas, subprocesos), con contraste suficiente en tema claro y oscuro.
 - [x] Modo sin colores diferenciales: solo forma e ícono, con un color de acento elegido en Configuración (por ejemplo azul o naranja) que se aplica sobre el tema claro u oscuro.
 
+### 0.3 (publicada)
+
+Todo lo de la propuesta 0.3, arriba.
+
+### 0.4: todo el estándar BPMN 2.0.2, elemento por elemento
+
+Inventario completo y estado de cada elemento en [docs/bpmn-cobertura.md](docs/bpmn-cobertura.md).
+
+- [x] Eventos de borde (interrumpen o no), con todos sus disparadores.
+- [x] Disparadores de escalamiento, compensación, enlace, cancelación, múltiple y múltiple paralelo.
+- [x] Subproceso de evento, transacción y subproceso ad hoc.
+- [x] Marcadores de bucle, multiinstancia (paralela y secuencial) y compensación.
+- [x] Compuerta compleja y flujo por defecto.
+- [x] Colección de datos y grupos.
+- [x] Ejemplo `examples/catalogo.*` con todos los elementos, y pruebas que lo recorren en cada formato.
+
+### Pendiente del estándar (más adelante o buscando ayuda)
+
+Elementos que todavía no se modelan. Un `.bpmn` que los trae se abre, pero no se sobrescribe para no perder datos. Si sabes cómo los usan Bizagi, Camunda o Signavio en la práctica, comenta en un issue.
+
+- [ ] Mensajes, señales, errores y escalamientos con nombre (`message`, `signal`, `error`, `escalation` y sus `…Ref`): hoy se guarda el tipo de disparador, no la definición compartida.
+- [ ] Entradas y salidas de datos del proceso (`dataInput`, `dataOutput`): viven en `ioSpecification`, junto a propiedades de ejecución que no se modelan; hay que separarlas sin perder las otras.
+- [ ] Estado de un objeto de datos (`dataState`).
+- [ ] Tarea de recepción y compuerta basada en eventos que inician el proceso (`instantiate`, `eventGatewayType`).
+- [ ] Condición del bucle y cardinalidad de la multiinstancia (`loopCondition`, `loopCardinality`, `completionCondition`).
+- [ ] Proceso que llama una actividad (`calledElement`).
+- [ ] Asociación con dirección (`associationDirection`).
+- [ ] Sobre de mensaje visible sobre el flujo de mensaje y multiplicidad del participante.
+- [ ] Diagramas de conversación y de coreografía: son otros tipos de diagrama del estándar; poco usados por las herramientas con las que bpmn-craft intercambia. Hace falta decidir si valen el costo.
+- [ ] Ubicar los grupos solos al ordenar (hoy conservan su posición o caen debajo del diagrama).
+
 ### Después
 
 - [ ] Redimensionar a mano pools y carriles en el editor (hoy se ajustan solos al contenido).
