@@ -2,6 +2,7 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod gallery;
 mod style;
 
 use bpmn_craft_core::{self as core, Diagram, Kind};
@@ -143,6 +144,14 @@ fn main() -> eframe::Result {
         ..Default::default()
     };
     let path = std::env::args().nth(1).map(PathBuf::from);
+    // Every piece of the editor on its own (see `gallery.rs`).
+    if path.as_deref() == Some(Path::new("--gallery")) {
+        return eframe::run_native(
+            "bpmn-craft: galería",
+            options,
+            Box::new(|_| Ok(Box::new(gallery::Gallery::new(gallery::Page::Shapes, false)))),
+        );
+    }
     eframe::run_native(
         "bpmn-craft",
         options,
@@ -1833,8 +1842,7 @@ impl Editor {
         boxes: &core::geom::Containers,
     ) -> (Option<(String, Pos2)>, Vec<String>) {
         let vis = ui.visuals();
-        // Strong text on the tinted fills keeps labels readable (see the contrast test).
-        let (ink, accent, fill, dark) = (vis.strong_text_color(), self.prefs.accent(), vis.window_fill, vis.dark_mode);
+        let accent = self.prefs.accent();
         let mut connect: Option<(String, Pos2)> = None;
         let mut dropped: Vec<String> = Vec::new();
         let issues = self.issues();
@@ -1857,12 +1865,7 @@ impl Editor {
             if let Some(moved) = self.node_input(ui, &r, &n.id, boxes) {
                 dropped = moved;
             }
-            let line = if selected { accent } else { self.prefs.border(n.kind, dark) };
-            let stroke = Stroke::new(if selected { 2.0 } else { 1.25 } * self.zoom.max(0.6), line);
-            let solid = !expanded && !matches!(n.kind, Kind::TextAnnotation | Kind::Group);
-            let body = if solid { self.prefs.fill(n.kind, fill, dark) } else { Color32::TRANSPARENT };
-            lift(painter, rect, &n, solid, selected.then_some(accent), self.zoom, dark);
-            draw_node(painter, rect, &n, &label, body, ink, stroke, self.zoom, expanded);
+            paint_node(painter, vis, &self.prefs, rect, &n, &label, self.zoom, expanded, selected);
             mark_issues(ui, painter, &r, rect, issues.iter().filter(|i| i.subject() == Some(n.id.as_str())), self.zoom);
 
             // Connection handle on the one selected node: drag it to another node.
@@ -2206,6 +2209,30 @@ fn palette_row(ui: &mut egui::Ui, k: Kind, prefs: &Prefs) -> egui::Response {
     r
 }
 
+/// A node as the canvas shows it: its kind's fill and border, the selection, and the lift.
+/// The gallery (`gallery.rs`) draws with this too.
+#[allow(clippy::too_many_arguments)]
+fn paint_node(
+    painter: &egui::Painter,
+    vis: &egui::Visuals,
+    prefs: &Prefs,
+    rect: Rect,
+    n: &core::Node,
+    label: &str,
+    zoom: f32,
+    expanded: bool,
+    selected: bool,
+) {
+    // Strong text on the tinted fills keeps labels readable (see the contrast test).
+    let (ink, accent, dark) = (vis.strong_text_color(), prefs.accent(), vis.dark_mode);
+    let line = if selected { accent } else { prefs.border(n.kind, dark) };
+    let stroke = Stroke::new(if selected { 2.0 } else { 1.25 } * zoom.max(0.6), line);
+    let solid = !expanded && !matches!(n.kind, Kind::TextAnnotation | Kind::Group);
+    let body = if solid { prefs.fill(n.kind, vis.window_fill, dark) } else { Color32::TRANSPARENT };
+    lift(painter, rect, n, solid, selected.then_some(accent), zoom, dark);
+    draw_node(painter, rect, n, label, body, ink, stroke, zoom, expanded);
+}
+
 /// A small copy of how `k` looks on the canvas, for the palette.
 fn palette_icon(ui: &egui::Ui, area: Rect, k: Kind, prefs: &Prefs) {
     let vis = ui.visuals();
@@ -2330,6 +2357,12 @@ fn activity_markers(painter: &egui::Painter, rect: Rect, n: &core::Node, ink: Co
             }
             _ => draw_trigger(painter, c, h * 2.0, core::Trigger::Compensation, ink, false, zoom),
         }
+    }
+}
+
+impl eframe::App for gallery::Gallery {
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        gallery::Gallery::ui(self, ui);
     }
 }
 

@@ -10,6 +10,7 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 - **Entradas y salidas del proceso**: un objeto de datos puede ser entrada o salida del proceso (`ioSpecification`); se dibuja con su flecha y se elige en el panel.
 - **Carril según el dibujo**: si un archivo no dice el carril de un elemento (`flowNodeRef`), se toma del carril donde está dibujado.
 - **La compatibilidad no puede bajar**: el CI mide la suite del OMG MIWG en cada cambio y falla si baja algún número.
+- **Galería de componentes**: `bpmn-craft-desktop --gallery` muestra por separado cada forma, disparador, la paleta, el panel de propiedades y el de problemas, en tema claro y oscuro y con zoom, dibujados por las mismas funciones del editor. Un test guarda una captura de cada página (en macOS) y falla si alguna cambia; `UPDATE_SNAPSHOTS=1` las actualiza.
 
 ## [0.9.0] - 2026-12-18
 
