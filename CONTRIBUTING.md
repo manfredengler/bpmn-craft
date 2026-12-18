@@ -4,7 +4,7 @@ Guía corta para correr el proyecto, probarlo y agregarle formatos, tools o elem
 
 ## 1. Ejecutar
 
-Requisitos: [Rust](https://rustup.rs) 1.88 o superior. En Linux, el editor necesita además las bibliotecas de ventana habituales:
+Requisitos: [Rust](https://rustup.rs) 1.96 o superior. En Linux, el editor necesita además las bibliotecas de ventana habituales:
 
 ```sh
 # Debian / Ubuntu
@@ -37,11 +37,31 @@ bpmn-craft call diagram_validate '{"path":"demo.bpmn"}' --root .
 ## 2. Probar
 
 ```sh
-cargo test --workspace                       # núcleo y editor (el editor se prueba sin ventana, con egui_kittest)
-cargo clippy --workspace --all-targets       # debe quedar sin avisos
+cargo test --workspace     # núcleo y editor (el editor se prueba sin ventana, con egui_kittest)
+cargo lint                 # clippy sin avisos, incluidos los límites de complejidad
+cargo fmt --all            # formato (rustfmt.toml)
+cargo deny check           # licencias, vulnerabilidades y orígenes (instalar: cargo install cargo-deny)
 ```
 
-Antes de abrir un PR, ambos deben pasar. Si cambias un formato, regenera los ejemplos y revisa el diff:
+Antes de abrir un PR, todo debe pasar; la [CI](.github/workflows/ci.yml) lo corre en Linux, macOS y Windows, más la versión mínima de Rust.
+
+**Herramientas deterministas de calidad**
+
+| Qué | Herramienta | Dónde se configura |
+|---|---|---|
+| Formato | rustfmt | `rustfmt.toml` |
+| Lint, complejidad cognitiva, largo de funciones, anidamiento | clippy | `clippy.toml`, `[workspace.lints]` en `Cargo.toml` |
+| Código `unsafe` | prohibido (`unsafe_code = "forbid"`) | `Cargo.toml` |
+| Licencias, vulnerabilidades (RustSec), orígenes | cargo-deny | `deny.toml` |
+| Versión mínima de Rust | `cargo check` con la `rust-version` declarada | `Cargo.toml` |
+
+**Pre-commit** (recomendado): formato y clippy en cada commit; tests y cargo-deny en cada push.
+
+```sh
+pipx install pre-commit
+pre-commit install --hook-type pre-commit --hook-type pre-push
+pre-commit run --all-files
+``` Si cambias un formato, regenera los ejemplos y revisa el diff:
 
 ```sh
 for f in compra alta-cliente; do
@@ -50,6 +70,24 @@ for f in compra alta-cliente; do
   done
 done
 ```
+
+### Instaladores
+
+```sh
+cargo install cargo-packager --locked
+cargo build --release -p bpmn-craft-desktop -p bpmn-craft
+cargo packager --release -p bpmn-craft-desktop   # .dmg / .deb y AppImage / .msi y .exe según el sistema
+```
+
+La configuración está en `[package.metadata.packager]` de `apps/desktop/Cargo.toml`. Al subir un tag `vX.Y.Z`, el workflow [Release](.github/workflows/release.yml) los genera para todos los sistemas y publica la release con la sección del CHANGELOG. Para publicar: sube la versión en `Cargo.toml`, agrega la sección al CHANGELOG y crea el tag.
+
+### Demo
+
+```sh
+./scripts/demo.sh
+```
+
+Renderiza el editor con `egui_kittest` y wgpu (sin ventana, siempre igual) y arma con ffmpeg `docs/media/demo.mp4`, `docs/media/demo.webp` y las imágenes clave. Requiere ffmpeg y libwebp (`img2webp`, `cwebp`). Regéneralo cuando cambie el editor o la versión.
 
 ## 3. Cómo está organizado
 
@@ -106,7 +144,8 @@ Todo está en `apps/desktop/src/main.rs`. Las acciones del usuario llaman a los 
 
 ## 5. Convenciones
 
-- **Licencias**: solo dependencias MIT o Apache-2.0 (o equivalentes OSI sin cláusulas adicionales). Una dependencia nueva se justifica en el PR.
+- **Licencias**: dependencias directas MIT o Apache-2.0; las transitivas, solo licencias permisivas aprobadas por la OSI (`deny.toml`). Una dependencia nueva se justifica en el PR.
+- **Complejidad**: si clippy marca una función por complejidad o largo, divídela; no subas los límites de `clippy.toml` sin discutirlo en el PR.
 - **Menos es más**: antes de agregar una dependencia o una abstracción, revisa si el núcleo ya lo resuelve.
 - **Sin pérdida de datos**: ninguna ruta de guardado puede descartar información en silencio.
 - **Idioma**: interfaz y documentación en español; código, identificadores y comentarios en inglés.

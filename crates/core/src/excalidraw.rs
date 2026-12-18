@@ -23,9 +23,15 @@ fn text(id: &str, container: &str, s: &str, (x, y, w, h): (f64, f64, f64, f64), 
     let mut t = base(id, "text", x, y, w, h, seed);
     let m = t.as_object_mut().expect("object");
     for (k, v) in [
-        ("text", json!(s)), ("originalText", json!(s)), ("fontSize", json!(16)), ("fontFamily", json!(1)),
-        ("textAlign", json!("center")), ("verticalAlign", json!("middle")), ("containerId", json!(container)),
-        ("lineHeight", json!(1.25)), ("autoResize", json!(true)),
+        ("text", json!(s)),
+        ("originalText", json!(s)),
+        ("fontSize", json!(16)),
+        ("fontFamily", json!(1)),
+        ("textAlign", json!("center")),
+        ("verticalAlign", json!("middle")),
+        ("containerId", json!(container)),
+        ("lineHeight", json!(1.25)),
+        ("autoResize", json!(true)),
     ] {
         m.insert(k.into(), v);
     }
@@ -66,7 +72,13 @@ pub fn write(d: &Diagram) -> String {
         let r = d.rect(n);
         let (x, y, w, h) = (r.x, r.y, r.w, r.h);
         let expanded = d.is_expanded(&n.id);
-        let typ = if n.kind.is_event() { "ellipse" } else if n.kind.is_gateway() { "diamond" } else { "rectangle" };
+        let typ = if n.kind.is_event() {
+            "ellipse"
+        } else if n.kind.is_gateway() {
+            "diamond"
+        } else {
+            "rectangle"
+        };
         let mut s = base(&n.id, typ, x, y, w, h, i + 1);
         let mut b = bound.remove(n.id.as_str()).unwrap_or_default();
         if typ == "rectangle" {
@@ -108,11 +120,14 @@ pub fn write(d: &Diagram) -> String {
         let m = a.as_object_mut().expect("object");
         let rel: Vec<Value> = pts.iter().map(|(x, y)| json!([x - sx, y - sy])).collect();
         for (k, v) in [
-            ("points", json!(rel)), ("lastCommittedPoint", Value::Null),
+            ("points", json!(rel)),
+            ("lastCommittedPoint", Value::Null),
             ("startBinding", json!({"elementId": f.source, "focus": 0, "gap": 1})),
             ("endBinding", json!({"elementId": f.target, "focus": 0, "gap": 1})),
-            ("startArrowhead", if f.message { json!("dot") } else { Value::Null }), ("endArrowhead", json!("arrow")),
-            ("roundness", Value::Null), ("elbowed", json!(true)),
+            ("startArrowhead", if f.message { json!("dot") } else { Value::Null }),
+            ("endArrowhead", json!("arrow")),
+            ("roundness", Value::Null),
+            ("elbowed", json!(true)),
             ("strokeStyle", json!(if f.message { "dashed" } else { "solid" })),
             ("customData", json!({"message": f.message})),
         ] {
@@ -181,7 +196,13 @@ pub fn parse(text: &str) -> Result<Diagram> {
         let end_ok = |x: &str| d.node(x).is_some() || (message && d.pool(x).is_some());
         if end_ok(a) && end_ok(b) {
             let id = s(e, "id");
-            d.flows.push(crate::Flow { name: labels.get(&id).cloned().unwrap_or_default(), id, source: a.into(), target: b.into(), message });
+            d.flows.push(crate::Flow {
+                name: labels.get(&id).cloned().unwrap_or_default(),
+                id,
+                source: a.into(),
+                target: b.into(),
+                message,
+            });
         }
     }
     // Hand-drawn ellipses: start if nothing flows in, end if nothing flows out.

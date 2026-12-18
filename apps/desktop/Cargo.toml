@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
 repository.workspace = true
+publish.workspace = true
 
 [[bin]]
 name = "bpmn-craft-desktop"
@@ -19,4 +20,27 @@ egui = { version = "0.38", features = ["monochrome_emoji_fonts"] }
 rfd = "0.18"
 
 [dev-dependencies]
-egui_kittest = "0.38"
+# `wgpu` + `snapshot` let the ignored `demo_frames` test render the README demo images.
+egui_kittest = { version = "0.38", features = ["wgpu", "snapshot"] }
+
+[lints]
+workspace = true
+
+# Installers: `cargo packager --release -p bpmn-craft-desktop` after `cargo build --release`.
+# CI builds them for every platform (see .github/workflows/release.yml).
+[package.metadata.packager]
+product-name = "bpmn-craft"
+identifier = "io.github.manfredengler.bpmn-craft"
+description = "Diagramas BPMN para personas y agentes"
+homepage = "https://github.com/manfredengler/bpmn-craft"
+authors = ["bpmn-craft contributors"]
+category = "DeveloperTool"
+license-file = "../../LICENSE-MIT"
+out-dir = "dist"
+icons = ["assets/icon.png"]
+# The editor, plus the CLI / MCP server next to it so agents can be pointed at the install.
+binaries = [{ path = "bpmn-craft-desktop", main = true }, { path = "bpmn-craft", main = false }]
+file-associations = [{ extensions = ["bpmn"], name = "BPMN 2.0", description = "Diagrama BPMN", role = "editor" }]
+
+[package.metadata.packager.deb]
+section = "graphics"

@@ -16,11 +16,9 @@ use std::collections::{HashMap, HashSet};
 fn node_type(k: Kind, outs: usize) -> (&'static str, f64, Value) {
     match k {
         Kind::StartEvent => ("n8n-nodes-base.manualTrigger", 1.0, json!({})),
-        Kind::ExclusiveGateway | Kind::InclusiveGateway if outs > 2 => (
-            "n8n-nodes-base.switch",
-            3.0,
-            json!({"mode": "expression", "numberOutputs": outs, "output": "={{ 0 }}"}),
-        ),
+        Kind::ExclusiveGateway | Kind::InclusiveGateway if outs > 2 => {
+            ("n8n-nodes-base.switch", 3.0, json!({"mode": "expression", "numberOutputs": outs, "output": "={{ 0 }}"}))
+        }
         Kind::ExclusiveGateway | Kind::InclusiveGateway => ("n8n-nodes-base.if", 2.0, json!({})),
         _ => ("n8n-nodes-base.noOp", 1.0, json!({})),
     }

@@ -3,10 +3,11 @@ resolver = "3"
 members = ["crates/core", "crates/cli", "apps/desktop"]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 license = "MIT OR Apache-2.0"
-rust-version = "1.88"
+rust-version = "1.96"
+publish = false # not on crates.io yet; lets cargo-deny accept path dependencies
 repository = "https://github.com/manfredengler/bpmn-craft"
 
 [workspace.dependencies]
@@ -14,4 +15,17 @@ bpmn-craft-core = { path = "crates/core" }
 anyhow = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-quick-xml = "0.38"
+quick-xml = "0.41"
+
+# Lints shared by every crate (each crate opts in with `[lints] workspace = true`).
+# Thresholds live in clippy.toml. CI and the pre-commit hook run clippy with `-D warnings`.
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+cognitive_complexity = "warn"
+too_many_lines = "warn"
+excessive_nesting = "warn"
+dbg_macro = "warn"
+todo = "warn"
+unwrap_used = "allow" # tests rely on it; library code uses `?` and `expect` with a reason

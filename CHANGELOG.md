@@ -2,6 +2,24 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versiones según [SemVer](https://semver.org/lang/es/). Mientras la versión sea 0.x, el formato JSON interno y las tools MCP pueden cambiar entre versiones menores.
 
+## [0.1.1] - 2026-12-18
+
+Instaladores, CI y calidad.
+
+### Agregado
+
+- **Instaladores** para macOS (`.dmg`, Apple Silicon e Intel), Windows (`.msi` y `.exe`) y Linux (`.deb` y AppImage), con la CLI y el servidor MCP incluidos junto al editor. También archivos de la CLI sola (`.tar.gz` y `.zip`). Se generan con cargo-packager en GitHub Actions al publicar un tag y se adjuntan a la release con `SHA256SUMS.txt`.
+- **CI** en GitHub Actions: formato, clippy sin avisos, tests en Linux, macOS y Windows, versión mínima de Rust y cargo-deny.
+- **Controles de calidad deterministas**: rustfmt, límites de complejidad cognitiva, largo de funciones y anidamiento en clippy, `unsafe` prohibido, cargo-deny para licencias, vulnerabilidades y orígenes, y hooks de pre-commit.
+- **Demo** en video y WebP, y capturas del editor en el README, generadas por `scripts/demo.sh` a partir de renders deterministas.
+- Asociación de archivos `.bpmn` con el editor en los instaladores.
+
+### Cambiado
+
+- quick-xml 0.38 → 0.41, que corrige [RUSTSEC-2026-0194](https://rustsec.org/advisories/RUSTSEC-2026-0194.html) y [RUSTSEC-2026-0195](https://rustsec.org/advisories/RUSTSEC-2026-0195.html) (consumo excesivo de CPU y memoria con XML malicioso).
+- La versión mínima de Rust es 1.96 (la que exige egui 0.38); antes figuraba 1.88 por error.
+- El lector Mermaid y el lienzo del editor se dividieron en funciones más pequeñas para cumplir los límites de complejidad.
+
 ## [0.1.0] - 2026-12-18
 
 Primera versión pública.
@@ -44,4 +62,5 @@ Primera versión pública.
 - n8n pierde los message flows y los nombres de los pools; las uniones paralelas pasan como `No Op`, no como `Merge`.
 - Los emoji de los marcadores de tarea están probados en macOS; en Windows y Linux falta verificarlos.
 
+[0.1.1]: https://github.com/manfredengler/bpmn-craft/releases/tag/v0.1.1
 [0.1.0]: https://github.com/manfredengler/bpmn-craft/releases/tag/v0.1.0

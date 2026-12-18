@@ -39,7 +39,21 @@ enum Sel {
 
 const PALETTE: &[(&str, &[Kind])] = &[
     ("Eventos", &[Kind::StartEvent, Kind::IntermediateThrowEvent, Kind::IntermediateCatchEvent, Kind::EndEvent]),
-    ("Actividades", &[Kind::Task, Kind::UserTask, Kind::ServiceTask, Kind::ScriptTask, Kind::ManualTask, Kind::SendTask, Kind::ReceiveTask, Kind::BusinessRuleTask, Kind::CallActivity, Kind::SubProcess]),
+    (
+        "Actividades",
+        &[
+            Kind::Task,
+            Kind::UserTask,
+            Kind::ServiceTask,
+            Kind::ScriptTask,
+            Kind::ManualTask,
+            Kind::SendTask,
+            Kind::ReceiveTask,
+            Kind::BusinessRuleTask,
+            Kind::CallActivity,
+            Kind::SubProcess,
+        ],
+    ),
     ("Compuertas", &[Kind::ExclusiveGateway, Kind::ParallelGateway, Kind::InclusiveGateway, Kind::EventBasedGateway]),
 ];
 
@@ -230,7 +244,9 @@ impl Editor {
         }
         // A plain `.json` chosen under the n8n filter means n8n, not the internal model.
         let p = match p.to_str() {
-            Some(s) if s.to_ascii_lowercase().ends_with(".json") && !s.to_ascii_lowercase().ends_with(".n8n.json") => PathBuf::from(format!("{}.n8n.json", &s[..s.len() - 5])),
+            Some(s) if s.to_ascii_lowercase().ends_with(".json") && !s.to_ascii_lowercase().ends_with(".n8n.json") => {
+                PathBuf::from(format!("{}.n8n.json", &s[..s.len() - 5]))
+            }
             _ => p,
         };
         match core::save(&p, &self.doc) {
@@ -470,7 +486,11 @@ impl Editor {
 
     fn palette(&mut self, ui: &mut egui::Ui, view: Rect) {
         egui::ScrollArea::vertical().show(ui, |ui| {
-            let hint = if matches!(self.sel, Sel::Node(_)) { "Se agrega conectado al elemento seleccionado" } else { "Se agrega en el centro de la vista" };
+            let hint = if matches!(self.sel, Sel::Node(_)) {
+                "Se agrega conectado al elemento seleccionado"
+            } else {
+                "Se agrega en el centro de la vista"
+            };
             for (group, kinds) in PALETTE {
                 ui.label(egui::RichText::new(*group).strong());
                 for &k in *kinds {
@@ -620,13 +640,26 @@ impl Editor {
             self.fit(view);
             self.fit_pending = false;
         }
-        let vis = ui.visuals().clone();
-        painter.rect_filled(view, 0.0, vis.extreme_bg_color);
-        let ink = vis.text_color();
-        let accent = vis.selection.stroke.color;
-        let fill = vis.window_fill;
+        painter.rect_filled(view, 0.0, ui.visuals().extreme_bg_color);
+        self.pan_and_zoom(ui, &bg, view);
+        // Pools and lanes behind everything, then flows, then shapes over the flows' ends.
+        let boxes = self.doc.containers();
+        self.draw_containers(ui, &painter, view, &boxes);
+        let flow_hit = self.draw_flows(ui, &painter, view, &boxes);
+        if bg.clicked() {
+            self.sel = flow_hit.map(Sel::Flow).unwrap_or(Sel::None);
+        }
+        let (connect, dropped) = self.draw_nodes(ui, &painter, view, &boxes);
+        if let Some(id) = dropped {
+            self.drop_node(&id);
+        }
+        if let Some((src, p)) = connect {
+            self.connect_from(&src, p, view);
+        }
+    }
 
-        // Pan with drag on empty canvas or scroll; zoom with Ctrl/⌘+scroll or pinch.
+    /// Pan with drag on empty canvas or scroll; zoom with Ctrl/⌘+scroll or pinch.
+    fn pan_and_zoom(&mut self, ui: &egui::Ui, bg: &egui::Response, view: Rect) {
         if bg.dragged() {
             self.pan += bg.drag_delta();
         }
@@ -641,9 +674,12 @@ impl Editor {
                 self.pan = p - view.min - vec2(before.0 as f32, before.1 as f32) * self.zoom;
             }
         }
+    }
 
-        // Pools and lanes behind everything; their header strip selects them.
-        let boxes = self.doc.containers();
+    /// Pools and lanes; their header strip selects them.
+    fn draw_containers(&mut self, ui: &egui::Ui, painter: &egui::Painter, view: Rect, boxes: &core::geom::Containers) {
+        let vis = ui.visuals();
+        let (ink, accent, _) = (vis.text_color(), vis.selection.stroke.color, vis.window_fill);
         let header = (core::geom::HEADER as f32) * self.zoom;
         for (id, r) in boxes.pools.iter().chain(&boxes.lanes) {
             let rect = self.screen_rect(view, *r);
@@ -652,7 +688,9 @@ impl Editor {
             let lane = self.doc.lane(id).is_some();
             let what = if lane { "Carril" } else { "Pool" };
             let hr = ui.interact(strip, Id::unique(("container", id)), Sense::click());
-            hr.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{what} {}", if name.is_empty() { id } else { &name })));
+            hr.widget_info(|| {
+                egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{what} {}", if name.is_empty() { id } else { &name }))
+            });
             if hr.clicked() {
                 self.sel = Sel::Container(id.clone());
             }
@@ -664,12 +702,16 @@ impl Editor {
             let at = pos2(strip.center().x - g.size().y / 2.0, strip.center().y + g.size().x / 2.0);
             painter.add(egui::epaint::TextShape::new(at, g, ink).with_angle(-std::f32::consts::FRAC_PI_2));
         }
+    }
 
-        // Flows next, so shapes draw over their ends.
+    /// Draws every flow; returns the one under the pointer, if any.
+    fn draw_flows(&self, ui: &egui::Ui, painter: &egui::Painter, view: Rect, boxes: &core::geom::Containers) -> Option<String> {
+        let vis = ui.visuals();
+        let (ink, accent, fill) = (vis.text_color(), vis.selection.stroke.color, vis.window_fill);
         let mut flow_hit: Option<(f32, String)> = None;
         let pointer = ui.input(|i| i.pointer.hover_pos());
         for f in &self.doc.flows {
-            let Some(pts) = self.doc.route_with(f, &boxes) else { continue };
+            let Some(pts) = self.doc.route_with(f, boxes) else { continue };
             let pts: Vec<Pos2> = pts.iter().map(|&(x, y)| self.to_screen(view, x, y)).collect();
             let selected = self.sel == Sel::Flow(f.id.clone());
             let stroke = Stroke::new(if selected { 2.5 } else { 1.5 }, if selected { accent } else { ink });
@@ -679,7 +721,7 @@ impl Editor {
             } else {
                 painter.add(Shape::line(pts.clone(), stroke));
             }
-            arrow_head(&painter, pts[pts.len() - 2], pts[pts.len() - 1], stroke.color, self.zoom);
+            arrow_head(painter, pts[pts.len() - 2], pts[pts.len() - 1], stroke.color, self.zoom);
             if !f.name.is_empty() {
                 let m = pts.len() / 2;
                 let at = pts[m - 1] + (pts[m] - pts[m - 1]) / 2.0 + vec2(4.0, -4.0);
@@ -692,10 +734,20 @@ impl Editor {
                 }
             }
         }
-        if bg.clicked() {
-            self.sel = flow_hit.map(|(_, id)| Sel::Flow(id)).unwrap_or(Sel::None);
-        }
+        flow_hit.map(|(_, id)| id)
+    }
 
+    /// Draws and handles every node. Returns a connection dragged from the selected node's
+    /// handle (source, drop point) and the node whose drag just ended.
+    fn draw_nodes(
+        &mut self,
+        ui: &egui::Ui,
+        painter: &egui::Painter,
+        view: Rect,
+        boxes: &core::geom::Containers,
+    ) -> (Option<(String, Pos2)>, Option<String>) {
+        let vis = ui.visuals();
+        let (ink, accent, fill) = (vis.text_color(), vis.selection.stroke.color, vis.window_fill);
         let mut connect: Option<(String, Pos2)> = None;
         let mut dropped: Option<String> = None;
         // Outer subprocesses first: their children draw, and take clicks, on top.
@@ -727,7 +779,7 @@ impl Editor {
                 dropped = Some(n.id.clone());
             }
             let stroke = Stroke::new(if selected { 2.5 } else { 1.5 } * self.zoom.max(0.6), if selected { accent } else { ink });
-            draw_node(&painter, rect, &n, &label, if expanded { Color32::TRANSPARENT } else { fill }, ink, stroke, self.zoom, expanded);
+            draw_node(painter, rect, &n, &label, if expanded { Color32::TRANSPARENT } else { fill }, ink, stroke, self.zoom, expanded);
 
             // Connection handle on the selected node: drag it to another node.
             if selected {
@@ -747,36 +799,40 @@ impl Editor {
                 }
             }
         }
+        (connect, dropped)
+    }
 
-        if let Some(id) = dropped {
-            self.drop_node(&id);
-        }
-
-        if let Some((src, p)) = connect {
-            // Innermost node under the pointer: a child before the subprocess around it.
-            let target = self.doc.nodes.iter().filter(|n| n.id != src && self.node_rect(view, n).contains(p)).max_by_key(|n| self.doc.depth(n)).map(|n| n.id.clone());
-            self.snapshot();
-            let r = match target {
-                Some(t) => {
-                    // Between pools only message flows are allowed.
-                    let pool = |id: &str| self.doc.node(id).and_then(|n| self.doc.pool_of(n)).map(String::from);
-                    let message = pool(&src) != pool(&t);
-                    self.doc.connect(&src, &t, "", message).map(Sel::Flow)
-                }
-                None => {
-                    // Dropped on empty canvas: create a task there, connected.
-                    let (x, y) = self.to_world(view, p);
-                    self.doc.add_node(Kind::Task, "", None, Some((&src, ""))).map(|id| {
-                        let n = self.doc.nodes.iter_mut().find(|n| n.id == id).expect("just added");
-                        (n.x, n.y) = (Some(x - 50.0), Some(y - 40.0));
-                        Sel::Node(id)
-                    })
-                }
-            };
-            match r {
-                Ok(s) => self.sel = s,
-                Err(e) => self.fail(e),
+    /// The connection handle was dropped at `p`: connect to the node there, or create a task.
+    fn connect_from(&mut self, src: &str, p: Pos2, view: Rect) {
+        // Innermost node under the pointer: a child before the subprocess around it.
+        let target = self
+            .doc
+            .nodes
+            .iter()
+            .filter(|n| n.id != src && self.node_rect(view, n).contains(p))
+            .max_by_key(|n| self.doc.depth(n))
+            .map(|n| n.id.clone());
+        self.snapshot();
+        let r = match target {
+            Some(t) => {
+                // Between pools only message flows are allowed.
+                let pool = |id: &str| self.doc.node(id).and_then(|n| self.doc.pool_of(n)).map(String::from);
+                let message = pool(src) != pool(&t);
+                self.doc.connect(src, &t, "", message).map(Sel::Flow)
             }
+            None => {
+                // Dropped on empty canvas: create a task there, connected.
+                let (x, y) = self.to_world(view, p);
+                self.doc.add_node(Kind::Task, "", None, Some((src, ""))).map(|id| {
+                    let n = self.doc.nodes.iter_mut().find(|n| n.id == id).expect("just added");
+                    (n.x, n.y) = (Some(x - 50.0), Some(y - 40.0));
+                    Sel::Node(id)
+                })
+            }
+        };
+        match r {
+            Ok(s) => self.sel = s,
+            Err(e) => self.fail(e),
         }
     }
 }
@@ -791,11 +847,25 @@ fn arrow_head(painter: &egui::Painter, from: Pos2, to: Pos2, color: Color32, zoo
     let dir = (to - from).normalized();
     let side = vec2(-dir.y, dir.x);
     let len = 9.0 * zoom.max(0.6);
-    painter.add(Shape::convex_polygon(vec![to, to - dir * len + side * len * 0.45, to - dir * len - side * len * 0.45], color, Stroke::NONE));
+    painter.add(Shape::convex_polygon(
+        vec![to, to - dir * len + side * len * 0.45, to - dir * len - side * len * 0.45],
+        color,
+        Stroke::NONE,
+    ));
 }
 
 #[allow(clippy::too_many_arguments)]
-fn draw_node(painter: &egui::Painter, rect: Rect, n: &core::Node, label: &str, fill: Color32, ink: Color32, stroke: Stroke, zoom: f32, expanded: bool) {
+fn draw_node(
+    painter: &egui::Painter,
+    rect: Rect,
+    n: &core::Node,
+    label: &str,
+    fill: Color32,
+    ink: Color32,
+    stroke: Stroke,
+    zoom: f32,
+    expanded: bool,
+) {
     let c = rect.center();
     let k = n.kind;
     let font = FontId::proportional(12.0 * zoom);
@@ -901,7 +971,12 @@ impl Editor {
             }
         }
 
-        let name = self.path.as_ref().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "Sin guardar".into());
+        let name = self
+            .path
+            .as_ref()
+            .and_then(|p| p.file_name())
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "Sin guardar".into());
         let title = format!("{}{name} — bpmn-craft", if self.dirty { "• " } else { "" });
         if title != self.title {
             ctx.send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
@@ -910,7 +985,8 @@ impl Editor {
 
         // The canvas rect is known only after the side panels; last frame's is close enough
         // for toolbar and palette placement.
-        let view = ctx.memory(|m| m.data.get_temp::<Rect>(Id::unique("view"))).unwrap_or(Rect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0)));
+        let view =
+            ctx.memory(|m| m.data.get_temp::<Rect>(Id::unique("view"))).unwrap_or(Rect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0)));
         egui::Panel::top("toolbar").show(ui, |ui| self.toolbar(ui, view));
         egui::Panel::left("palette").resizable(false).show(ui, |ui| self.palette(ui, view));
         egui::Panel::right("properties").default_size(260.0).show(ui, |ui| self.properties(ui));
@@ -1013,5 +1089,138 @@ mod tests {
         let lane = e.doc.containers().get(&l2).unwrap();
         let a = e.doc.rect(e.doc.node("a").unwrap());
         assert!(lane.contains(a.x, a.y) && lane.contains(a.right(), a.bottom()), "{a:?} {lane:?}");
+    }
+}
+
+/// Renders the stills the README demo is assembled from (`scripts/demo.sh`):
+/// `cargo test -p bpmn-craft-desktop --release -- --ignored demo_frames`.
+#[cfg(test)]
+mod demo {
+    use super::*;
+    use egui_kittest::Harness;
+    use std::path::PathBuf;
+
+    const INK: Color32 = Color32::from_rgb(245, 245, 247);
+    const MUTED: Color32 = Color32::from_rgb(134, 134, 139);
+
+    fn out(sub: &str) -> PathBuf {
+        let dir =
+            PathBuf::from(std::env::var("DEMO_OUT").unwrap_or_else(|_| concat!(env!("CARGO_MANIFEST_DIR"), "/../../target/demo").into()));
+        let dir = dir.join(sub);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn shot(e: Editor, name: &str) {
+        let mut h = Harness::builder()
+            .with_size(vec2(1280.0, 800.0))
+            .with_pixels_per_point(2.0)
+            .wgpu()
+            .build_ui_state(|ui, e: &mut Editor| e.draw(ui), e);
+        h.run_steps(4);
+        h.render().unwrap().save(out("shots").join(format!("{name}.png"))).unwrap();
+    }
+
+    /// Black card with centred lines: (text, size, colour).
+    fn card(size: Vec2, lines: &[(&str, f32, Color32)], name: &str) {
+        let lines: Vec<(String, f32, Color32)> = lines.iter().map(|(t, s, c)| (t.to_string(), *s, *c)).collect();
+        let mut h = Harness::builder().with_size(size).wgpu().build_ui(move |ui| {
+            let r = ui.max_rect();
+            ui.painter().rect_filled(r, 0.0, Color32::BLACK);
+            // Explicit `\n` breaks only, each line centred on its own.
+            let galleys: Vec<_> = lines
+                .iter()
+                .flat_map(|(t, s, c)| {
+                    t.split('\n').map(|l| ui.painter().layout_no_wrap(l.to_string(), FontId::proportional(*s), *c)).collect::<Vec<_>>()
+                })
+                .collect();
+            let gap = 14.0;
+            let total: f32 = galleys.iter().map(|g| g.size().y).sum::<f32>() + gap * (galleys.len() as f32 - 1.0);
+            let mut y = r.center().y - total / 2.0;
+            for g in galleys {
+                let x = r.center().x - g.size().x / 2.0;
+                let h = g.size().y;
+                ui.painter().galley(pos2(x, y), g, INK);
+                y += h + gap;
+            }
+        });
+        h.run_steps(2);
+        h.render().unwrap().save(out("cards").join(format!("{name}.png"))).unwrap();
+    }
+
+    #[test]
+    #[ignore = "renders demo images with wgpu; run by scripts/demo.sh"]
+    fn demo_frames() {
+        let version = env!("CARGO_PKG_VERSION");
+        let full = core::load(Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/alta-cliente.bpmn"))).unwrap();
+
+        // Frame the finished diagram once, then keep that view while it is built up.
+        let mut h = Harness::builder()
+            .with_size(vec2(1280.0, 800.0))
+            .build_ui_state(|ui, e: &mut Editor| e.draw(ui), Editor { doc: full.clone(), ..Editor::default() });
+        h.run_steps(4);
+        let (pan, zoom) = (h.state().pan, h.state().zoom);
+        let at = |doc: Diagram| Editor { doc, pan, zoom, fit_pending: false, ..Editor::default() };
+
+        // An agent adds the process step by step, as it would through the MCP tools.
+        let order = ["s", "rev", "ok", "rech", "e1", "reg", "bien", "e2"];
+        let mut steps: Vec<Vec<&str>> = (0..=order.len()).map(|k| order[..k].to_vec()).collect();
+        steps.push(order.to_vec()); // the last step adds the message flows
+        for (k, keep) in steps.iter().enumerate() {
+            let mut d = full.clone();
+            let top: Vec<String> = keep.iter().map(|s| s.to_string()).collect();
+            let ids: Vec<String> = full.nodes.iter().filter(|n| top.contains(&full.root_of(n).id)).map(|n| n.id.clone()).collect();
+            d.nodes.retain(|n| ids.contains(&n.id));
+            let last = k + 1 == steps.len();
+            d.flows.retain(|f| {
+                let ok = |e: &str| ids.iter().any(|i| i == e) || full.pool(e).is_some();
+                ok(&f.source) && ok(&f.target) && (!f.message || last)
+            });
+            shot(at(d), &format!("build_{k:02}"));
+        }
+
+        let mut sel = at(full.clone());
+        sel.sel = Sel::Node("rev".into());
+        shot(sel, "select");
+        let mut sub = at(full.clone());
+        sub.sel = Sel::Node("reg".into());
+        shot(sub, "subprocess");
+
+        let desk = vec2(1920.0, 1080.0);
+        let strip = vec2(1920.0, 170.0);
+        let mob = vec2(1080.0, 1920.0);
+        let mob_strip = vec2(1080.0, 420.0);
+        let v = format!("v{version}");
+        card(desk, &[("bpmn-craft", 132.0, INK), ("Procesos BPMN para personas y agentes.", 44.0, MUTED)], "desk_title");
+        card(mob, &[("bpmn-craft", 120.0, INK), ("Procesos BPMN\npara personas y agentes.", 52.0, MUTED)], "mob_title");
+        let captions = [
+            ("agent", "Un agente lo dibuja por MCP.", "Un agente lo dibuja\npor MCP."),
+            ("live", "Tú lo editas. Al instante.", "Tú lo editas.\nAl instante."),
+            ("lanes", "Pools, carriles y subprocesos.", "Pools, carriles\ny subprocesos."),
+        ];
+        for (name, desk_text, mob_text) in captions {
+            card(strip, &[(desk_text, 60.0, INK)], &format!("desk_{name}"));
+            card(mob_strip, &[(mob_text, 76.0, INK)], &format!("mob_{name}"));
+        }
+        let formats = [("Importa y exporta", 64.0, INK), ("BPMN · Bizagi · Mermaid · Excalidraw · n8n · SVG", 40.0, MUTED)];
+        card(desk, &formats, "desk_formats");
+        card(mob, &[("Importa y exporta", 84.0, INK), ("BPMN · Bizagi\nMermaid · Excalidraw\nn8n · SVG", 56.0, MUTED)], "mob_formats");
+        let end = [
+            ("bpmn-craft", 120.0, INK),
+            (v.as_str(), 48.0, INK),
+            ("Rust · Open source · macOS, Windows y Linux", 36.0, MUTED),
+            ("github.com/manfredengler/bpmn-craft", 36.0, MUTED),
+        ];
+        card(desk, &end, "desk_end");
+        card(
+            mob,
+            &[
+                ("bpmn-craft", 120.0, INK),
+                (v.as_str(), 60.0, INK),
+                ("Rust · Open source\nmacOS, Windows y Linux", 46.0, MUTED),
+                ("github.com/manfredengler/\nbpmn-craft", 44.0, MUTED),
+            ],
+            "mob_end",
+        );
     }
 }

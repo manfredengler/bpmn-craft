@@ -292,11 +292,14 @@ impl Diagram {
         for (i, &(w, _)) in sizes.iter().enumerate() {
             colw[layer[i]] = colw[layer[i]].max(w);
         }
-        let colx: Vec<f64> = colw.iter().scan(0.0, |acc, w| {
-            let x = *acc;
-            *acc += w + GAP_X;
-            Some(x)
-        }).collect();
+        let colx: Vec<f64> = colw
+            .iter()
+            .scan(0.0, |acc, w| {
+                let x = *acc;
+                *acc += w + GAP_X;
+                Some(x)
+            })
+            .collect();
 
         // Rows inside each band: the k-th node of a layer goes in row k; a row is as tall as its tallest node.
         let mut row = vec![0usize; members.len()];

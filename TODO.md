@@ -6,8 +6,8 @@ Lista viva. Cada punto puede convertirse en un issue; si te interesa uno, coment
 
 ### Próxima versión (0.2)
 
-- [ ] Instaladores: `.dmg` (macOS), `.msi` (Windows), `.deb` y AppImage (Linux), generados por CI. ([#11](https://github.com/manfredengler/bpmn-craft/issues/11))
-- [ ] CI en GitHub Actions: `cargo test`, `clippy` y `cargo deny` (licencias) en las tres plataformas. ([#12](https://github.com/manfredengler/bpmn-craft/issues/12))
+- [x] Instaladores: `.dmg` (macOS), `.msi` y `.exe` (Windows), `.deb` y AppImage (Linux), generados por CI. ([#11](https://github.com/manfredengler/bpmn-craft/issues/11))
+- [x] CI en GitHub Actions: `cargo test`, `clippy` y `cargo deny` (licencias) en las tres plataformas. ([#12](https://github.com/manfredengler/bpmn-craft/issues/12))
 - [ ] Mensajes de validación en español (y en inglés como opción). ([#13](https://github.com/manfredengler/bpmn-craft/issues/13))
 - [ ] Tipos de evento: timer, mensaje, señal, error, condicional y terminación, en el modelo, los formatos y el editor. ([#14](https://github.com/manfredengler/bpmn-craft/issues/14))
 - [ ] Verificar los emoji de los marcadores en Windows y Linux. ([#15](https://github.com/manfredengler/bpmn-craft/issues/15))
@@ -34,6 +34,6 @@ Todavía no hay decisión. Cada idea lista las preguntas abiertas; la discusión
 | **Plugins** ([#6](https://github.com/manfredengler/bpmn-craft/issues/6)) | Servidores MCP externos que agregan formatos o tools sin recompilar. ¿O basta con un módulo por formato y PRs? |
 | **Otros motores de automatización** ([#4](https://github.com/manfredengler/bpmn-craft/issues/4)) | Node-RED, Activepieces y Windmill tienen JSON abierto y se mapean igual que n8n. ¿Cuál se pide más? |
 | **Ejecutar el BPMN** ([#7](https://github.com/manfredengler/bpmn-craft/issues/7)) | Integración con Flowable u Operaton (open source) para desplegar desde la CLI. ¿Está dentro del alcance de un modelador? |
-| **Versión web** ([#8](https://github.com/manfredengler/bpmn-craft/issues/8)) | egui compila a WebAssembly. ¿Un editor en el navegador sin instalar nada aporta lo suficiente? |
+| **Versión web** ([#8](https://github.com/manfredengler/bpmn-craft/issues/8)) | El mismo editor egui compilado a WebAssembly (`eframe` lo soporta) y publicado en GitHub Pages: abrir, editar y exportar sin instalar nada. ¿Cómo se abren y guardan archivos (File System Access API o descarga)? ¿El MCP queda solo en escritorio, o se expone por WebSocket? ¿Vale la pena una vista de solo lectura para incrustar diagramas en documentación? |
 | **Diff visual** ([#9](https://github.com/manfredengler/bpmn-craft/issues/9)) | Mostrar qué cambió entre dos versiones de un diagrama (útil con git y con agentes). |
 | **Generar desde texto o imagen** ([#10](https://github.com/manfredengler/bpmn-craft/issues/10)) | Tool MCP que reciba una descripción o una foto de una pizarra y proponga el diagrama. ¿Se deja al agente o se agrega una tool? |

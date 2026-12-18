@@ -1,0 +1,4 @@
+# Complexity limits enforced by clippy (see [workspace.lints] in Cargo.toml).
+cognitive-complexity-threshold = 25
+too-many-lines-threshold = 120
+excessive-nesting-threshold = 6

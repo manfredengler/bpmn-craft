@@ -114,112 +114,60 @@ struct Sub {
     has_subs: bool,
 }
 
-pub fn parse(text: &str) -> Result<Diagram> {
-    let mut d = Diagram::default();
-    let mut kinds: HashMap<String, String> = HashMap::new();
-    let mut subs: Vec<Sub> = Vec::new();
-    let mut open: Vec<usize> = Vec::new();
-    let mut home: HashMap<String, usize> = HashMap::new(); // node id -> subgraph it was first seen in
-    let mut edges: Vec<(String, String, String, bool)> = Vec::new();
-    for line in text.lines().map(str::trim) {
-        if let Some(rest) = line.strip_prefix("%% bpmn:") {
-            let mut it = rest.split_whitespace();
-            if let (Some(id), Some(tag)) = (it.next(), it.next()) {
-                kinds.insert(id.to_string(), tag.to_string());
-            }
-            continue;
-        }
-        if let Some(t) = line.strip_prefix("%% title:") {
-            d.name = t.trim().to_string();
-            continue;
-        }
-        if let Some(rest) = line.strip_prefix("subgraph") {
-            let (id, _, name) = node_ref(rest);
-            let id = if id.is_empty() { format!("Subgraph_{}", subs.len() + 1) } else { id };
-            // `subgraph Some title` without an id: the whole text is the name.
-            let name = if name.is_empty() { rest.trim().trim_matches('"').to_string() } else { name };
-            if let Some(&o) = open.last() {
-                subs[o].has_subs = true;
-            }
-            subs.push(Sub { id, name, outer: open.last().copied(), has_subs: false });
-            open.push(subs.len() - 1);
-            continue;
-        }
-        if line == "end" {
-            open.pop();
-            continue;
-        }
-        if line.is_empty() || line.starts_with("%%") || line.starts_with("flowchart") || line.starts_with("graph") || line.starts_with("classDef") || line.starts_with("class ") || line.starts_with("style ") || line.starts_with("direction") {
-            continue;
-        }
-        // `a --> b -->|x| c`, `a -- x --> b` and dotted `a -.-> b`: split on arrows.
-        let mut parts = Vec::new();
-        let mut labels = Vec::new();
-        let mut rest = line;
-        loop {
-            let found = ["-.->", "-->", "---"].iter().filter_map(|a| rest.find(a).map(|i| (i, *a))).min();
-            let Some((i, arrow)) = found else { break };
-            let (left, right) = rest.split_at(i);
-            let right = &right[arrow.len()..];
-            let (left, pre) = match left.find(" -- ") {
-                Some(j) => (&left[..j], left[j + 4..].trim().to_string()),
-                None => (left, String::new()),
-            };
-            parts.push(left.trim().to_string());
-            let right = right.trim_start();
-            let dotted = arrow == "-.->";
-            if let Some(r) = right.strip_prefix('|') {
-                let j = r.find('|').unwrap_or(r.len());
-                labels.push((r[..j].trim().trim_matches('"').replace("#quot;", "\""), dotted));
-                rest = r.get(j + 1..).unwrap_or("");
-            } else {
-                labels.push((pre, dotted));
-                rest = right;
-            }
-        }
-        parts.push(rest.trim().to_string());
-        let mut ids = Vec::new();
-        for p in parts.iter().filter(|p| !p.is_empty()) {
-            let (id, kind, name) = node_ref(p);
-            match d.nodes.iter_mut().find(|n| n.id == id) {
-                Some(n) => {
-                    if let Some(k) = kind {
-                        (n.kind, n.name) = (k, name);
-                    }
-                }
-                None => {
-                    if let Some(&s) = open.last() {
-                        home.insert(id.clone(), s);
-                    }
-                    let name = if kind.is_some() { name } else { id.clone() };
-                    d.nodes.push(Node::new(id.clone(), kind.unwrap_or(Kind::Task), name));
-                }
-            }
-            ids.push(id);
-        }
-        for (w, (name, dotted)) in ids.windows(2).zip(labels) {
-            edges.push((w[0].clone(), w[1].clone(), name, dotted));
+/// Lines that carry nothing this reader uses: blank, comments, styling, headers.
+fn is_noise(line: &str) -> bool {
+    line.is_empty() || ["%%", "flowchart", "graph", "classDef", "class ", "style ", "direction"].iter().any(|p| line.starts_with(p))
+}
+
+/// Splits `a --> b -->|x| c`, `a -- x --> b` and dotted `a -.-> b` into node references and
+/// one (label, dotted) per arrow.
+fn split_chain(line: &str) -> (Vec<String>, Vec<(String, bool)>) {
+    let mut parts = Vec::new();
+    let mut labels = Vec::new();
+    let mut rest = line;
+    while let Some((i, arrow)) = ["-.->", "-->", "---"].iter().filter_map(|a| rest.find(a).map(|i| (i, *a))).min() {
+        let (left, right) = rest.split_at(i);
+        let right = right[arrow.len()..].trim_start();
+        let (left, pre) = match left.find(" -- ") {
+            Some(j) => (&left[..j], left[j + 4..].trim().to_string()),
+            None => (left, String::new()),
+        };
+        parts.push(left.trim().to_string());
+        let dotted = arrow == "-.->";
+        if let Some(r) = right.strip_prefix('|') {
+            let j = r.find('|').unwrap_or(r.len());
+            labels.push((r[..j].trim().trim_matches('"').replace("#quot;", "\""), dotted));
+            rest = r.get(j + 1..).unwrap_or("");
+        } else {
+            labels.push((pre, dotted));
+            rest = right;
         }
     }
+    parts.push(rest.trim().to_string());
+    (parts, labels)
+}
 
-    // What each subgraph is: from its comment, or by where it sits.
-    let role = |i: usize| -> &str {
-        if let Some(k) = kinds.get(&subs[i].id) {
-            return match k.as_str() {
-                "participant" => "pool",
-                "lane" => "lane",
-                _ => "sub",
-            };
-        }
-        match subs[i].outer {
-            None if subs[i].has_subs => "pool",
-            None => "lane",
-            Some(o) if subs[o].outer.is_none() && subs[o].has_subs && !kinds.contains_key(&subs[o].id) => "lane",
-            Some(o) if kinds.get(&subs[o].id).is_some_and(|k| k == "participant") => "lane",
+/// What each subgraph is: from its `%% bpmn:` comment, or by where it sits.
+fn role<'a>(subs: &[Sub], kinds: &'a HashMap<String, String>, i: usize) -> &'a str {
+    if let Some(k) = kinds.get(&subs[i].id) {
+        return match k.as_str() {
+            "participant" => "pool",
+            "lane" => "lane",
             _ => "sub",
-        }
-    };
-    let roles: Vec<&str> = (0..subs.len()).map(role).collect();
+        };
+    }
+    match subs[i].outer {
+        None if subs[i].has_subs => "pool",
+        None => "lane",
+        Some(o) if subs[o].outer.is_none() && subs[o].has_subs && !kinds.contains_key(&subs[o].id) => "lane",
+        Some(o) if kinds.get(&subs[o].id).is_some_and(|k| k == "participant") => "lane",
+        _ => "sub",
+    }
+}
+
+/// Turns subgraphs into pools, lanes and subprocesses, and puts each node where it was declared.
+fn assign_subgraphs(d: &mut Diagram, subs: &[Sub], kinds: &HashMap<String, String>, home: &mut HashMap<String, usize>) {
+    let roles: Vec<&str> = (0..subs.len()).map(|i| role(subs, kinds, i)).collect();
     let mut shared_pool: Option<String> = None;
     for (i, s) in subs.iter().enumerate() {
         match roles[i] {
@@ -266,6 +214,72 @@ pub fn parse(text: &str) -> Result<Diagram> {
             _ => n.parent = Some(subs[s].id.clone()),
         }
     }
+}
+
+pub fn parse(text: &str) -> Result<Diagram> {
+    let mut d = Diagram::default();
+    let mut kinds: HashMap<String, String> = HashMap::new();
+    let mut subs: Vec<Sub> = Vec::new();
+    let mut open: Vec<usize> = Vec::new();
+    let mut home: HashMap<String, usize> = HashMap::new(); // node id -> subgraph it was first seen in
+    let mut edges: Vec<(String, String, String, bool)> = Vec::new();
+    for line in text.lines().map(str::trim) {
+        if let Some(rest) = line.strip_prefix("%% bpmn:") {
+            let mut it = rest.split_whitespace();
+            if let (Some(id), Some(tag)) = (it.next(), it.next()) {
+                kinds.insert(id.to_string(), tag.to_string());
+            }
+            continue;
+        }
+        if let Some(t) = line.strip_prefix("%% title:") {
+            d.name = t.trim().to_string();
+            continue;
+        }
+        if let Some(rest) = line.strip_prefix("subgraph") {
+            let (id, _, name) = node_ref(rest);
+            let id = if id.is_empty() { format!("Subgraph_{}", subs.len() + 1) } else { id };
+            // `subgraph Some title` without an id: the whole text is the name.
+            let name = if name.is_empty() { rest.trim().trim_matches('"').to_string() } else { name };
+            if let Some(&o) = open.last() {
+                subs[o].has_subs = true;
+            }
+            subs.push(Sub { id, name, outer: open.last().copied(), has_subs: false });
+            open.push(subs.len() - 1);
+            continue;
+        }
+        if line == "end" {
+            open.pop();
+            continue;
+        }
+        if is_noise(line) {
+            continue;
+        }
+        let (parts, labels) = split_chain(line);
+        let mut ids = Vec::new();
+        for p in parts.iter().filter(|p| !p.is_empty()) {
+            let (id, kind, name) = node_ref(p);
+            match d.nodes.iter_mut().find(|n| n.id == id) {
+                Some(n) => {
+                    if let Some(k) = kind {
+                        (n.kind, n.name) = (k, name);
+                    }
+                }
+                None => {
+                    if let Some(&s) = open.last() {
+                        home.insert(id.clone(), s);
+                    }
+                    let name = if kind.is_some() { name } else { id.clone() };
+                    d.nodes.push(Node::new(id.clone(), kind.unwrap_or(Kind::Task), name));
+                }
+            }
+            ids.push(id);
+        }
+        for (w, (name, dotted)) in ids.windows(2).zip(labels) {
+            edges.push((w[0].clone(), w[1].clone(), name, dotted));
+        }
+    }
+
+    assign_subgraphs(&mut d, &subs, &kinds, &mut home);
     for (a, b, name, dotted) in edges {
         d.connect(&a, &b, &name, dotted)?;
     }

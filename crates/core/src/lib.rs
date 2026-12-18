@@ -88,17 +88,11 @@ impl Kind {
     }
 
     pub fn is_event(self) -> bool {
-        matches!(
-            self,
-            Kind::StartEvent | Kind::EndEvent | Kind::IntermediateThrowEvent | Kind::IntermediateCatchEvent
-        )
+        matches!(self, Kind::StartEvent | Kind::EndEvent | Kind::IntermediateThrowEvent | Kind::IntermediateCatchEvent)
     }
 
     pub fn is_gateway(self) -> bool {
-        matches!(
-            self,
-            Kind::ExclusiveGateway | Kind::ParallelGateway | Kind::InclusiveGateway | Kind::EventBasedGateway
-        )
+        matches!(self, Kind::ExclusiveGateway | Kind::ParallelGateway | Kind::InclusiveGateway | Kind::EventBasedGateway)
     }
 
     /// The small symbol drawn in a task's corner, as BPMN modelers do.
@@ -540,8 +534,12 @@ fn format_of(path: &Path) -> Result<&'static str> {
     let mut fmts: Vec<_> = FORMATS.iter().map(|(e, _)| *e).collect();
     fmts.sort_by_key(|e| std::cmp::Reverse(e.len()));
     fmts.into_iter()
-        .find(|e| name.ends_with(&format!(".{e}")) || (*e == "bpmn" && name.ends_with(".xml")) || (*e == "mmd" && name.ends_with(".mermaid")))
-        .ok_or_else(|| anyhow::anyhow!("unknown format for `{name}`; supported: {}", FORMATS.iter().map(|f| f.0).collect::<Vec<_>>().join(", ")))
+        .find(|e| {
+            name.ends_with(&format!(".{e}")) || (*e == "bpmn" && name.ends_with(".xml")) || (*e == "mmd" && name.ends_with(".mermaid"))
+        })
+        .ok_or_else(|| {
+            anyhow::anyhow!("unknown format for `{name}`; supported: {}", FORMATS.iter().map(|f| f.0).collect::<Vec<_>>().join(", "))
+        })
 }
 
 pub fn parse(path: &Path, text: &str) -> Result<Diagram> {
@@ -609,7 +607,14 @@ mod tests {
         ] {
             d.nodes.push(Node::new(id, kind, name));
         }
-        for (s, t, n) in [("start", "check", ""), ("check", "gw", ""), ("gw", "ship", "yes"), ("gw", "cancel", "no"), ("ship", "end", ""), ("cancel", "end", "")] {
+        for (s, t, n) in [
+            ("start", "check", ""),
+            ("check", "gw", ""),
+            ("gw", "ship", "yes"),
+            ("gw", "cancel", "no"),
+            ("ship", "end", ""),
+            ("cancel", "end", ""),
+        ] {
             d.add_flow(s, t, n).unwrap();
         }
         d.layout();

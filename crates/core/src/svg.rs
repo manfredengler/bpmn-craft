@@ -14,21 +14,35 @@ pub fn write(d: &Diagram) -> String {
         maxx = maxx.max(r.right() + 40.0);
         maxy = maxy.max(r.bottom() + 40.0);
         let name = d.lane(id).map(|l| l.name.as_str()).or_else(|| d.pool(id).map(|p| p.name.as_str())).unwrap_or_default();
-        body += &format!("<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" fill=\"none\" stroke=\"#222\" stroke-width=\"1.5\"/>\n", r.x, r.y, r.w, r.h);
+        body += &format!(
+            "<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" fill=\"none\" stroke=\"#222\" stroke-width=\"1.5\"/>\n",
+            r.x, r.y, r.w, r.h
+        );
         let hx = r.x + crate::geom::HEADER;
         body += &format!("<path d=\"M{hx} {}V{}\" stroke=\"#222\" stroke-width=\"1.5\"/>\n", r.y, r.bottom());
         let (cx, cy) = (r.x + crate::geom::HEADER / 2.0 + 4.0, r.y + r.h / 2.0);
-        body += &format!("<text x=\"{cx}\" y=\"{cy}\" font-size=\"12\" text-anchor=\"middle\" transform=\"rotate(-90 {cx} {cy})\">{}</text>\n", esc(name));
+        body += &format!(
+            "<text x=\"{cx}\" y=\"{cy}\" font-size=\"12\" text-anchor=\"middle\" transform=\"rotate(-90 {cx} {cy})\">{}</text>\n",
+            esc(name)
+        );
     }
     for f in &d.flows {
         let Some(pts) = d.route_with(f, &boxes) else { continue };
         let p: Vec<String> = pts.iter().map(|(x, y)| format!("{x},{y}")).collect();
         let style = if f.message { " stroke-dasharray=\"6 4\"" } else { "" };
-        body += &format!("<polyline points=\"{}\" fill=\"none\" stroke=\"#222\" stroke-width=\"1.5\"{style} marker-end=\"url(#arrow)\"/>\n", p.join(" "));
+        body += &format!(
+            "<polyline points=\"{}\" fill=\"none\" stroke=\"#222\" stroke-width=\"1.5\"{style} marker-end=\"url(#arrow)\"/>\n",
+            p.join(" ")
+        );
         if !f.name.is_empty() {
             let m = pts.len() / 2;
             let ((ax, ay), (bx, by)) = (pts[m - 1], pts[m]);
-            body += &format!("<text x=\"{}\" y=\"{}\" font-size=\"11\" text-anchor=\"middle\">{}</text>\n", (ax + bx) / 2.0 + 4.0, (ay + by) / 2.0 - 6.0, esc(&f.name));
+            body += &format!(
+                "<text x=\"{}\" y=\"{}\" font-size=\"11\" text-anchor=\"middle\">{}</text>\n",
+                (ax + bx) / 2.0 + 4.0,
+                (ay + by) / 2.0 - 6.0,
+                esc(&f.name)
+            );
         }
     }
     // Outer subprocesses first, so their children paint on top.
@@ -49,16 +63,41 @@ pub fn write(d: &Diagram) -> String {
                 body += &format!("<circle cx=\"{cx}\" cy=\"{cy}\" r=\"15\" fill=\"none\" stroke=\"#222\" stroke-width=\"1.5\"/>\n");
             }
         } else if k.is_gateway() {
-            body += &format!("<polygon points=\"{cx},{y} {},{cy} {cx},{} {x},{cy}\" fill=\"#fff\" stroke=\"#222\" stroke-width=\"2\"/>\n", x + w, y + h);
+            body += &format!(
+                "<polygon points=\"{cx},{y} {},{cy} {cx},{} {x},{cy}\" fill=\"#fff\" stroke=\"#222\" stroke-width=\"2\"/>\n",
+                x + w,
+                y + h
+            );
             body += &match k {
-                Kind::ExclusiveGateway => format!("<path d=\"M{} {}L{} {}M{} {}L{} {}\" stroke=\"#222\" stroke-width=\"3\"/>\n", cx - 8.0, cy - 8.0, cx + 8.0, cy + 8.0, cx + 8.0, cy - 8.0, cx - 8.0, cy + 8.0),
-                Kind::ParallelGateway => format!("<path d=\"M{cx} {}V{}M{} {cy}H{}\" stroke=\"#222\" stroke-width=\"3\"/>\n", cy - 11.0, cy + 11.0, cx - 11.0, cx + 11.0),
-                Kind::InclusiveGateway => format!("<circle cx=\"{cx}\" cy=\"{cy}\" r=\"10\" fill=\"none\" stroke=\"#222\" stroke-width=\"2.5\"/>\n"),
+                Kind::ExclusiveGateway => format!(
+                    "<path d=\"M{} {}L{} {}M{} {}L{} {}\" stroke=\"#222\" stroke-width=\"3\"/>\n",
+                    cx - 8.0,
+                    cy - 8.0,
+                    cx + 8.0,
+                    cy + 8.0,
+                    cx + 8.0,
+                    cy - 8.0,
+                    cx - 8.0,
+                    cy + 8.0
+                ),
+                Kind::ParallelGateway => format!(
+                    "<path d=\"M{cx} {}V{}M{} {cy}H{}\" stroke=\"#222\" stroke-width=\"3\"/>\n",
+                    cy - 11.0,
+                    cy + 11.0,
+                    cx - 11.0,
+                    cx + 11.0
+                ),
+                Kind::InclusiveGateway => {
+                    format!("<circle cx=\"{cx}\" cy=\"{cy}\" r=\"10\" fill=\"none\" stroke=\"#222\" stroke-width=\"2.5\"/>\n")
+                }
                 _ => format!("<circle cx=\"{cx}\" cy=\"{cy}\" r=\"11\" fill=\"none\" stroke=\"#222\" stroke-width=\"1.5\"/>\n"),
             };
         } else {
             let sw = if k == Kind::CallActivity { 4 } else { 2 };
-            body += &format!("<rect x=\"{x}\" y=\"{y}\" width=\"{w}\" height=\"{h}\" rx=\"10\" fill=\"{}\" stroke=\"#222\" stroke-width=\"{sw}\"/>\n", if expanded { "none" } else { "#fff" });
+            body += &format!(
+                "<rect x=\"{x}\" y=\"{y}\" width=\"{w}\" height=\"{h}\" rx=\"10\" fill=\"{}\" stroke=\"#222\" stroke-width=\"{sw}\"/>\n",
+                if expanded { "none" } else { "#fff" }
+            );
             if !k.marker().is_empty() {
                 body += &format!("<text x=\"{}\" y=\"{}\" font-size=\"13\">{}</text>\n", x + 6.0, y + 17.0, k.marker());
             }

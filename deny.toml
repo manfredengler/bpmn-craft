@@ -1,0 +1,38 @@
+# cargo-deny: licences, security advisories, banned crates and sources.
+# Run locally with `cargo deny check`; CI runs the same file.
+
+[graph]
+all-features = false
+
+[licenses]
+# Our own code and direct dependencies are MIT OR Apache-2.0. The egui stack brings in other
+# permissive OSI licences transitively; they are listed explicitly so anything else (copyleft,
+# non-OSI, unknown) fails the build and has to be reviewed.
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "BSL-1.0",
+    "Unicode-3.0",
+]
+confidence-threshold = 0.9
+exceptions = [
+    # egui's bundled default fonts (Ubuntu Light, Hack, emoji): free font licences.
+    { crate = "epaint_default_fonts", allow = ["OFL-1.1", "Ubuntu-font-1.0"] },
+]
+
+[advisories]
+yanked = "deny"
+
+[bans]
+multiple-versions = "allow"
+wildcards = "deny"
+allow-wildcard-paths = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

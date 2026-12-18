@@ -11,18 +11,46 @@ use std::collections::{BTreeSet, HashMap};
 
 /// Containers and decorations that carry nothing this model needs.
 const IGNORED: &[&str] = &[
-    "definitions", "process", "collaboration", "laneSet", "incoming", "outgoing", "documentation",
-    "extensionElements", "conditionExpression", "BPMNDiagram", "BPMNPlane", "BPMNShape", "BPMNEdge",
-    "BPMNLabel", "Bounds", "waypoint", "BPMNLabelStyle", "Font",
+    "definitions",
+    "process",
+    "collaboration",
+    "laneSet",
+    "incoming",
+    "outgoing",
+    "documentation",
+    "extensionElements",
+    "conditionExpression",
+    "BPMNDiagram",
+    "BPMNPlane",
+    "BPMNShape",
+    "BPMNEdge",
+    "BPMNLabel",
+    "Bounds",
+    "waypoint",
+    "BPMNLabelStyle",
+    "Font",
     // Event definitions refine an event we already model; they are not kept on export.
-    "messageEventDefinition", "timerEventDefinition", "signalEventDefinition",
-    "errorEventDefinition", "terminateEventDefinition", "conditionalEventDefinition",
-    "escalationEventDefinition", "compensateEventDefinition", "linkEventDefinition",
-    "timeDuration", "timeDate", "timeCycle", "condition",
+    "messageEventDefinition",
+    "timerEventDefinition",
+    "signalEventDefinition",
+    "errorEventDefinition",
+    "terminateEventDefinition",
+    "conditionalEventDefinition",
+    "escalationEventDefinition",
+    "compensateEventDefinition",
+    "linkEventDefinition",
+    "timeDuration",
+    "timeDate",
+    "timeCycle",
+    "condition",
 ];
 
 fn attr(e: &BytesStart, key: &str) -> Option<String> {
-    e.attributes().flatten().find(|a| a.key.local_name().as_ref() == key.as_bytes()).and_then(|a| a.unescape_value().ok()).map(|v| v.into_owned())
+    e.attributes()
+        .flatten()
+        .find(|a| a.key.local_name().as_ref() == key.as_bytes())
+        .and_then(|a| a.normalized_value(quick_xml::XmlVersion::Implicit1_0).ok())
+        .map(|v| v.into_owned())
 }
 
 fn local(name: quick_xml::name::LocalName) -> String {
@@ -54,7 +82,7 @@ pub fn parse(xml: &str) -> Result<Diagram> {
             Event::Start(e) => st.open(&e, false),
             Event::Empty(e) => st.open(&e, true),
             Event::Text(t) if st.in_ref => {
-                if let (Some(l), Ok(id)) = (&st.lane, t.xml_content()) {
+                if let (Some(l), Ok(id)) = (&st.lane, t.xml_content(quick_xml::XmlVersion::Implicit1_0)) {
                     st.lane_of.insert(id.trim().to_string(), l.clone());
                 }
             }
@@ -176,11 +204,17 @@ impl Reading {
             };
         }
         let lane_pool: HashMap<String, String> = d.lanes.iter().map(|l| (l.id.clone(), l.pool.clone())).collect();
-        let collapsed_parents: Vec<String> = self.collapsed.iter().filter(|id| d.nodes.iter().any(|n| n.parent.as_deref() == Some(id))).cloned().collect();
+        let collapsed_parents: Vec<String> =
+            self.collapsed.iter().filter(|id| d.nodes.iter().any(|n| n.parent.as_deref() == Some(id))).cloned().collect();
         for n in &mut d.nodes {
             if n.parent.is_none() {
                 n.lane = self.lane_of.remove(&n.id);
-                n.pool = n.lane.as_ref().and_then(|l| lane_pool.get(l)).or_else(|| self.process_of.get(&n.id).and_then(|p| pool_of.get(p))).cloned();
+                n.pool = n
+                    .lane
+                    .as_ref()
+                    .and_then(|l| lane_pool.get(l))
+                    .or_else(|| self.process_of.get(&n.id).and_then(|p| pool_of.get(p)))
+                    .cloned();
             }
             // Children of a collapsed subprocess were drawn on their own page: lay them out anew.
             let on_own_page = n.parent.as_ref().is_some_and(|p| collapsed_parents.contains(p));
@@ -217,10 +251,21 @@ pub fn write(d: &Diagram) -> String {
     } else {
         x += "  <bpmn:collaboration id=\"Collaboration_1\">\n";
         for p in &d.pools {
-            x += &format!("    <bpmn:participant id=\"{}\" name=\"{}\" processRef=\"{}\" />\n", esc(&p.id), esc(&p.name), esc(&proc_id(&p.id)));
+            x += &format!(
+                "    <bpmn:participant id=\"{}\" name=\"{}\" processRef=\"{}\" />\n",
+                esc(&p.id),
+                esc(&p.name),
+                esc(&proc_id(&p.id))
+            );
         }
         for f in d.flows.iter().filter(|f| f.message) {
-            x += &format!("    <bpmn:messageFlow id=\"{}\" name=\"{}\" sourceRef=\"{}\" targetRef=\"{}\" />\n", esc(&f.id), esc(&f.name), esc(&f.source), esc(&f.target));
+            x += &format!(
+                "    <bpmn:messageFlow id=\"{}\" name=\"{}\" sourceRef=\"{}\" targetRef=\"{}\" />\n",
+                esc(&f.id),
+                esc(&f.name),
+                esc(&f.source),
+                esc(&f.target)
+            );
         }
         x += "  </bpmn:collaboration>\n";
         for p in &d.pools {
@@ -248,7 +293,11 @@ pub fn write(d: &Diagram) -> String {
     let shape = |id: &str, r: crate::geom::Rect, extra: &str| {
         format!(
             "      <bpmndi:BPMNShape id=\"{0}_di\" bpmnElement=\"{0}\"{extra}><dc:Bounds x=\"{1}\" y=\"{2}\" width=\"{3}\" height=\"{4}\" /></bpmndi:BPMNShape>\n",
-            esc(id), r.x, r.y, r.w, r.h
+            esc(id),
+            r.x,
+            r.y,
+            r.w,
+            r.h
         )
     };
     for (id, r) in boxes.pools.iter().chain(&boxes.lanes) {
@@ -296,7 +345,10 @@ fn scope(d: &Diagram, parent: Option<&str>, keep: &dyn Fn(&Node) -> bool, depth:
     for f in d.flows.iter().filter(|f| !f.message && here.iter().any(|n| n.id == f.source)) {
         x.push_str(&format!(
             "{ind}<bpmn:sequenceFlow id=\"{}\" name=\"{}\" sourceRef=\"{}\" targetRef=\"{}\" />\n",
-            esc(&f.id), esc(&f.name), esc(&f.source), esc(&f.target)
+            esc(&f.id),
+            esc(&f.name),
+            esc(&f.source),
+            esc(&f.target)
         ));
     }
 }
@@ -381,7 +433,8 @@ pub(crate) mod tests {
 
     #[test]
     fn data_objects_still_block_in_place_edits() {
-        let xml = r#"<definitions><process id="p"><startEvent id="s"/><dataObjectReference id="d"/><endEvent id="e"/></process></definitions>"#;
+        let xml =
+            r#"<definitions><process id="p"><startEvent id="s"/><dataObjectReference id="d"/><endEvent id="e"/></process></definitions>"#;
         let d = parse(xml).unwrap();
         assert!(crate::ensure_editable(&d).is_err());
     }

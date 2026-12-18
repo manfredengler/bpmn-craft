@@ -1,0 +1,3 @@
+# Short aliases for the checks CI and the pre-commit hooks run.
+[alias]
+lint = "clippy --workspace --all-targets -- -D warnings"

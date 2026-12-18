@@ -2,7 +2,13 @@
 
 Diagramas BPMN para personas y agentes. 100% Rust y open source: núcleo, servidor MCP incorporado y editor nativo para macOS, Windows y Linux.
 
-> **Versión 0.1.0**: primera versión pública. Ver [CHANGELOG](CHANGELOG.md) · [Pendientes e ideas](TODO.md) · [Cómo ejecutar y extender](CONTRIBUTING.md)
+> **Versión 0.1.1**: instaladores para macOS, Windows y Linux, CI y controles de calidad. Ver [CHANGELOG](CHANGELOG.md) · [Pendientes e ideas](TODO.md) · [Cómo ejecutar y extender](CONTRIBUTING.md)
+
+[![CI](https://github.com/manfredengler/bpmn-craft/actions/workflows/ci.yml/badge.svg)](https://github.com/manfredengler/bpmn-craft/actions/workflows/ci.yml) [![Release](https://img.shields.io/github/v/release/manfredengler/bpmn-craft)](https://github.com/manfredengler/bpmn-craft/releases/latest)
+
+![Demo de bpmn-craft: un agente dibuja el proceso por MCP y la persona lo edita en el editor](docs/media/demo.webp)
+
+[Video en alta calidad (MP4, 19 s)](docs/media/demo.mp4)
 
 ## Propósito
 
@@ -14,26 +20,31 @@ bpmn-craft busca tres cosas:
 2. **Que el diagrama no quede atrapado en una app.** Un modelo común y conversores de ida y vuelta entre BPMN 2.0, Mermaid, Excalidraw y n8n.
 3. **Que personas y agentes trabajen sobre el mismo archivo.** Los diagramas son archivos de texto versionables en git. El editor recarga solo cuando un agente cambia el archivo y nunca pisa cambios sin guardar.
 
-Principios: **minimalista** (un modelo, un registro de tools, un módulo por formato), **extensible** (agregar un formato o una tool toca un solo lugar) y **licencias estrictamente libres** (solo dependencias MIT o Apache-2.0, sin cláusulas extra).
+Principios: **minimalista** (un modelo, un registro de tools, un módulo por formato), **extensible** (agregar un formato o una tool toca un solo lugar) y **licencias estrictamente libres** (código y dependencias directas MIT o Apache-2.0; el resto solo con licencias permisivas aprobadas por la OSI, verificado por `cargo deny` en cada cambio).
 
 ## Alcance
 
-**Incluye (v0.1.0)**
+**Incluye (v0.1.1)**
 
 - Elementos BPMN: eventos de inicio, intermedios y de fin; tareas (usuario, servicio, script, manual, envío, recepción, regla de negocio); llamada a proceso; subprocesos (cerrados o abiertos con contenido); compuertas exclusiva, paralela, inclusiva y basada en eventos; flujos de secuencia y de mensaje; pools y carriles.
 - Import y export: BPMN 2.0 (Bizagi, Camunda, Flowable, Signavio, bpmn.io), Mermaid, Excalidraw y n8n. Export a SVG.
 - Ordenamiento automático por carriles, validación estructural, CLI y servidor MCP por stdio.
 - Editor de escritorio nativo con deshacer, zoom, conexión por arrastre y recarga desde disco.
+- Instaladores para macOS (`.dmg`), Windows (`.msi` y `.exe`) y Linux (`.deb` y AppImage), con la CLI incluida.
 
 **No incluye (por ahora)**
 
 - Ejecutar procesos: bpmn-craft modela, no es un motor. Para ejecutar BPMN están Flowable u Operaton; para automatizar, el export a n8n.
 - Data objects, anotaciones, carriles anidados, tipos de evento (timer, mensaje, error…) y propiedades de ejecución. Si un `.bpmn` los trae, se puede abrir, pero no se sobrescribe para no perder datos.
-- Lucidchart, Miro y Appian (en evaluación, ver [TODO](TODO.md)), colaboración en tiempo real e instaladores.
+- Lucidchart, Miro y Appian (en evaluación, ver [TODO](TODO.md)), colaboración en tiempo real y versión web (en evaluación, [#8](https://github.com/manfredengler/bpmn-craft/issues/8)).
 
 ## Inicio rápido
 
-Requiere [Rust](https://rustup.rs) 1.88 o superior.
+**Instalar**: descarga el instalador de tu sistema en [Releases](https://github.com/manfredengler/bpmn-craft/releases/latest). Los instaladores aún no están firmados: en macOS ábrelo con clic derecho → Abrir la primera vez; en Windows, SmartScreen pide confirmar.
+
+**Desde el código**:
+
+Requiere [Rust](https://rustup.rs) 1.96 o superior.
 
 ```sh
 git clone https://github.com/manfredengler/bpmn-craft
@@ -82,6 +93,10 @@ Las mismas tools funcionan desde la terminal: `bpmn-craft tools` las lista y `bp
 
 Editor nativo en Rust ([egui](https://github.com/emilk/egui)), sin webview ni Node.
 
+| Un agente construye el proceso | Selección y propiedades | Subprocesos y message flows |
+|---|---|---|
+| ![Proceso a medio construir](docs/media/agente.webp) | ![Tarea seleccionada con su panel de propiedades](docs/media/editor.webp) | ![Subproceso seleccionado](docs/media/subproceso.webp) |
+
 - **Agregar**: elige un tipo en la paleta. Si hay algo seleccionado, el nuevo elemento queda conectado después.
 - **Conectar**: arrastra el punto azul del elemento seleccionado hasta otro, o hasta un espacio vacío para crear una tarea conectada. Entre pools distintos se crea un message flow.
 - **Mover**: arrastra los elementos. Al soltar uno en otro carril o subproceso, pasa a estar dentro de él.
@@ -97,4 +112,4 @@ Editor nativo en Rust ([egui](https://github.com/emilk/egui)), sin webview ni No
 
 ## Licencia
 
-MIT OR Apache-2.0, a tu elección. Las dependencias directas (egui, eframe, rfd, quick-xml, serde, anyhow) también son MIT o Apache-2.0. Las fuentes que egui incluye usan licencias libres de fuentes (Ubuntu Font Licence y SIL OFL).
+MIT OR Apache-2.0, a tu elección. Las dependencias directas (egui, eframe, rfd, quick-xml, serde, anyhow) también son MIT o Apache-2.0. Algunas dependencias transitivas del stack gráfico usan otras licencias permisivas aprobadas por la OSI (BSD, ISC, Zlib, BSL-1.0, Unicode-3.0) y las fuentes que egui incluye usan licencias libres de fuentes (Ubuntu Font Licence y SIL OFL); la lista exacta está en [deny.toml](deny.toml).
