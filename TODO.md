@@ -47,6 +47,18 @@ Inventario completo y estado de cada elemento en [docs/bpmn-cobertura.md](docs/b
 - [x] Guardar y abrir en cada formato, encadenados, sin cambiar el diagrama; cada ejemplo abre limpio en cada formato.
 - [x] Ejemplo `examples/catalogo.*` con todos los elementos, y pruebas que lo recorren en cada formato.
 
+### Propuesta 0.6: archivos reales sin pérdida, e imagen a BPMN
+
+Base: la medición contra la suite del OMG en [docs/compatibilidad.md](docs/compatibilidad.md).
+
+- [ ] Conservar tal cual las extensiones del fabricante (`extensionElements`) al guardar en el lugar.
+- [ ] Entradas y salidas de datos (`ioSpecification`, `dataInput`, `dataOutput`) y definiciones globales (`message`, `itemDefinition`, `dataStore`, `error`, `signal`, `escalation`).
+- [ ] Deducir el carril por la posición cuando el archivo no trae `flowNodeRef`.
+- [ ] La medición de la suite en la CI, con un piso que no puede bajar.
+- [ ] **Imagen a BPMN con el agente**: un skill que guía al agente (que ya ve imágenes) a leer una foto, captura o PDF de un diagrama, armarlo con `diagram_put`, renderizarlo a SVG, compararlo con el original y corregirlo hasta que coincida. Sin modelos ni dependencias nuevas en bpmn-craft.
+- [ ] Tool `diagram_compare`: compara dos diagramas por tipo, nombre y conexiones (sin depender de los ids) y da precisión y exhaustividad. Sirve para el agente y para medir.
+- [ ] Banco de prueba de imagen a BPMN con los pares imagen y `.bpmn` de referencia de la suite del OMG, para medir lo que logra cada modelo y cada versión del skill.
+
 ### Pendiente del estándar (más adelante o buscando ayuda)
 
 Elementos que todavía no se modelan. Un `.bpmn` que los trae se abre, pero no se sobrescribe para no perder datos. Si sabes cómo los usan Bizagi, Camunda o Signavio en la práctica, comenta en un issue.
