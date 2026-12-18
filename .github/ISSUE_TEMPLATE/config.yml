@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Pendientes e ideas en evaluación
+    url: https://github.com/manfredengler/bpmn-craft/blob/main/TODO.md
+    about: Revisa si tu idea ya está en la lista antes de abrir un issue.
+  - name: Cómo ejecutar y extender
+    url: https://github.com/manfredengler/bpmn-craft/blob/main/CONTRIBUTING.md
+    about: Guía para compilar, probar y agregar formatos o tools.

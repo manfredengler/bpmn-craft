@@ -1,0 +1,44 @@
+name: Nuevo formato o integración
+description: Pide import/export con otra herramienta (Lucidchart, Miro, Appian, Node-RED…).
+title: "[Formato] "
+labels: ["formato", "en evaluación"]
+body:
+  - type: input
+    id: herramienta
+    attributes:
+      label: Herramienta
+      placeholder: "Lucidchart, Miro, Appian, Draw.io, Node-RED…"
+    validations:
+      required: true
+  - type: dropdown
+    id: direccion
+    attributes:
+      label: Dirección
+      options:
+        - Importar y exportar
+        - Solo exportar
+        - Solo importar
+    validations:
+      required: true
+  - type: textarea
+    id: formato
+    attributes:
+      label: Formato de archivo o API
+      description: Extensión, enlace a la especificación o a la API, y si requiere cuenta o token.
+    validations:
+      required: true
+  - type: textarea
+    id: uso
+    attributes:
+      label: Para qué lo usarías
+  - type: textarea
+    id: ejemplo
+    attributes:
+      label: Archivo de ejemplo
+      description: Un diagrama sencillo exportado desde esa herramienta ayuda muchísimo (sin datos sensibles).
+  - type: checkboxes
+    id: licencia
+    attributes:
+      label: Licencia
+      options:
+        - label: Hasta donde sé, el formato se puede leer y escribir sin una licencia restrictiva

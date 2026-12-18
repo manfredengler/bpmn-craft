@@ -10,6 +10,8 @@
 
 ## Fases
 
+El detalle de pendientes e ideas está en [TODO.md](../TODO.md).
+
 1. ✅ Modelo, BPMN XML, layout, validación, CLI y MCP. Mermaid, Excalidraw, n8n, Bizagi (vía BPMN 2.0) y SVG. Editor nativo egui.
 2. ✅ Pools, carriles, subprocesos expandidos y message flows en el modelo, los cinco formatos, las tools y el editor. La geometría de pools, carriles y subprocesos se deriva del contenido (no se guarda). Pendiente de esta fase: instaladores (.dmg, .msi, .deb), mensajes de validación traducidos, carriles anidados y data objects.
 3. **Lucidchart**: export a `.vsdx` (Lucid lo importa) o a su "Standard Import" (`.lucid`, JSON) vía API. **Miro**: REST API v2 (shapes y connectors), con token del usuario.

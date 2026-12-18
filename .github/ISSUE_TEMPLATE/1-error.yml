@@ -1,0 +1,53 @@
+name: Error
+description: Algo no funciona como debería (conversión, editor, CLI o MCP).
+title: "[Error] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: Gracias por reportarlo. Con un archivo de ejemplo y los pasos exactos lo podemos reproducir mucho más rápido.
+  - type: dropdown
+    id: componente
+    attributes:
+      label: Componente
+      options:
+        - Editor de escritorio
+        - Servidor MCP / tools
+        - CLI (convert / call)
+        - Formato BPMN (Bizagi, Camunda…)
+        - Formato Mermaid
+        - Formato Excalidraw
+        - Formato n8n
+        - Export SVG
+        - Otro
+    validations:
+      required: true
+  - type: textarea
+    id: pasos
+    attributes:
+      label: Pasos para reproducirlo
+      placeholder: |
+        1. Abrí `proceso.bpmn` exportado desde Bizagi 4.x
+        2. Moví la tarea "Revisar" al carril "Ventas"
+        3. Guardé
+    validations:
+      required: true
+  - type: textarea
+    id: esperado
+    attributes:
+      label: Qué esperabas y qué pasó
+    validations:
+      required: true
+  - type: textarea
+    id: archivo
+    attributes:
+      label: Archivo de ejemplo o salida de error
+      description: Adjunta el diagrama (quita datos sensibles) o pega el mensaje de error.
+      render: text
+  - type: input
+    id: version
+    attributes:
+      label: Versión y sistema
+      placeholder: "bpmn-craft 0.1.0 · macOS 15 / Windows 11 / Ubuntu 24.04"
+    validations:
+      required: true

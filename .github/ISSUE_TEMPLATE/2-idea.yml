@@ -1,0 +1,41 @@
+name: Idea o mejora
+description: Propón una funcionalidad o comenta una de las ideas en evaluación del TODO.
+title: "[Idea] "
+labels: ["idea", "en evaluación"]
+body:
+  - type: markdown
+    attributes:
+      value: Revisa primero [TODO.md](https://github.com/manfredengler/bpmn-craft/blob/main/TODO.md); si tu idea ya está ahí, comenta en su issue en vez de abrir uno nuevo.
+  - type: textarea
+    id: problema
+    attributes:
+      label: Qué problema resuelve
+      description: Describe la situación, no la solución. ¿Quién lo necesita y cuándo?
+    validations:
+      required: true
+  - type: textarea
+    id: propuesta
+    attributes:
+      label: Propuesta
+      description: Cómo te imaginas que funcione (editor, tool MCP, CLI, formato…).
+    validations:
+      required: true
+  - type: textarea
+    id: alternativas
+    attributes:
+      label: Alternativas que consideraste
+  - type: dropdown
+    id: alcance
+    attributes:
+      label: ¿Encaja en el alcance?
+      description: bpmn-craft modela y convierte procesos; no los ejecuta.
+      options:
+        - Sí, es modelado, conversión o colaboración
+        - No estoy seguro
+        - Amplía el alcance (explícalo arriba)
+  - type: checkboxes
+    id: ayuda
+    attributes:
+      label: Participación
+      options:
+        - label: Me gustaría implementarlo o ayudar a probarlo

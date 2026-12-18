@@ -1,0 +1,16 @@
+name: Pregunta
+description: Dudas sobre cómo usar, ejecutar o extender bpmn-craft.
+title: "[Pregunta] "
+labels: ["pregunta"]
+body:
+  - type: textarea
+    id: pregunta
+    attributes:
+      label: Tu pregunta
+      description: Si es sobre cómo extender el proyecto, revisa antes [CONTRIBUTING.md](https://github.com/manfredengler/bpmn-craft/blob/main/CONTRIBUTING.md).
+    validations:
+      required: true
+  - type: textarea
+    id: contexto
+    attributes:
+      label: Qué intentaste
