@@ -4,6 +4,10 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.6.0] - 2026-12-18
+
+Lo que faltaba del estándar (estado de datos, inicio por mensaje o eventos, condiciones de bucle, dirección de asociaciones) y del lienzo (tamaño de pools y carriles, orden en el eje Z, saltos en los cruces).
+
 ### Agregado
 
 - **Estado de los datos**: un objeto o almacén de datos lleva un estado (`dataState`), que se ve como `[aprobado]` bajo el nombre.
@@ -170,6 +174,7 @@ Primera versión pública.
 - n8n pierde los message flows y los nombres de los pools; las uniones paralelas pasan como `No Op`, no como `Merge`.
 - Los emoji de los marcadores de tarea están probados en macOS; en Windows y Linux falta verificarlos.
 
+[0.6.0]: https://github.com/manfredengler/bpmn-craft/releases/tag/v0.6.0
 [0.5.0]: https://github.com/manfredengler/bpmn-craft/releases/tag/v0.5.0
 [0.3.0]: https://github.com/manfredengler/bpmn-craft/releases/tag/v0.3.0
 [0.2.1]: https://github.com/manfredengler/bpmn-craft/releases/tag/v0.2.1
