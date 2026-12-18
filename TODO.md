@@ -65,10 +65,10 @@ Base: la medición contra la suite del OMG en [docs/compatibilidad.md](docs/comp
 - [x] n8n: uniones paralelas como `Merge` en vez de `No Op`.
 - [x] Validación con errores y advertencias por separado, y lectura tolerante de archivos rotos.
 
-- [ ] Conservar tal cual las extensiones del fabricante (`extensionElements`) al guardar en el lugar.
-- [ ] Entradas y salidas de datos (`ioSpecification`, `dataInput`, `dataOutput`) y definiciones globales (`message`, `itemDefinition`, `dataStore`, `error`, `signal`, `escalation`).
-- [ ] Deducir el carril por la posición cuando el archivo no trae `flowNodeRef`.
-- [ ] La medición de la suite en la CI, con un piso que no puede bajar.
+- [x] Conservar tal cual las extensiones del fabricante (`extensionElements`) al guardar en el lugar. (0.10)
+- [x] Entradas y salidas de datos (`ioSpecification`, `dataInput`, `dataOutput`) y definiciones globales (`message`, `itemDefinition`, `dataStore`, `error`, `signal`, `escalation`). (0.10)
+- [x] Deducir el carril por la posición cuando el archivo no trae `flowNodeRef`. (0.10)
+- [x] La medición de la suite en la CI, con un piso que no puede bajar. (0.10)
 - [ ] Skill de imagen a BPMN, **separado de la app**: guía al agente a leer una foto, captura o PDF de un diagrama, armarlo con las tools, renderizarlo y corregirlo hasta que coincida. El editor y la CLI no interpretan imágenes.
 
 ### Propuesta: reglas de buenas prácticas como bpmnlint (ideas de awesome-bpm-tools)

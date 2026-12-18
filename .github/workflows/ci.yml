@@ -73,6 +73,25 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo check --workspace --all-targets --locked
 
+  corpus:
+    name: Compatibilidad con la suite del OMG
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      # 1010 archivos .bpmn de 40 herramientas (CC BY 3.0): se descargan aquí, no se copian al repositorio.
+      - name: Suite de interoperabilidad BPMN MIWG
+        run: |
+          git init -q "$RUNNER_TEMP/miwg"
+          git -C "$RUNNER_TEMP/miwg" fetch -q --depth 1 https://github.com/bpmn-miwg/bpmn-miwg-test-suite.git 4d7d9ffd33387613bf865d791c84c0c67ced03a3
+          git -C "$RUNNER_TEMP/miwg" checkout -q FETCH_HEAD
+      - uses: Swatinem/rust-cache@v2
+      - name: Ningún resultado baja de su piso
+        run: cargo test -p bpmn-craft-core --release --locked --test corpus -- --ignored --nocapture
+        env:
+          BPMN_CORPUS: ${{ runner.temp }}/miwg
+          BPMN_FLOOR: "1"
+
   deny:
     name: Licencias y vulnerabilidades (cargo-deny)
     runs-on: ubuntu-latest

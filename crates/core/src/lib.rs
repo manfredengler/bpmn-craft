@@ -22,6 +22,7 @@ macro_rules! say {
 }
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::collections::BTreeMap;
 use std::path::Path;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -370,6 +371,51 @@ impl Repeat {
     }
 }
 
+/// BPMN XML that this model does not interpret, kept as read so saving a `.bpmn` in place loses
+/// nothing: vendor attributes and extensions, documentation, and standard elements such as an
+/// activity's `ioSpecification` or the file's `message` and `signal` definitions. Written back
+/// where each part belongs; the other formats leave it out.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Raw {
+    /// Attributes, each with its leading space (` camunda:assignee="ana"`). On the file's root,
+    /// its namespace declarations.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub attrs: String,
+    /// `documentation` elements, written first.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub doc: String,
+    /// The children of `extensionElements`.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub ext: String,
+    /// Other children, in the order read: on the root, its definitions (`message`, `signal`,
+    /// `itemDefinition`…); on an activity, `ioSpecification` and `property`. On a data
+    /// association, its `assignment` and `transformation`.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub body: String,
+    /// An activity's performers (`potentialOwner`, `performer`…), which go after its data.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub roles: String,
+    /// An event definition's attributes by its tag (`messageEventDefinition` →
+    /// ` messageRef="Message_1"`). On a data association, `ref` is the activity's own input
+    /// or output it links to.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub defs: BTreeMap<String, String>,
+}
+
+impl Raw {
+    pub fn is_empty(&self) -> bool {
+        *self == Raw::default()
+    }
+}
+
+/// A process's data input or output (`ioSpecification`), drawn as a data object with an arrow.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Io {
+    Input,
+    Output,
+}
+
 /// Which way an association points (`associationDirection`); no value is `None`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -522,6 +568,11 @@ pub struct Node {
     /// Empty: a placeholder chosen by kind.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub n8n: String,
+    /// A data object that is the process's input or output instead of a variable inside it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub io: Option<Io>,
+    #[serde(default, skip_serializing_if = "Raw::is_empty")]
+    pub raw: Raw,
 }
 
 impl Node {
@@ -552,6 +603,8 @@ impl Node {
             loop_expr: String::new(),
             completion: String::new(),
             n8n: String::new(),
+            io: None,
+            raw: Raw::default(),
         }
     }
 
@@ -595,6 +648,9 @@ impl Node {
         if self.parallel {
             out.push("parallelStart".into());
         }
+        if let Some(io) = self.io {
+            out.push(format!("io={}", if io == Io::Input { "input" } else { "output" }));
+        }
         // A group is drawn around nodes by hand: formats without positions still keep where.
         if let (Kind::Group, Some(x), Some(y)) = (self.kind, self.x, self.y) {
             out.push(format!("at={x},{y}"));
@@ -617,6 +673,8 @@ impl Node {
             ("instantiate", _) => self.instantiate = true,
             ("n8n", v) => self.n8n = word_dec(v),
             ("parallelStart", _) => self.parallel = true,
+            ("io", "input") => self.io = Some(Io::Input),
+            ("io", "output") => self.io = Some(Io::Output),
             ("at", v) => {
                 if let Some((x, y)) = v.split_once(',') {
                     (self.x, self.y) = (x.parse().ok(), y.parse().ok());
@@ -660,6 +718,8 @@ pub struct Flow {
     /// An association's arrowheads.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub direction: Option<Direction>,
+    #[serde(default, skip_serializing_if = "Raw::is_empty")]
+    pub raw: Raw,
 }
 
 impl Flow {
@@ -681,6 +741,9 @@ pub struct Pool {
     pub w: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub h: Option<f64>,
+    /// What its process holds that this model does not.
+    #[serde(default, skip_serializing_if = "Raw::is_empty")]
+    pub raw: Raw,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -695,6 +758,8 @@ pub struct Lane {
     /// A lane without sublanes is at least this tall (set by hand or read from a file).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub h: Option<f64>,
+    #[serde(default, skip_serializing_if = "Raw::is_empty")]
+    pub raw: Raw,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -714,6 +779,12 @@ pub struct Diagram {
     /// annotations…). Saving over the source would drop them, so in-place edits refuse.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub unsupported: Vec<String>,
+    /// What a `.bpmn` file's root holds that this model does not (see `Raw`).
+    #[serde(default, skip_serializing_if = "Raw::is_empty")]
+    pub raw: Raw,
+    /// Likewise for its process, when there are no pools (with pools, each pool keeps its own).
+    #[serde(default, skip_serializing_if = "Raw::is_empty")]
+    pub process: Raw,
 }
 
 fn missing(what: &str, id: &str) -> anyhow::Error {
@@ -2068,6 +2139,8 @@ fn diagram_from_value(v: &Value) -> Diagram {
         nodes: each(&v["nodes"]),
         flows: each(&v["flows"]),
         unsupported: each(&v["unsupported"]),
+        raw: serde_json::from_value(v["raw"].clone()).unwrap_or_default(),
+        process: serde_json::from_value(v["process"].clone()).unwrap_or_default(),
     }
 }
 

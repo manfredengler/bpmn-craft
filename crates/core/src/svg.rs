@@ -173,6 +173,13 @@ fn outline(n: &crate::Node, r: crate::Rect, expanded: bool) -> String {
             y + 10.0,
             x + w
         );
+        if let Some(io) = n.io {
+            // A process input: a hollow arrow; an output: a filled one.
+            let fill = if io == crate::Io::Input { "#fff" } else { "#222" };
+            let (ax, ay) = (x + 5.0, y + 5.0);
+            body +=
+                &format!("<path d=\"M{ax} {}h6v-3l6 6l-6 6v-3h-6Z\" fill=\"{fill}\" stroke=\"#222\" stroke-width=\"1.2\"/>\n", ay + 3.0);
+        }
         if n.collection {
             let (bx, by) = (cx - 6.0, y + h - 14.0);
             body += &format!("<path d=\"M{bx} {by}v10M{} {by}v10M{} {by}v10\" stroke=\"#222\" stroke-width=\"2\"/>\n", bx + 6.0, bx + 12.0);

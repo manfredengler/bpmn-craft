@@ -4,6 +4,13 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+### Agregado
+
+- **Archivos reales sin pérdida**: lo que bpmn-craft no modela se conserva tal cual al guardar: atributos y `extensionElements` del fabricante (Camunda, Signavio, Zeebe…), `documentation`, definiciones globales (`message`, `signal`, `error`, `escalation`, `itemDefinition`…) y sus referencias, entradas y salidas de actividades, responsables (`potentialOwner`, `performer`), y los ids de procesos y objetos de datos. En la suite del OMG MIWG, los archivos sin nada que se pierda pasan de 203 a 977 de 1010.
+- **Entradas y salidas del proceso**: un objeto de datos puede ser entrada o salida del proceso (`ioSpecification`); se dibuja con su flecha y se elige en el panel.
+- **Carril según el dibujo**: si un archivo no dice el carril de un elemento (`flowNodeRef`), se toma del carril donde está dibujado.
+- **La compatibilidad no puede bajar**: el CI mide la suite del OMG MIWG en cada cambio y falla si baja algún número.
+
 ## [0.9.0] - 2026-12-18
 
 Íconos de una librería abierta en todo el editor y el SVG, y un video de la demo nuevo.

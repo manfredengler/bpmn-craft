@@ -7,30 +7,44 @@ git clone --depth 1 https://github.com/bpmn-miwg/bpmn-miwg-test-suite.git ../miw
 BPMN_CORPUS=../miwg cargo test -p bpmn-craft-core --test corpus -- --ignored --nocapture
 ```
 
-## Resultado (0.5, diciembre 2026)
+## Resultado (0.10, diciembre 2026)
 
-| | Archivos | % |
-|---|---:|---:|
-| Abren | 1010 | 100 % |
-| Iguales tras guardar y volver a leer | 881 | 87 % |
-| Válidos según las reglas de bpmn-craft (0.5) | 674 | 67 % |
-| Sin errores (0.7: lo pendiente o recomendable es advertencia) | 821 | 81 % |
-| Sin errores ni advertencias (0.7) | 432 | 43 % |
-| Sin nada que el modelo descarte | 203 | 20 % |
-| Descartan solo extensiones del fabricante | 118 | 12 % |
+| | 0.5 | 0.10 | % |
+|---|---:|---:|---:|
+| Abren | 1010 | 1010 | 100 % |
+| Iguales tras guardar y volver a leer | 881 | 944 | 93 % |
+| Sin errores (lo pendiente o recomendable es advertencia) | 821 | 919 | 91 % |
+| Sin errores ni advertencias | 432 | 516 | 51 % |
+| Sin nada que el modelo descarte | 203 | 977 | 97 % |
+| Descartan solo extensiones del fabricante | 118 | 14 | 1 % |
+| Guardados con un prefijo XML sin declarar | | 0 | |
 
-Antes de esta medición, 527 archivos (52 %) quedaban iguales tras guardar. Se corrigieron dos causas:
+Desde 0.10 el CI clona la suite en un commit fijo y falla si alguno de estos números baja de su piso (`FLOOR` en `crates/core/tests/corpus.rs`). Para medir igual que el CI:
 
-- Los nombres con saltos de línea (`&#xD;&#xA;`) se guardaban como saltos literales, que XML convierte en espacios al leer.
-- Las asociaciones que apuntan al `dataObject` (y no a su `dataObjectReference`, que es la que se dibuja) quedaban sueltas.
+```bash
+BPMN_FLOOR=1 BPMN_CORPUS="$PWD/../miwg" cargo test -p bpmn-craft-core --release --test corpus -- --ignored --nocapture
+```
 
-## Lo que falta, por orden de impacto
+`BPMN_ONLY=nombre` limita la medición a los archivos cuyo camino lo contiene y muestra qué cambia al guardar.
 
-1. **Entradas y salidas de datos de actividades y procesos** (`ioSpecification`, `dataInput`, `dataOutput`, `inputSet`, `outputSet`): están en un tercio de los archivos y causan la mayoría de los avisos de asociaciones sueltas.
-2. **Definiciones globales** (`message`, `itemDefinition`, `dataStore`, `error`, `signal`, `escalation`, `import`): se referencian desde eventos y tareas.
-3. **Extensiones del fabricante** (`extensionElements`): estilos, metadatos de Signavio, formularios de Camunda. Conservarlas tal cual, sin interpretarlas, dejaría sin pérdida a otro 12 %.
-4. **Recursos y responsables** (`potentialOwner`, `performer`, `resourceRef`).
-5. **Carriles sin `flowNodeRef`**: algunas herramientas solo indican el carril por la posición; se podría deducir del dibujo.
+### Cómo se conserva lo que el modelo no lee
+
+Lo que bpmn-craft no modela se guarda tal cual, como XML, junto al elemento que lo contiene, y se vuelve a escribir en su lugar según el esquema:
+
+- Atributos del fabricante (`camunda:assignee`, `signavio:…`) y declaraciones de namespace de la raíz.
+- `documentation` y `extensionElements` de procesos, elementos, flujos, carriles, pools, colaboración, objetos de datos y definiciones de eventos.
+- Definiciones globales de la raíz (`message`, `signal`, `error`, `escalation`, `itemDefinition`, `dataStore`, `import`, eventos globales) y las referencias a ellas (`messageRef`, `signalRef`…).
+- Entradas y salidas de actividades (`ioSpecification`, `property`, `assignment`, `transformation`), recursos y responsables (`potentialOwner`, `performer`).
+- Los ids originales de procesos y `dataObject`.
+
+Las **entradas y salidas del proceso** (`dataInput`, `dataOutput` del `ioSpecification` del proceso) sí se modelan: son objetos de datos con una flecha (blanca la entrada, negra la salida) y se eligen en el panel de propiedades.
+
+Los **carriles sin `flowNodeRef`** se deducen del dibujo: un elemento que ningún carril nombra va al carril que contiene su centro.
+
+## Lo que falta
+
+- Diagramas de coreografía y conversación: se leen sus procesos, pero no se dibujan ni se conservan. Un archivo con ellos no se puede editar en su lugar.
+- `loopCharacteristics` sin `standard` ni `multiInstance`, y perfiles UML de ARIS (`stereotypename`, `profilename`) fuera de `extensionElements`: 18 archivos.
 
 Avisos que no son errores de lectura: algunas herramientas dejan elementos de un proceso sin pool dentro de una colaboración, o eventos de borde sin disparador; el validador los señala porque el estándar no los admite o porque no se ven en ningún pool.
 

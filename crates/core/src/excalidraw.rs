@@ -213,13 +213,13 @@ pub fn parse(text: &str) -> Result<Diagram> {
             Some("participant") => {
                 // Drawn sizes are the least the pool may be, as in BPMN files.
                 let (w, h) = (e["width"].as_f64(), e["height"].as_f64());
-                d.pools.push(crate::Pool { id, name, w, h });
+                d.pools.push(crate::Pool { id, name, w, h, ..Default::default() });
                 continue;
             }
             Some("lane") => {
                 let parent = e["customData"]["parent"].as_str().map(String::from);
                 let h = e["height"].as_f64();
-                d.lanes.push(crate::Lane { id, name, pool: s(&e["customData"], "pool"), parent, h });
+                d.lanes.push(crate::Lane { id, name, pool: s(&e["customData"], "pool"), parent, h, ..Default::default() });
                 continue;
             }
             _ => {}
@@ -258,6 +258,7 @@ pub fn parse(text: &str) -> Result<Diagram> {
                 condition: s(&e["customData"], "condition"),
                 default: e["customData"]["default"].as_bool().unwrap_or(false),
                 direction: e["customData"]["direction"].as_str().and_then(Direction::from_tag),
+                ..Default::default()
             });
         }
     }
