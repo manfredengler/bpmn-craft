@@ -28,7 +28,7 @@ Objetivo: que la mayoría de los `.bpmn` reales de Bizagi o Camunda se abran **y
 
 Todo lo de la propuesta 0.3, arriba.
 
-### 0.4: todo el estándar BPMN 2.0.2, elemento por elemento
+### 0.4: todo el estándar BPMN 2.0.2, elemento por elemento (publicada en 0.5.0)
 
 Inventario completo y estado de cada elemento en [docs/bpmn-cobertura.md](docs/bpmn-cobertura.md).
 
@@ -39,7 +39,7 @@ Inventario completo y estado de cada elemento en [docs/bpmn-cobertura.md](docs/b
 - [x] Compuerta compleja y flujo por defecto.
 - [x] Colección de datos y grupos.
 
-### 0.5: todo lo que se hace a mano, probado
+### 0.5: todo lo que se hace a mano, probado (publicada)
 
 - [x] Renombrar en el lugar: doble clic (o F2 o Enter) sobre un elemento, un flujo, un carril o un pool; Enter confirma, Esc cancela, se deshace.
 - [x] Versiones anteriores al guardar, como opción en Configuración (apagado: guardar reemplaza). Menú **Versiones** para restaurar una.
