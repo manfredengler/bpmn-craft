@@ -47,3 +47,5 @@ file-associations = [{ extensions = ["bpmn"], name = "BPMN 2.0", description = "
 
 [package.metadata.packager.deb]
 section = "graphics"
+# Loaded at run time (dlopen), so the packager cannot see them: keyboard, X11/Wayland windows, OpenGL.
+depends = ["libxkbcommon-x11-0", "libxcursor1", "libxrandr2", "libxi6", "libx11-xcb1", "libwayland-client0", "libwayland-egl1", "libegl1", "libgl1"]
