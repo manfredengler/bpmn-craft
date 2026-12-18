@@ -2,6 +2,31 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versiones según [SemVer](https://semver.org/lang/es/). Mientras la versión sea 0.x, el formato JSON interno y las tools MCP pueden cambiar entre versiones menores.
 
+## [Sin publicar]
+
+Fidelidad BPMN, edición más rápida y accesibilidad visual (0.3).
+
+### Agregado
+
+- **Expresiones de temporizadores y condiciones**: `timeDuration`, `timeDate` y `timeCycle` en temporizadores, la condición de los eventos condicionales y `conditionExpression` en flujos de secuencia. Se conservan en BPMN, Mermaid (`%% bpmn-expr:` y `%% bpmn-cond:`), Excalidraw y n8n. El panel las edita (combo **Cuándo** y campo de condición) y las tools aceptan `expr`, `time` y `condition`; nueva tool `flow_update`.
+- **Objetos de datos, almacenes de datos y anotaciones**, unidos por asociaciones (también `dataInputAssociation`/`dataOutputAssociation` de Camunda). Nuevo grupo **Datos y notas** en la paleta; se exportan a todos los formatos menos n8n, que no tiene dónde guardarlos.
+- **Carriles anidados** (`childLaneSet`): botón **➕ Subcarril**, `parent` en `container_add` y en los formatos.
+- **Selección múltiple**: Shift o ⌘/Ctrl + clic, Shift + arrastre en el fondo, ⌘/Ctrl+A. Mover en grupo, **alinear** en fila, columna, a la izquierda o arriba, **repartir** a lo ancho o alto, **duplicar** (⌘/Ctrl+D) y eliminar.
+- **Copiar, cortar y pegar** (⌘/Ctrl+C, X, V) con ids nuevos y los flujos entre los elementos copiados; pasa por el portapapeles del sistema como JSON del diagrama.
+- **Configuración**: tema (como el sistema, claro u oscuro), grilla con ajuste, **un color suave por tipo de elemento** (inicio verde, fin rojo, intermedios ámbar, tareas azul, subprocesos violeta, compuertas amarillo, datos verde azulado) o, sin ellos, solo forma e ícono con un **color principal** a elegir (azul, naranja, verde, violeta o rosa). Una prueba verifica contraste de al menos 4,5:1 (WCAG AA) entre texto y relleno en todas las combinaciones.
+- Flujos condicionales que salen de una actividad llevan el rombo de BPMN; el texto de la condición se ve en el flujo si no tiene nombre.
+- Nuevo ejemplo `examples/reclamo.*` con todo lo anterior.
+
+### Cambiado
+
+- Un `.bpmn` con objetos de datos, anotaciones, carriles anidados o expresiones ahora se guarda en el lugar. Siguen bloqueando el guardado los eventos de escalamiento, compensación y enlace, y las propiedades de ejecución.
+- El combo **Dentro de** muestra la ruta completa del carril (`Pool / Carril / Subcarril`) y solo ofrece carriles sin subcarriles.
+- El texto de los elementos usa el color de texto fuerte del tema, por contraste.
+
+### Corregido
+
+- **Linux**: el editor del `.deb` y del AppImage se cerraba al abrir en un sistema sin `libxkbcommon-x11` (las capturas de la prueba de instaladores de 0.2.0 y 0.2.1 salían negras). El `.deb` declara sus dependencias, el AppImage incluye esas bibliotecas y la prueba de instaladores ahora falla si el editor se cae.
+
 ## [0.2.1] - 2026-12-18
 
 Configuración de idioma y AppImage.

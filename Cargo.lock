@@ -506,6 +506,7 @@ dependencies = [
  "egui",
  "egui_kittest",
  "rfd",
+ "serde_json",
  "sys-locale",
 ]
 

@@ -28,16 +28,16 @@ Principios: **minimalista** (un modelo, un registro de tools, un módulo por for
 
 **Incluye (v0.2.1)**
 
-- Elementos BPMN: eventos de inicio, intermedios y de fin, con disparador de mensaje, temporizador, señal, error, condición o terminación; tareas (usuario, servicio, script, manual, envío, recepción, regla de negocio); llamada a proceso; subprocesos (cerrados o abiertos con contenido); compuertas exclusiva, paralela, inclusiva y basada en eventos; flujos de secuencia y de mensaje; pools y carriles.
+- Elementos BPMN: eventos de inicio, intermedios y de fin, con disparador de mensaje, temporizador, señal, error, condición o terminación; tareas (usuario, servicio, script, manual, envío, recepción, regla de negocio); llamada a proceso; subprocesos (cerrados o abiertos con contenido); compuertas exclusiva, paralela, inclusiva y basada en eventos; flujos de secuencia (con condición) y de mensaje; expresiones de temporizadores y condiciones; objetos y almacenes de datos y anotaciones; pools, carriles y subcarriles.
 - Import y export: BPMN 2.0 (Bizagi, Camunda, Flowable, Signavio, bpmn.io), Mermaid, Excalidraw y n8n. Export a SVG.
 - Ordenamiento automático por carriles, validación estructural, CLI y servidor MCP por stdio.
-- Editor de escritorio nativo con deshacer, zoom, conexión por arrastre y recarga desde disco, en español o inglés según el idioma del sistema (o `BPMN_CRAFT_LANG=es|en`).
+- Editor de escritorio nativo con deshacer, zoom, conexión por arrastre, selección múltiple, copiar y pegar, alinear, tema claro u oscuro, colores por tipo de elemento y recarga desde disco, en español o inglés según el idioma del sistema (o `BPMN_CRAFT_LANG=es|en`).
 - Instaladores para macOS (`.dmg`), Windows (`.msi` y `.exe`) y Linux (`.deb` y `.AppImage`), con la CLI incluida.
 
 **No incluye (por ahora)**
 
 - Ejecutar procesos: bpmn-craft modela, no es un motor. Para ejecutar BPMN están Flowable u Operaton; para automatizar, el export a n8n.
-- Data objects, anotaciones, carriles anidados, eventos de escalamiento, compensación y enlace, y propiedades de ejecución. Si un `.bpmn` los trae, se puede abrir, pero no se sobrescribe para no perder datos. Las expresiones de temporizadores y condiciones (por ejemplo `PT15D`) todavía no se conservan: se guarda el tipo de disparador.
+- Eventos de escalamiento, compensación y enlace, y propiedades de ejecución. Si un `.bpmn` los trae, se puede abrir, pero no se sobrescribe para no perder datos.
 - Lucidchart, Miro y Appian (en evaluación, ver [TODO](TODO.md)), colaboración en tiempo real y versión web (en evaluación, [#8](https://github.com/manfredengler/bpmn-craft/issues/8)).
 
 ## Inicio rápido
@@ -133,9 +133,9 @@ Agrega a la configuración MCP del cliente (en Claude Desktop: Configuración �
 |---|---|
 | `diagram_put` | Crea o reemplaza un diagrama completo en una llamada (la forma más rápida de hacer un borrador). |
 | `diagram_get` | Devuelve el diagrama como JSON. |
-| `node_add`, `node_update`, `node_remove` | Agrega, modifica (nombre, tipo, disparador de evento, carril, pool o subproceso) o elimina elementos. |
-| `flow_add`, `flow_remove` | Conecta o desconecta (con `message: true`, un message flow). |
-| `container_add`, `container_remove`, `rename` | Pools y carriles. |
+| `node_add`, `node_update`, `node_remove` | Agrega, modifica (nombre, tipo, disparador de evento, expresión `expr`/`time`, carril, pool o subproceso) o elimina elementos. |
+| `flow_add`, `flow_update`, `flow_remove` | Conecta, modifica (nombre, `condition`) o desconecta. Con `message: true`, un message flow; hacia o desde datos y anotaciones, una asociación. |
+| `container_add`, `container_remove`, `rename` | Pools, carriles y subcarriles (`parent`). |
 | `diagram_layout`, `diagram_validate`, `diagram_convert`, `formats` | Ordena, valida (mensajes en español, o en inglés con `lang: "en"`), convierte y lista formatos. |
 
 Las mismas tools funcionan desde la terminal: `bpmn-craft tools` las lista y `bpmn-craft call <tool> '<json>' --root <carpeta>` ejecuta cualquiera.
@@ -154,10 +154,13 @@ Editor nativo en Rust ([egui](https://github.com/emilk/egui)), sin webview ni No
 - **Conectar**: arrastra el punto azul del elemento seleccionado hasta otro, o hasta un espacio vacío para crear una tarea conectada. Entre pools distintos se crea un message flow.
 - **Mover**: arrastra los elementos. Al soltar uno en otro carril o subproceso, pasa a estar dentro de él.
 - **Pools y carriles**: botones **➕ Pool** y **➕ Carril**; se seleccionan por su franja de título. El combo **Dentro de** mueve un elemento a cualquier contenedor.
-- **Eventos**: el combo **Disparador** define a qué reacciona un evento, con solo las opciones que BPMN permite para ese evento.
+- **Eventos**: el combo **Disparador** define a qué reacciona un evento, con solo las opciones que BPMN permite para ese evento. Un temporizador tiene **Cuándo** (duración, fecha o ciclo) y su valor (`PT48H`); un evento condicional, su condición.
+- **Flujos**: nombre y condición (`${monto > 1000}`). Datos y anotaciones se conectan igual que el resto y quedan unidos por una asociación punteada.
+- **Selección múltiple**: Shift o ⌘/Ctrl + clic, Shift + arrastre en el fondo o ⌘/Ctrl+A. El panel alinea, reparte, duplica o elimina el grupo; se mueve arrastrando cualquiera de ellos.
+- **Subcarriles**: selecciona un carril y usa **➕ Subcarril**.
 - **Vista**: arrastra el fondo o usa la rueda; zoom con ⌘/Ctrl + rueda o pellizco.
-- **Configuración**: el menú **⚙ Configuración** elige el idioma (según el sistema, español o inglés) y lo recuerda.
-- **Atajos**: ⌘/Ctrl+Z deshace, ⌘/Ctrl+Shift+Z rehace, Supr borra, ⌘/Ctrl+S guarda.
+- **Configuración**: el menú **⚙ Configuración** elige el idioma, el tema (como el sistema, claro u oscuro), la grilla, los colores por tipo de elemento y el color principal, y los recuerda. Sin colores por tipo, todo se dibuja solo con forma e ícono en el color principal.
+- **Atajos**: ⌘/Ctrl+Z deshace, ⌘/Ctrl+Shift+Z rehace, Supr borra, ⌘/Ctrl+S guarda, ⌘/Ctrl+C, X y V copian, cortan y pegan, ⌘/Ctrl+D duplica, ⌘/Ctrl+A selecciona todo y Esc quita la selección.
 
 ## Participar
 

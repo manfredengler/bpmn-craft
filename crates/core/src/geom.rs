@@ -135,10 +135,14 @@ impl Diagram {
         // Pools with content first, where their content is; empty ones stacked below.
         let mut order: Vec<&crate::Pool> = self.pools.iter().collect();
         order.sort_by_key(|p| bbox(&|n| self.pool_of(n) == Some(&p.id)).is_none());
+        // One header column for the pool and one per level of lane nesting.
+        let levels = self.pools.iter().flat_map(|p| self.lane_tree(&p.id)).map(|(_, d)| d).max().unwrap_or(0);
         for p in order {
-            let lanes: Vec<&crate::Lane> = self.lanes.iter().filter(|l| l.pool == p.id).collect();
+            let tree = self.lane_tree(&p.id);
+            let lanes = self.leaf_lanes(&p.id);
+            let depth_of = |id: &str| tree.iter().find(|(l, _)| l.id == id).map_or(1, |(_, d)| *d) as f64;
             // Same left edge for every pool, lanes or not, so they line up.
-            let px = gx0 - PAD - if self.lanes.is_empty() { HEADER } else { 2.0 * HEADER };
+            let px = gx0 - PAD - (1 + levels) as f64 * HEADER;
             let pw = gx1 + PAD - px;
             let content = bbox(&|n| self.pool_of(n) == Some(&p.id));
             let (top, bottom) = if lanes.is_empty() {
@@ -155,13 +159,25 @@ impl Diagram {
                     None => cursor,
                 };
                 let top = y;
+                let mut leaves: Vec<(String, Rect)> = Vec::new();
                 for (l, b) in lanes.iter().zip(&boxes) {
                     let bottom = match b {
                         Some(b) => (b.bottom() + PAD).max(y + EMPTY_LANE),
                         None => y + EMPTY_LANE,
                     };
-                    lanes_out.push((l.id.clone(), Rect { x: px + HEADER, y, w: pw - HEADER, h: bottom - y }));
+                    let lx = px + depth_of(&l.id) * HEADER;
+                    leaves.push((l.id.clone(), Rect { x: lx, y, w: px + pw - lx, h: bottom - y }));
                     y = bottom;
+                }
+                // A lane with sublanes spans them, its own header strip to their left.
+                for (l, d) in &tree {
+                    let lx = px + *d as f64 * HEADER;
+                    let span = leaves.iter().filter(|(id, _)| self.lane_within(id, &l.id)).map(|(_, r)| *r).reduce(Rect::union);
+                    match (leaves.iter().find(|(id, _)| *id == l.id), span) {
+                        (Some(leaf), _) => lanes_out.push(leaf.clone()),
+                        (None, Some(r)) => lanes_out.push((l.id.clone(), Rect { x: lx, y: r.y, w: px + pw - lx, h: r.h })),
+                        (None, None) => {}
+                    }
                 }
                 (top, y)
             };
@@ -178,6 +194,19 @@ impl Diagram {
         out
     }
 
+    /// Whether lane `id` is `outer` or nested somewhere inside it.
+    pub fn lane_within(&self, id: &str, outer: &str) -> bool {
+        let mut at = Some(id);
+        for _ in 0..=self.lanes.len() {
+            match at {
+                Some(a) if a == outer => return true,
+                Some(a) => at = self.lane(a).and_then(|l| l.parent.as_deref()),
+                None => return false,
+            }
+        }
+        false
+    }
+
     fn endpoint(&self, id: &str, boxes: &Containers) -> Option<Rect> {
         self.node(id).map(|n| self.rect(n)).or_else(|| boxes.get(id))
     }
@@ -191,6 +220,11 @@ impl Diagram {
     /// `route` with containers computed once, for drawing many flows.
     pub fn route_with(&self, f: &Flow, boxes: &Containers) -> Option<Vec<(f64, f64)>> {
         let (s, t) = (self.endpoint(&f.source, boxes)?, self.endpoint(&f.target, boxes)?);
+        if f.association {
+            // A straight dotted line between the two borders, aimed centre to centre.
+            let (a, b) = (s.center(), t.center());
+            return Some(vec![border(s, b), border(t, a)]);
+        }
         if f.message {
             // A pool end sits straight above or below the node at the other end.
             let sx = if self.node(&f.source).is_some() { s.center().0 } else { t.center().0.clamp(s.x, s.right()) };
@@ -268,7 +302,7 @@ impl Diagram {
         let mut bands: Vec<(Option<&str>, Option<&str>, f64, f64)> = vec![(None, None, 0.0, 0.0)];
         if parent.is_none() {
             for p in &self.pools {
-                let lanes: Vec<_> = self.lanes.iter().filter(|l| l.pool == p.id).collect();
+                let lanes = self.leaf_lanes(&p.id);
                 let min = EMPTY_LANE - 2.0 * PAD;
                 if lanes.is_empty() {
                     bands.push((Some(&p.id), None, 2.0 * PAD + POOL_GAP, min));
@@ -288,9 +322,29 @@ impl Diagram {
 
         let layer = self.layers(&members);
         let nl = layer.iter().copied().max().map_or(0, |m| m + 1);
+        // Rows inside each band: the k-th node of a layer goes in row k; a row is as tall as its tallest node.
+        // Data and notes share one row under their column's flow nodes, side by side, so the
+        // dotted links fan out instead of crossing each other.
+        let mut row = vec![0usize; members.len()];
+        let mut side = vec![0usize; members.len()];
+        let mut counter: HashMap<(usize, usize), usize> = HashMap::new();
+        for (i, n) in members.iter().enumerate().filter(|(_, n)| !n.kind.is_artifact()) {
+            let c = counter.entry((band_of(n), layer[i])).or_default();
+            row[i] = *c;
+            *c += 1;
+        }
+        let mut beside: HashMap<(usize, usize), usize> = HashMap::new();
+        for (i, n) in members.iter().enumerate().filter(|(_, n)| n.kind.is_artifact()) {
+            let key = (band_of(n), layer[i]);
+            row[i] = counter.get(&key).copied().unwrap_or(0);
+            let k = beside.entry(key).or_default();
+            side[i] = *k;
+            *k += 1;
+        }
         let mut colw = vec![0.0f64; nl];
         for (i, &(w, _)) in sizes.iter().enumerate() {
-            colw[layer[i]] = colw[layer[i]].max(w);
+            // Room for artifacts set beside each other, to the right of the centre line.
+            colw[layer[i]] = colw[layer[i]].max(w + 2.0 * side[i] as f64 * (w + GAP_X / 2.0));
         }
         let colx: Vec<f64> = colw
             .iter()
@@ -301,14 +355,6 @@ impl Diagram {
             })
             .collect();
 
-        // Rows inside each band: the k-th node of a layer goes in row k; a row is as tall as its tallest node.
-        let mut row = vec![0usize; members.len()];
-        let mut counter: HashMap<(usize, usize), usize> = HashMap::new();
-        for (i, n) in members.iter().enumerate() {
-            let c = counter.entry((band_of(n), layer[i])).or_default();
-            row[i] = *c;
-            *c += 1;
-        }
         let mut row_h: HashMap<(usize, usize), f64> = HashMap::new();
         for (i, n) in members.iter().enumerate() {
             let h = row_h.entry((band_of(n), row[i])).or_default();
@@ -335,7 +381,7 @@ impl Diagram {
             let b = band_of(n);
             let row_top: f64 = band_y[b] + (0..row[i]).map(|r| row_h[&(b, r)] + GAP_Y).sum::<f64>();
             let (nw, nh) = sizes[i];
-            let x = colx[layer[i]] + (colw[layer[i]] - nw) / 2.0;
+            let x = colx[layer[i]] + (colw[layer[i]] - nw) / 2.0 + side[i] as f64 * (nw + GAP_X / 2.0);
             let ny = row_top + (row_h[&(b, row[i])] - nh) / 2.0;
             w = w.max(x + nw);
             match inner.remove(n.id.as_str()) {
@@ -361,7 +407,7 @@ impl Diagram {
         let idx: HashMap<&str, usize> = members.iter().enumerate().map(|(i, n)| (n.id.as_str(), i)).collect();
         let mut indeg = vec![0usize; members.len()];
         let mut out = vec![Vec::new(); members.len()];
-        for f in self.flows.iter().filter(|f| !f.message) {
+        for f in self.flows.iter().filter(|f| f.is_sequence()) {
             if let (Some(&s), Some(&t)) = (idx.get(f.source.as_str()), idx.get(f.target.as_str())) {
                 out[s].push(t);
                 indeg[t] += 1;
@@ -390,6 +436,27 @@ impl Diagram {
                 }
             }
         }
+        // An artifact stands in the column of what it is linked to.
+        for f in self.flows.iter().filter(|f| f.association) {
+            if let (Some(&s), Some(&t)) = (idx.get(f.source.as_str()), idx.get(f.target.as_str())) {
+                match (members[s].kind.is_artifact(), members[t].kind.is_artifact()) {
+                    (true, false) => layer[s] = layer[t],
+                    (false, true) => layer[t] = layer[s],
+                    _ => {}
+                }
+            }
+        }
         layer
     }
+}
+
+/// Where the line from `r`'s centre towards `to` leaves `r`.
+fn border(r: Rect, to: (f64, f64)) -> (f64, f64) {
+    let (cx, cy) = r.center();
+    let (dx, dy) = (to.0 - cx, to.1 - cy);
+    if dx == 0.0 && dy == 0.0 {
+        return (cx, cy);
+    }
+    let k = (r.w / 2.0 / dx.abs().max(1e-9)).min(r.h / 2.0 / dy.abs().max(1e-9));
+    (cx + dx * k, cy + dy * k)
 }
