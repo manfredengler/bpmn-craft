@@ -5,8 +5,34 @@
 //!
 //! For each file: does it open, what does it hold that the model drops, is it valid, and does
 //! writing and reading it back keep every element and flow.
+//!
+//! With `BPMN_FLOOR=1` it fails when a count falls below `FLOOR`, measured on the suite at
+//! commit `4d7d9ffd33387613bf865d791c84c0c67ced03a3` (the one the CI checks out).
 
 use bpmn_craft_core::{Diagram, bpmn};
+use quick_xml::NsReader;
+use quick_xml::events::Event;
+use quick_xml::name::ResolveResult;
+
+/// The first element or attribute in `xml` whose prefix no namespace declares.
+fn unbound_prefix(xml: &str) -> Option<String> {
+    let mut r = NsReader::from_str(xml);
+    loop {
+        match r.read_resolved_event() {
+            Ok((ResolveResult::Unknown(p), _)) => return Some(String::from_utf8_lossy(&p).into_owned()),
+            Ok((_, Event::Start(e) | Event::Empty(e))) => {
+                for a in e.attributes().flatten() {
+                    if let (ResolveResult::Unknown(p), _) = r.resolver().resolve_attribute(a.key) {
+                        return Some(String::from_utf8_lossy(&p).into_owned());
+                    }
+                }
+            }
+            Ok((_, Event::Eof)) => return None,
+            Err(e) => return Some(format!("XML: {e}")),
+            _ => {}
+        }
+    }
+}
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -25,10 +51,14 @@ fn meaning(d: &Diagram) -> Vec<String> {
     let mut v: Vec<String> = d
         .nodes
         .iter()
-        .map(|n| format!("{} {} {:?} {:?} {:?} {} {}", n.id, n.kind.tag(), n.event, n.parent, n.lane, n.name, n.extras().join(" ")))
+        .map(|n| {
+            format!("{} {} {:?} {:?} {:?} {} {} {:?}", n.id, n.kind.tag(), n.event, n.parent, n.lane, n.name, n.extras().join(" "), n.raw)
+        })
         .collect();
-    v.extend(d.flows.iter().map(|f| format!("{} {} {} {} {}", f.source, f.target, f.message, f.condition, f.default)));
-    v.extend(d.lanes.iter().map(|l| format!("lane {} {} {:?} {:?}", l.id, l.name, l.pool, l.parent)));
+    v.extend(d.flows.iter().map(|f| format!("{} {} {} {} {} {:?}", f.source, f.target, f.message, f.condition, f.default, f.raw)));
+    v.extend(d.lanes.iter().map(|l| format!("lane {} {} {:?} {:?} {:?}", l.id, l.name, l.pool, l.parent, l.raw)));
+    v.extend(d.pools.iter().map(|p| format!("pool {} {:?}", p.id, p.raw)));
+    v.push(format!("root {:?} {:?}", d.raw, d.process));
     v.sort();
     v
 }
@@ -133,6 +163,10 @@ fn top(title: &str, m: &BTreeMap<String, usize>, n: usize) {
     }
 }
 
+/// The least each count may be on the pinned suite: raise them when the reader gets better.
+const FLOOR: [(&str, usize); 4] =
+    [("abren", 1010), ("sin nada que se pierda", 977), ("sin errores", 919), ("iguales tras guardar y leer", 944)];
+
 #[test]
 #[ignore = "needs BPMN_CORPUS"]
 fn corpus_report() {
@@ -142,8 +176,10 @@ fn corpus_report() {
     all.sort();
     let (mut opened, mut clean, mut valid, mut stable, mut vendor_only, mut spotless) = (0, 0, 0, 0, 0, 0);
     let (mut errors, mut dropped, mut issues, mut drift) = (BTreeMap::new(), BTreeMap::new(), BTreeMap::new(), BTreeMap::new());
+    let mut unbound = BTreeMap::new();
     let mut by_tool: BTreeMap<String, [usize; 2]> = BTreeMap::new();
-    for p in &all {
+    let only = std::env::var("BPMN_ONLY").ok();
+    for p in all.iter().filter(|p| only.as_ref().is_none_or(|o| p.to_string_lossy().contains(o.as_str()))) {
         let tool = p.strip_prefix(&root).unwrap().components().next().unwrap().as_os_str().to_string_lossy().into_owned();
         let e = by_tool.entry(tool).or_default();
         e[0] += 1;
@@ -191,10 +227,22 @@ fn corpus_report() {
             }
             bump(&mut issues, rule);
         }
-        match bpmn::parse(&bpmn::write(&d)) {
+        let written = bpmn::write(&d);
+        if let Some(prefix) = unbound_prefix(&written) {
+            bump(&mut unbound, format!("{}: {prefix}", p.file_name().unwrap().to_string_lossy()));
+        }
+        match bpmn::parse(&written) {
             Ok(back) if meaning(&back) == meaning(&d) => stable += 1,
             Ok(back) => {
                 let (a, b) = (meaning(&d), meaning(&back));
+                if only.is_some() {
+                    println!(
+                        "{}\n  antes: {:?}\n  después: {:?}",
+                        p.display(),
+                        a.iter().filter(|x| !b.contains(x)).collect::<Vec<_>>(),
+                        b.iter().filter(|x| !a.contains(x)).collect::<Vec<_>>()
+                    );
+                }
                 let first = a.iter().find(|x| !b.contains(x)).or(b.iter().find(|x| !a.contains(x))).cloned().unwrap_or_default();
                 bump(&mut drift, format!("{}: {first}", p.file_name().unwrap().to_string_lossy()));
             }
@@ -213,8 +261,16 @@ fn corpus_report() {
     top("Lo que el modelo no guarda (archivos)", &dropped, 40);
     top("Errores de validación", &issues, 25);
     top("Cambian al guardar y leer", &drift, 25);
+    top("Guardados con un prefijo sin declarar", &unbound, 25);
     println!("\nPor herramienta: archivos, sin pérdida");
     for (t, [a, b]) in by_tool {
         println!("  {a:4} {b:4}  {t}");
+    }
+    if std::env::var("BPMN_FLOOR").is_ok() {
+        let got = [("abren", opened), ("sin nada que se pierda", clean), ("sin errores", valid), ("iguales tras guardar y leer", stable)];
+        for ((name, floor), (_, n)) in FLOOR.iter().zip(got) {
+            assert!(n >= *floor, "{name}: {n}, menos que el piso de {floor}");
+        }
+        assert!(unbound.is_empty(), "archivos guardados con prefijos sin declarar: {unbound:?}");
     }
 }

@@ -88,6 +88,7 @@ fn read_flow(source: &str, v: &str) -> Option<(usize, Flow)> {
         condition: fdec(cond),
         default: default == "1",
         direction: Direction::from_tag(dir),
+        ..Default::default()
     };
     Some((i.parse().ok()?, f))
 }

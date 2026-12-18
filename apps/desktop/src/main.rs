@@ -1370,6 +1370,18 @@ impl Editor {
         }
         if n.kind == Kind::DataObject {
             ui.checkbox(&mut self.doc.nodes[i].collection, t("Colección (lista)", "Collection (list)"));
+            let io_label = |io: Option<bpmn_craft_core::Io>| match io {
+                None => t("Dato del proceso", "Process data"),
+                Some(bpmn_craft_core::Io::Input) => t("Entrada del proceso", "Process input"),
+                Some(bpmn_craft_core::Io::Output) => t("Salida del proceso", "Process output"),
+            };
+            let mut io = self.doc.nodes[i].io;
+            egui::ComboBox::from_label(t("Rol", "Role")).selected_text(io_label(io)).show_ui(ui, |ui| {
+                for v in [None, Some(bpmn_craft_core::Io::Input), Some(bpmn_craft_core::Io::Output)] {
+                    ui.selectable_value(&mut io, v, io_label(v));
+                }
+            });
+            self.doc.nodes[i].io = io;
         }
         if matches!(n.kind, Kind::ReceiveTask | Kind::EventBasedGateway) {
             let node = &mut self.doc.nodes[i];
@@ -2033,6 +2045,17 @@ fn draw_node(
             vec![corner, pos2(corner.x, corner.y + fold), pos2(rect.right(), rect.top() + fold)],
             Stroke::new(1.0, stroke.color),
         ));
+        if let Some(io) = n.io {
+            // A process input: a hollow arrow; an output: a filled one.
+            let o = rect.left_top() + vec2(5.0, 5.0) * zoom;
+            let p = |x: f32, y: f32| o + vec2(x, y) * zoom;
+            let arrow = vec![p(0.0, 3.0), p(6.0, 3.0), p(6.0, 0.0), p(12.0, 6.0), p(6.0, 12.0), p(6.0, 9.0), p(0.0, 9.0)];
+            let inside = if io == bpmn_craft_core::Io::Input { fill } else { ink };
+            // Not convex: filled as two convex pieces, shaft and head.
+            painter.add(Shape::convex_polygon(vec![p(0.0, 3.0), p(6.0, 3.0), p(6.0, 9.0), p(0.0, 9.0)], inside, Stroke::NONE));
+            painter.add(Shape::convex_polygon(vec![p(6.0, 0.0), p(12.0, 6.0), p(6.0, 12.0)], inside, Stroke::NONE));
+            painter.add(Shape::closed_line(arrow, Stroke::new(1.2 * zoom, ink)));
+        }
         if n.collection {
             let b = pos2(c.x, rect.bottom() - 4.0 * zoom);
             for dx in [-4.0, 0.0, 4.0] {
