@@ -26,12 +26,12 @@ Principles: **minimal** (one model, one tool registry, one module per format), *
 
 ## Scope
 
-**Included (v0.4.0, in preparation)**
+**Included (v0.5.0)**
 
 - The process and collaboration elements of BPMN 2.0.2, one by one ([inventory, in Spanish](docs/bpmn-cobertura.md)): start, intermediate, boundary (interrupting or not) and end events with every trigger (message, timer, signal, conditional, error, escalation, compensation, link, cancel, terminate, multiple and parallel multiple); every kind of task and call activity; subprocesses, event subprocesses, transactions and ad hoc subprocesses; loop, multi-instance and compensation markers; exclusive, parallel, inclusive, complex and event-based gateways; sequence flows (with conditions or default) and message flows; data objects (and collections), data stores, annotations and groups; pools, lanes and sublanes.
 - Import and export: BPMN 2.0 (Bizagi, Camunda, Flowable, Signavio, bpmn.io), Mermaid, Excalidraw and n8n. Export to SVG.
 - Automatic lane-by-lane layout, structural validation, a CLI and an MCP server over stdio.
-- Native desktop editor with undo, zoom, drag-to-connect, multi-select, copy and paste, align, light or dark theme, colours per kind of element and reload from disk, in Spanish or English following the system language (or `BPMN_CRAFT_LANG=es|en`).
+- Native desktop editor with undo, zoom, drag-to-connect, rename in place (double click), earlier versions on save (optional), multi-select, copy and paste, align, light or dark theme, colours per kind of element and reload from disk, in Spanish or English following the system language (or `BPMN_CRAFT_LANG=es|en`).
 - Installers for macOS (`.dmg`), Windows (`.msi` and `.exe`) and Linux (`.deb` and `.AppImage`), with the CLI included.
 
 **Not included (for now)**

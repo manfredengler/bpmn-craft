@@ -479,7 +479,7 @@ dependencies = [
 
 [[package]]
 name = "bpmn-craft"
-version = "0.3.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "bpmn-craft-core",
@@ -488,7 +488,7 @@ dependencies = [
 
 [[package]]
 name = "bpmn-craft-core"
-version = "0.3.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "quick-xml",
@@ -498,7 +498,7 @@ dependencies = [
 
 [[package]]
 name = "bpmn-craft-desktop"
-version = "0.3.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "bpmn-craft-core",

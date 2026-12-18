@@ -4,7 +4,9 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
-Todo el estándar BPMN 2.0.2 de proceso y colaboración, elemento por elemento (0.4). Inventario en [docs/bpmn-cobertura.md](docs/bpmn-cobertura.md).
+## [0.5.0] - 2026-12-18
+
+Todo el estándar BPMN 2.0.2 de proceso y colaboración, elemento por elemento (0.4), y edición a mano probada de punta a punta (0.5). Inventario en [docs/bpmn-cobertura.md](docs/bpmn-cobertura.md).
 
 ### Agregado
 
@@ -153,6 +155,7 @@ Primera versión pública.
 - n8n pierde los message flows y los nombres de los pools; las uniones paralelas pasan como `No Op`, no como `Merge`.
 - Los emoji de los marcadores de tarea están probados en macOS; en Windows y Linux falta verificarlos.
 
+[0.5.0]: https://github.com/manfredengler/bpmn-craft/releases/tag/v0.5.0
 [0.3.0]: https://github.com/manfredengler/bpmn-craft/releases/tag/v0.3.0
 [0.2.1]: https://github.com/manfredengler/bpmn-craft/releases/tag/v0.2.1
 [0.2.0]: https://github.com/manfredengler/bpmn-craft/releases/tag/v0.2.0
