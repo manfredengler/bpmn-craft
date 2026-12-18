@@ -10,7 +10,7 @@ Diagramas BPMN para personas y agentes. 100% Rust y open source: núcleo, servid
 
 ![Demo de bpmn-craft: un agente dibuja el proceso por MCP y la persona lo edita en el editor](docs/media/demo.webp)
 
-[Video en alta calidad (MP4, 19 s)](docs/media/demo.mp4)
+[Video en alta calidad (MP4, 26 s)](docs/media/demo.mp4)
 
 ## Propósito
 

@@ -10,7 +10,7 @@ BPMN diagrams for people and agents. 100% Rust and open source: a core library, 
 
 ![bpmn-craft demo: an agent draws the process over MCP and a person edits it in the editor](docs/media/demo.webp)
 
-[High-quality video (MP4, 19 s)](docs/media/demo.mp4)
+[High-quality video (MP4, 26 s)](docs/media/demo.mp4)
 
 ## Purpose
 

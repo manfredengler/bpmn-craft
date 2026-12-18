@@ -1,0 +1,9 @@
+{
+  "name": "bpmn-craft-video",
+  "private": true,
+  "description": "The README demo film, as a HyperFrames composition (HTML + CSS animations). Built by scripts/video.sh.",
+  "scripts": {
+    "check": "npx --yes hyperframes@0.10.46 check",
+    "render": "npx --yes hyperframes@0.10.46 render"
+  }
+}

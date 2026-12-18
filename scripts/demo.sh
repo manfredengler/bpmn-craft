@@ -2,7 +2,8 @@
 # Builds the README demo from deterministic editor renders.
 #   docs/media/demo.mp4  (1920x1080, H.264)   docs/media/demo.webp (animated, for the README)
 #   docs/media/*.webp    (key stills)          local/demo-mobile.mp4 (1080x1920, not committed)
-# Needs: cargo, python3 + numpy (music), ffmpeg (libx264), img2webp and cwebp (libwebp). Rendering uses the GPU (wgpu).
+# Needs: cargo, python3 + numpy (music), ffmpeg (libx264), img2webp and cwebp (libwebp), Node 22+ (HyperFrames, Apache-2.0,
+# fetched by npx). Rendering uses the GPU (wgpu) and headless Chrome.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -63,14 +64,20 @@ render() { # render <desk|mob> <W> <H> <strip_y> <crop> <shot_w> <shot_y> <out.m
 }
 python3 scripts/demo_music.py "$tmp/music.wav" 19
 
-# Desktop: the whole window under the caption. Mobile: only the canvas, cropped from the window.
-render desk 1920 1080 40 "" 1344 220 docs/media/demo.mp4 20
+# Desktop: the HyperFrames film in video/ (HTML + CSS over these renders), rendered by headless Chrome.
+mkdir -p video/assets
+cp $src/shots/build_0*.png $src/shots/select.png $src/shots/subprocess.png $src/looks/problems.png video/assets/
+python3 scripts/demo_music.py video/assets/music.wav 26
+(cd video && HYPERFRAMES_NO_TELEMETRY=1 DO_NOT_TRACK=1 npx --yes hyperframes@0.10.46 render -o renders/demo.mp4 --fps 30 --crf 24)
+# Under 10 MB, so it can also be uploaded to GitHub as an inline video; faststart to play while loading.
+ff -i video/renders/demo.mp4 -c copy -movflags +faststart docs/media/demo.mp4
+# Mobile: only the canvas, cropped from the window.
 render mob 1080 1920 360 "1560:690:450:470" 1060 860 local/demo-mobile.mp4 26
 
 # Animated WebP for the README (GitHub renders it inline; the MP4 is linked).
 mkdir -p "$tmp/webp"
-ff -i docs/media/demo.mp4 -an -vf "fps=15,scale=1280:-2:flags=lanczos" "$tmp/webp/%04d.png"
-img2webp -loop 0 -lossy -q 80 -m 6 -d 67 "$tmp"/webp/*.png -o docs/media/demo.webp >/dev/null
+ff -i docs/media/demo.mp4 -an -vf "fps=12,scale=1120:-2:flags=lanczos" "$tmp/webp/%04d.png"
+img2webp -loop 0 -lossy -q 72 -m 6 -d 83 "$tmp"/webp/*.png -o docs/media/demo.webp >/dev/null
 
 # Key stills.
 cwebp -quiet -q 80 -resize 1600 0 $src/shots/select.png -o docs/media/editor.webp
