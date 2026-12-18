@@ -4,6 +4,11 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+### Cambiado
+
+- **Íconos de [Phosphor](https://phosphoricons.com) (MIT) en lugar de emojis**: tipos de tarea, disparadores de eventos, barra de herramientas y panel de problemas. El editor los toma de `egui-phosphor` y el SVG usa los mismos trazados, así se ven iguales en todo sistema. En el SVG, los marcadores de bucle, multiinstancia, subproceso colapsado y ad hoc se dibujan como en el editor.
+- **Video de la demo nuevo**, hecho con [HyperFrames](https://github.com/heygen-com/hyperframes) (Apache-2.0): una película de 26 s en HTML y CSS (`video/`) sobre capturas reales del editor, con títulos, zooms y transiciones. `scripts/demo.sh` la renderiza; el MP4 pesa menos de 10 MB para poder subirlo a GitHub como video.
+
 ## [0.8.0] - 2026-12-18
 
 Un aspecto de hoy, sobrio: interfaz más limpia, diagramas más legibles y la tipografía a elección.
