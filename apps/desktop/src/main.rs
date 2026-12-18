@@ -2678,7 +2678,14 @@ mod tests {
         h.run();
         // Searched down to one Latin name: the test harness has no fallback for other scripts.
         let lib = style::SystemFonts::load();
-        let Some(first) = lib.names.iter().find(|n| n.is_ascii()).cloned() else {
+        // A plain text family: a math or symbol font changes the menu's layout under the clicks.
+        let common = ["Helvetica", "Arial", "DejaVu Sans", "Liberation Sans", "Segoe UI"];
+        let Some(first) = common
+            .iter()
+            .map(|c| c.to_string())
+            .find(|c| lib.names.contains(c))
+            .or_else(|| lib.names.iter().find(|n| n.is_ascii()).cloned())
+        else {
             return; // a machine without fonts has nothing to list
         };
         h.state_mut().fonts.system = Some(lib);
@@ -2691,7 +2698,7 @@ mod tests {
         h.run_steps(2);
         assert_eq!(h.state().prefs.font, style::Font::System(first.clone()));
         assert_eq!(h.state().fonts.applied, Some(style::Font::System(first)));
-        h.get_all_by_label("Predeterminada").last().unwrap().click();
+        h.get_by_role_and_label(egui::accesskit::Role::Button, "Predeterminada").click();
         h.run_steps(2);
         assert_eq!(h.state().fonts.applied, Some(style::Font::Bundled));
     }
