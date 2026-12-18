@@ -136,12 +136,7 @@ pub fn write(d: &Diagram) -> String {
         );
     }
     for f in &d.flows {
-        let (Some(s), Some(t)) = (d.node(&f.source), d.node(&f.target)) else { continue };
-        let ((sx, sy), (tx, ty)) = (s.center(), t.center());
-        // Leave from the right edge, enter at the left edge, with an elbow if rows differ.
-        let (sx, tx) = (sx + s.kind.size().0 / 2.0, tx - t.kind.size().0 / 2.0);
-        let mid = (sx + tx) / 2.0;
-        let pts = if (sy - ty).abs() < 1.0 { vec![(sx, sy), (tx, ty)] } else { vec![(sx, sy), (mid, sy), (mid, ty), (tx, ty)] };
+        let Some(pts) = d.route(f) else { continue };
         x += &format!("      <bpmndi:BPMNEdge id=\"{0}_di\" bpmnElement=\"{0}\">", esc(&f.id));
         for (px, py) in pts {
             x += &format!("<di:waypoint x=\"{px}\" y=\"{py}\" />");

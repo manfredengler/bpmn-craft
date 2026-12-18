@@ -1,0 +1,792 @@
+//! bpmn-craft desktop editor: native egui, editing the same `Diagram` the MCP tools edit.
+
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+use bpmn_craft_core::{self as core, Diagram, Kind};
+use eframe::egui::{self, Align2, Color32, FontId, Id, Key, Modifiers, Pos2, Rect, Sense, Shape, Stroke, StrokeKind, Vec2, pos2, vec2};
+use std::path::{Path, PathBuf};
+use std::time::SystemTime;
+
+fn main() -> eframe::Result {
+    let icon = eframe::icon_data::from_png_bytes(include_bytes!("../assets/icon.png")).unwrap_or_default();
+    let options = eframe::NativeOptions {
+        viewport: egui::ViewportBuilder::default().with_inner_size([1280.0, 800.0]).with_icon(icon),
+        ..Default::default()
+    };
+    let path = std::env::args().nth(1).map(PathBuf::from);
+    eframe::run_native(
+        "bpmn-craft",
+        options,
+        Box::new(move |_cc| {
+            let mut app = Editor::default();
+            match path {
+                Some(p) => app.open(p),
+                None => app.new_doc(),
+            }
+            Ok(Box::new(app))
+        }),
+    )
+}
+
+#[derive(Clone, PartialEq)]
+enum Sel {
+    None,
+    Node(String),
+    Flow(String),
+}
+
+const PALETTE: &[(&str, &[Kind])] = &[
+    ("Eventos", &[Kind::StartEvent, Kind::IntermediateThrowEvent, Kind::IntermediateCatchEvent, Kind::EndEvent]),
+    ("Actividades", &[Kind::Task, Kind::UserTask, Kind::ServiceTask, Kind::ScriptTask, Kind::ManualTask, Kind::SendTask, Kind::ReceiveTask, Kind::BusinessRuleTask, Kind::CallActivity, Kind::SubProcess]),
+    ("Compuertas", &[Kind::ExclusiveGateway, Kind::ParallelGateway, Kind::InclusiveGateway, Kind::EventBasedGateway]),
+];
+
+fn kind_label(k: Kind) -> &'static str {
+    match k {
+        Kind::StartEvent => "Inicio",
+        Kind::EndEvent => "Fin",
+        Kind::IntermediateThrowEvent => "Evento intermedio (lanza)",
+        Kind::IntermediateCatchEvent => "Evento intermedio (espera)",
+        Kind::Task => "Tarea",
+        Kind::UserTask => "Tarea de usuario",
+        Kind::ServiceTask => "Tarea de servicio",
+        Kind::ScriptTask => "Tarea de script",
+        Kind::ManualTask => "Tarea manual",
+        Kind::SendTask => "Enviar mensaje",
+        Kind::ReceiveTask => "Recibir mensaje",
+        Kind::BusinessRuleTask => "Regla de negocio",
+        Kind::CallActivity => "Llamar proceso",
+        Kind::SubProcess => "Subproceso",
+        Kind::ExclusiveGateway => "Exclusiva (XOR)",
+        Kind::ParallelGateway => "Paralela (AND)",
+        Kind::InclusiveGateway => "Inclusiva (OR)",
+        Kind::EventBasedGateway => "Basada en eventos",
+    }
+}
+
+struct Editor {
+    doc: Diagram,
+    path: Option<PathBuf>,
+    mtime: Option<SystemTime>,
+    dirty: bool,
+    undo: Vec<Diagram>,
+    redo: Vec<Diagram>,
+    sel: Sel,
+    pan: Vec2,
+    zoom: f32,
+    fit_pending: bool,
+    status: (String, bool),
+    warned_disk_change: bool,
+    allow_close: bool,
+    title: String,
+}
+
+impl Default for Editor {
+    fn default() -> Self {
+        Self {
+            doc: Diagram::default(),
+            path: None,
+            mtime: None,
+            dirty: false,
+            undo: vec![],
+            redo: vec![],
+            sel: Sel::None,
+            pan: Vec2::ZERO,
+            zoom: 1.0,
+            fit_pending: true,
+            status: (String::new(), false),
+            warned_disk_change: false,
+            allow_close: false,
+            title: String::new(),
+        }
+    }
+}
+
+fn mtime(p: &Path) -> Option<SystemTime> {
+    std::fs::metadata(p).and_then(|m| m.modified()).ok()
+}
+
+const FILTERS: &[(&str, &[&str])] = &[
+    ("BPMN 2.0 (Bizagi, Camunda…)", &["bpmn", "xml"]),
+    ("Mermaid", &["mmd", "mermaid"]),
+    ("Excalidraw", &["excalidraw"]),
+    ("n8n", &["json"]),
+];
+
+impl Editor {
+    fn say(&mut self, msg: impl Into<String>) {
+        self.status = (msg.into(), false);
+    }
+
+    fn fail(&mut self, msg: impl std::fmt::Display) {
+        self.status = (msg.to_string(), true);
+    }
+
+    /// Call before every change, so it can be undone.
+    fn snapshot(&mut self) {
+        self.undo.push(self.doc.clone());
+        if self.undo.len() > 200 {
+            self.undo.remove(0);
+        }
+        self.redo.clear();
+        self.dirty = true;
+    }
+
+    fn undo(&mut self) {
+        if let Some(d) = self.undo.pop() {
+            self.redo.push(std::mem::replace(&mut self.doc, d));
+            self.dirty = true;
+        }
+    }
+
+    fn redo(&mut self) {
+        if let Some(d) = self.redo.pop() {
+            self.undo.push(std::mem::replace(&mut self.doc, d));
+            self.dirty = true;
+        }
+    }
+
+    /// Asks what to do with unsaved changes. True means go ahead.
+    fn may_discard(&mut self) -> bool {
+        if !self.dirty {
+            return true;
+        }
+        match rfd::MessageDialog::new()
+            .set_title("Cambios sin guardar")
+            .set_description("¿Guardar los cambios antes de continuar?")
+            .set_buttons(rfd::MessageButtons::YesNoCancel)
+            .show()
+        {
+            rfd::MessageDialogResult::Yes => self.save(),
+            rfd::MessageDialogResult::No => true,
+            _ => false,
+        }
+    }
+
+    fn new_doc(&mut self) {
+        let mut d = Diagram { name: "Proceso".into(), ..Default::default() };
+        let _ = d.add_node(Kind::StartEvent, "Inicio", None, None);
+        d.layout();
+        *self = Editor { doc: d, ..Editor::default() };
+        self.say("Nuevo diagrama: elige un elemento de la paleta para agregarlo después del seleccionado");
+    }
+
+    fn open(&mut self, p: PathBuf) {
+        match core::load(&p) {
+            Ok(d) => {
+                let warn = (!d.unsupported.is_empty()).then(|| {
+                    format!("Abierto en solo lectura para este archivo: contiene {} que el editor aún no modela. Usa «Guardar como…» para un archivo nuevo.", d.unsupported.join(", "))
+                });
+                *self = Editor { doc: d, mtime: mtime(&p), path: Some(p), ..Editor::default() };
+                match warn {
+                    Some(w) => self.fail(w),
+                    None => self.say("Abierto"),
+                }
+            }
+            Err(e) => self.fail(format!("No se pudo abrir: {e:#}")),
+        }
+    }
+
+    /// Reloads when an agent (or anyone) changed the file on disk.
+    fn reload_if_changed(&mut self) {
+        let Some(p) = self.path.clone() else { return };
+        let now = mtime(&p);
+        if now.is_none() || now == self.mtime {
+            return;
+        }
+        if self.dirty {
+            if !self.warned_disk_change {
+                self.fail("El archivo cambió en disco y tienes cambios sin guardar: guarda para conservar los tuyos o ábrelo de nuevo para ver los otros");
+                self.warned_disk_change = true;
+            }
+            return;
+        }
+        if let Ok(d) = core::load(&p) {
+            self.undo.push(std::mem::replace(&mut self.doc, d));
+            self.mtime = now;
+            if let Sel::Node(id) | Sel::Flow(id) = &self.sel
+                && self.doc.node(id).is_none()
+                && !self.doc.flows.iter().any(|f| &f.id == id)
+            {
+                self.sel = Sel::None;
+            }
+            self.say("Actualizado desde disco (Deshacer vuelve atrás)");
+        }
+    }
+
+    fn save_to(&mut self, p: PathBuf) -> bool {
+        let same = self.path.as_deref() == Some(p.as_path());
+        if same && let Err(e) = core::ensure_editable(&self.doc) {
+            self.fail(e);
+            return false;
+        }
+        // A plain `.json` chosen under the n8n filter means n8n, not the internal model.
+        let p = match p.to_str() {
+            Some(s) if s.to_ascii_lowercase().ends_with(".json") && !s.to_ascii_lowercase().ends_with(".n8n.json") => PathBuf::from(format!("{}.n8n.json", &s[..s.len() - 5])),
+            _ => p,
+        };
+        match core::save(&p, &self.doc) {
+            Ok(()) => {
+                let svg = p.extension().is_some_and(|e| e.eq_ignore_ascii_case("svg"));
+                if !svg {
+                    self.doc.unsupported.clear(); // the new file holds exactly what we wrote
+                    self.mtime = mtime(&p);
+                    self.path = Some(p.clone());
+                    self.dirty = false;
+                    self.warned_disk_change = false;
+                }
+                self.say(format!("Guardado en {}", p.display()));
+                true
+            }
+            Err(e) => {
+                self.fail(format!("No se pudo guardar: {e:#}"));
+                false
+            }
+        }
+    }
+
+    fn save(&mut self) -> bool {
+        match self.path.clone() {
+            Some(p) => self.save_to(p),
+            None => self.save_as(),
+        }
+    }
+
+    fn save_as(&mut self) -> bool {
+        let mut dlg = rfd::FileDialog::new().set_file_name("proceso.bpmn");
+        for (name, exts) in FILTERS.iter().chain([&("SVG (imagen)", &["svg"][..])]) {
+            dlg = dlg.add_filter(*name, exts);
+        }
+        match dlg.save_file() {
+            Some(p) => self.save_to(p),
+            None => false,
+        }
+    }
+
+    fn open_dialog(&mut self) {
+        if !self.may_discard() {
+            return;
+        }
+        let mut dlg = rfd::FileDialog::new().add_filter("Diagramas", &["bpmn", "xml", "mmd", "mermaid", "excalidraw", "json"]);
+        for (name, exts) in FILTERS {
+            dlg = dlg.add_filter(*name, exts);
+        }
+        if let Some(p) = dlg.pick_file() {
+            self.open(p);
+        }
+    }
+
+    /// Adds a node after the selected one (connected), or in the middle of the view.
+    fn add(&mut self, kind: Kind, view: Rect) {
+        self.snapshot();
+        let after = match &self.sel {
+            Sel::Node(id) => Some(id.clone()),
+            _ => None,
+        };
+        match self.doc.add_node(kind, "", None, after.as_deref().map(|a| (a, ""))) {
+            Ok(id) => {
+                if after.is_none() {
+                    let c = self.to_world(view, view.center());
+                    let (w, h) = kind.size();
+                    let n = self.doc.nodes.iter_mut().find(|n| n.id == id).expect("just added");
+                    (n.x, n.y) = (Some(c.0 - w / 2.0), Some(c.1 - h / 2.0));
+                }
+                self.sel = Sel::Node(id);
+            }
+            Err(e) => self.fail(e),
+        }
+    }
+
+    fn delete_selection(&mut self) {
+        let sel = std::mem::replace(&mut self.sel, Sel::None);
+        let r = match &sel {
+            Sel::Node(id) => {
+                self.snapshot();
+                self.doc.remove_node(id)
+            }
+            Sel::Flow(id) => {
+                self.snapshot();
+                self.doc.remove_flow(id)
+            }
+            Sel::None => Ok(()),
+        };
+        if let Err(e) = r {
+            self.fail(e);
+        }
+    }
+
+    fn to_screen(&self, view: Rect, x: f64, y: f64) -> Pos2 {
+        view.min + self.pan + vec2(x as f32, y as f32) * self.zoom
+    }
+
+    fn to_world(&self, view: Rect, p: Pos2) -> (f64, f64) {
+        let w = (p - view.min - self.pan) / self.zoom;
+        (w.x as f64, w.y as f64)
+    }
+
+    fn node_rect(&self, view: Rect, n: &core::Node) -> Rect {
+        let (w, h) = n.kind.size();
+        Rect::from_min_size(self.to_screen(view, n.x.unwrap_or(0.0), n.y.unwrap_or(0.0)), vec2(w as f32, h as f32) * self.zoom)
+    }
+
+    fn fit(&mut self, view: Rect) {
+        if self.doc.nodes.is_empty() {
+            return;
+        }
+        let (mut lo, mut hi) = (pos2(f32::MAX, f32::MAX), pos2(f32::MIN, f32::MIN));
+        for n in &self.doc.nodes {
+            let (w, h) = n.kind.size();
+            let (x, y) = (n.x.unwrap_or(0.0) as f32, n.y.unwrap_or(0.0) as f32);
+            lo = lo.min(pos2(x, y));
+            hi = hi.max(pos2(x + w as f32, y + h as f32 + 20.0));
+        }
+        let size = (hi - lo) + vec2(120.0, 120.0);
+        self.zoom = (view.width() / size.x).min(view.height() / size.y).clamp(0.2, 1.5);
+        let world_center = lo + (hi - lo) / 2.0;
+        self.pan = view.size() / 2.0 - world_center.to_vec2() * self.zoom;
+    }
+
+    fn toolbar(&mut self, ui: &mut egui::Ui, view: Rect) {
+        ui.horizontal(|ui| {
+            ui.strong("bpmn-craft");
+            if ui.button("Nuevo").clicked() && self.may_discard() {
+                self.new_doc();
+            }
+            if ui.button("Abrir…").on_hover_text("⌘/Ctrl+O").clicked() {
+                self.open_dialog();
+            }
+            if ui.button("Guardar").on_hover_text("⌘/Ctrl+S").clicked() {
+                self.save();
+            }
+            if ui.button("Guardar como…").on_hover_text("BPMN, Mermaid, Excalidraw, n8n o SVG").clicked() {
+                self.save_as();
+            }
+            ui.separator();
+            if ui.add_enabled(!self.undo.is_empty(), egui::Button::new("Deshacer")).on_hover_text("⌘/Ctrl+Z").clicked() {
+                self.undo();
+            }
+            if ui.add_enabled(!self.redo.is_empty(), egui::Button::new("Rehacer")).on_hover_text("⌘/Ctrl+Shift+Z").clicked() {
+                self.redo();
+            }
+            if ui.button("Ordenar").on_hover_text("Acomoda todo de izquierda a derecha").clicked() {
+                self.snapshot();
+                self.doc.relayout();
+                self.fit_pending = true;
+            }
+            if ui.button("Ajustar vista").clicked() {
+                self.fit(view);
+            }
+            let (msg, err) = &self.status;
+            let color = if *err { ui.visuals().error_fg_color } else { ui.visuals().weak_text_color() };
+            ui.label(egui::RichText::new(msg).color(color));
+        });
+    }
+
+    fn palette(&mut self, ui: &mut egui::Ui, view: Rect) {
+        egui::ScrollArea::vertical().show(ui, |ui| {
+            let hint = if matches!(self.sel, Sel::Node(_)) { "Se agrega conectado al elemento seleccionado" } else { "Se agrega en el centro de la vista" };
+            for (group, kinds) in PALETTE {
+                ui.label(egui::RichText::new(*group).strong());
+                for &k in *kinds {
+                    let text = format!("{} {}", k.marker(), kind_label(k));
+                    if ui.button(text.trim()).on_hover_text(hint).clicked() {
+                        self.add(k, view);
+                    }
+                }
+                ui.add_space(6.0);
+            }
+        });
+    }
+
+    fn properties(&mut self, ui: &mut egui::Ui) {
+        egui::ScrollArea::vertical().show(ui, |ui| {
+            ui.label(egui::RichText::new("Proceso").strong());
+            let r = ui.add(egui::TextEdit::singleline(&mut self.doc.name).hint_text("Nombre del proceso"));
+            if r.gained_focus() {
+                self.snapshot();
+            }
+            ui.add_space(8.0);
+            match self.sel.clone() {
+                Sel::Node(id) => {
+                    ui.label(egui::RichText::new("Elemento").strong());
+                    ui.label(egui::RichText::new(&id).weak());
+                    let Some(i) = self.doc.nodes.iter().position(|n| n.id == id) else { return };
+                    let r = ui.add(egui::TextEdit::multiline(&mut self.doc.nodes[i].name).desired_rows(2).hint_text("Nombre"));
+                    if r.gained_focus() {
+                        self.snapshot();
+                    }
+                    let current = self.doc.nodes[i].kind;
+                    let mut pick = current;
+                    egui::ComboBox::from_label("Tipo").selected_text(kind_label(current)).show_ui(ui, |ui| {
+                        for k in Kind::ALL {
+                            ui.selectable_value(&mut pick, k, kind_label(k));
+                        }
+                    });
+                    if pick != current {
+                        self.snapshot();
+                        let _ = self.doc.update_node(&id, None, Some(pick));
+                    }
+                    if ui.button("Eliminar elemento").on_hover_text("Supr / Retroceso").clicked() {
+                        self.delete_selection();
+                    }
+                }
+                Sel::Flow(id) => {
+                    ui.label(egui::RichText::new("Flujo").strong());
+                    let Some(i) = self.doc.flows.iter().position(|f| f.id == id) else { return };
+                    let f = &self.doc.flows[i];
+                    ui.label(egui::RichText::new(format!("{} → {}", f.source, f.target)).weak());
+                    let r = ui.add(egui::TextEdit::singleline(&mut self.doc.flows[i].name).hint_text("Condición o etiqueta"));
+                    if r.gained_focus() {
+                        self.snapshot();
+                    }
+                    if ui.button("Eliminar flujo").clicked() {
+                        self.delete_selection();
+                    }
+                }
+                Sel::None => {
+                    ui.label(egui::RichText::new("Selecciona un elemento para editarlo. Arrastra el punto azul de un elemento hasta otro para conectarlos, o hasta un espacio vacío para crear una tarea conectada.").weak());
+                }
+            }
+            ui.add_space(8.0);
+            ui.separator();
+            let issues = self.doc.validate();
+            ui.label(egui::RichText::new(if issues.is_empty() { "Sin problemas".to_string() } else { format!("Problemas ({})", issues.len()) }).strong());
+            for i in issues {
+                ui.label(egui::RichText::new(i).color(ui.visuals().warn_fg_color));
+            }
+            ui.add_space(8.0);
+            ui.separator();
+            ui.label(egui::RichText::new("Elementos").strong());
+            for n in &self.doc.nodes {
+                let label = if n.name.is_empty() { n.id.clone() } else { n.name.clone() };
+                let selected = self.sel == Sel::Node(n.id.clone());
+                if ui.selectable_label(selected, format!("{} · {}", label, kind_label(n.kind))).clicked() {
+                    self.sel = Sel::Node(n.id.clone());
+                }
+            }
+        });
+    }
+
+    fn canvas(&mut self, ui: &mut egui::Ui) {
+        let (bg, painter) = ui.allocate_painter(ui.available_size(), Sense::click_and_drag());
+        let view = bg.rect;
+        if self.fit_pending {
+            self.fit(view);
+            self.fit_pending = false;
+        }
+        let vis = ui.visuals().clone();
+        painter.rect_filled(view, 0.0, vis.extreme_bg_color);
+        let ink = vis.text_color();
+        let accent = vis.selection.stroke.color;
+        let fill = vis.window_fill;
+
+        // Pan with drag on empty canvas or scroll; zoom with Ctrl/⌘+scroll or pinch.
+        if bg.dragged() {
+            self.pan += bg.drag_delta();
+        }
+        if bg.hovered() {
+            let (scroll, zoom, ptr) = ui.input(|i| (i.smooth_scroll_delta, i.zoom_delta(), i.pointer.hover_pos()));
+            self.pan += scroll;
+            if zoom != 1.0
+                && let Some(p) = ptr
+            {
+                let before = self.to_world(view, p);
+                self.zoom = (self.zoom * zoom).clamp(0.2, 3.0);
+                self.pan = p - view.min - vec2(before.0 as f32, before.1 as f32) * self.zoom;
+            }
+        }
+
+        // Flows first, so shapes draw over their ends.
+        let mut flow_hit: Option<(f32, String)> = None;
+        let pointer = ui.input(|i| i.pointer.hover_pos());
+        for f in &self.doc.flows {
+            let Some(pts) = self.doc.route(f) else { continue };
+            let pts: Vec<Pos2> = pts.iter().map(|&(x, y)| self.to_screen(view, x, y)).collect();
+            let selected = self.sel == Sel::Flow(f.id.clone());
+            let stroke = Stroke::new(if selected { 2.5 } else { 1.5 }, if selected { accent } else { ink });
+            painter.add(Shape::line(pts.clone(), stroke));
+            arrow_head(&painter, pts[pts.len() - 2], pts[pts.len() - 1], stroke.color, self.zoom);
+            if !f.name.is_empty() {
+                let m = pts.len() / 2;
+                let at = pts[m - 1] + (pts[m] - pts[m - 1]) / 2.0 + vec2(4.0, -4.0);
+                painter.text(at, Align2::LEFT_BOTTOM, &f.name, FontId::proportional(11.0 * self.zoom), ink);
+            }
+            if let Some(p) = pointer {
+                let d = pts.windows(2).map(|w| seg_dist(p, w[0], w[1])).fold(f32::MAX, f32::min);
+                if d < 6.0 && flow_hit.as_ref().is_none_or(|(best, _)| d < *best) {
+                    flow_hit = Some((d, f.id.clone()));
+                }
+            }
+        }
+        if bg.clicked() {
+            self.sel = flow_hit.map(|(_, id)| Sel::Flow(id)).unwrap_or(Sel::None);
+        }
+
+        let mut connect: Option<(String, Pos2)> = None;
+        for i in 0..self.doc.nodes.len() {
+            let n = self.doc.nodes[i].clone();
+            let rect = self.node_rect(view, &n);
+            let selected = self.sel == Sel::Node(n.id.clone());
+            let label = if n.name.is_empty() { kind_label(n.kind).to_string() } else { n.name.clone() };
+            let r = ui.interact(rect, Id::unique(("node", &n.id)), Sense::click_and_drag());
+            r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, selected, format!("{label}, {}", kind_label(n.kind))));
+            if r.clicked() || r.drag_started() {
+                self.sel = Sel::Node(n.id.clone());
+            }
+            if r.drag_started() {
+                self.snapshot();
+            }
+            if r.dragged() {
+                let d = r.drag_delta() / self.zoom;
+                let m = &mut self.doc.nodes[i];
+                m.x = Some(m.x.unwrap_or(0.0) + d.x as f64);
+                m.y = Some(m.y.unwrap_or(0.0) + d.y as f64);
+            }
+            if r.drag_stopped() {
+                let m = &mut self.doc.nodes[i];
+                m.x = m.x.map(|v| (v / 10.0).round() * 10.0);
+                m.y = m.y.map(|v| (v / 10.0).round() * 10.0);
+            }
+            let stroke = Stroke::new(if selected { 2.5 } else { 1.5 } * self.zoom.max(0.6), if selected { accent } else { ink });
+            draw_node(&painter, rect, &n, &label, fill, ink, stroke, self.zoom);
+
+            // Connection handle on the selected node: drag it to another node.
+            if selected {
+                let h = pos2(rect.right() + 12.0, rect.center().y);
+                let hr = ui.interact(Rect::from_center_size(h, vec2(14.0, 14.0)), Id::unique(("handle", &n.id)), Sense::drag());
+                hr.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Conectar"));
+                painter.circle_filled(h, 6.0, accent);
+                if hr.dragged()
+                    && let Some(p) = hr.interact_pointer_pos()
+                {
+                    painter.line_segment([h, p], Stroke::new(1.5, accent));
+                }
+                if hr.drag_stopped()
+                    && let Some(p) = hr.interact_pointer_pos()
+                {
+                    connect = Some((n.id.clone(), p));
+                }
+            }
+        }
+
+        if let Some((src, p)) = connect {
+            let target = self.doc.nodes.iter().find(|n| n.id != src && self.node_rect(view, n).contains(p)).map(|n| n.id.clone());
+            self.snapshot();
+            let r = match target {
+                Some(t) => self.doc.add_flow(&src, &t, "").map(Sel::Flow),
+                None => {
+                    // Dropped on empty canvas: create a task there, connected.
+                    let (x, y) = self.to_world(view, p);
+                    self.doc.add_node(Kind::Task, "", None, Some((&src, ""))).map(|id| {
+                        let n = self.doc.nodes.iter_mut().find(|n| n.id == id).expect("just added");
+                        (n.x, n.y) = (Some(x - 50.0), Some(y - 40.0));
+                        Sel::Node(id)
+                    })
+                }
+            };
+            match r {
+                Ok(s) => self.sel = s,
+                Err(e) => self.fail(e),
+            }
+        }
+    }
+}
+
+fn seg_dist(p: Pos2, a: Pos2, b: Pos2) -> f32 {
+    let ab = b - a;
+    let t = ((p - a).dot(ab) / ab.length_sq().max(1e-6)).clamp(0.0, 1.0);
+    (a + ab * t).distance(p)
+}
+
+fn arrow_head(painter: &egui::Painter, from: Pos2, to: Pos2, color: Color32, zoom: f32) {
+    let dir = (to - from).normalized();
+    let side = vec2(-dir.y, dir.x);
+    let len = 9.0 * zoom.max(0.6);
+    painter.add(Shape::convex_polygon(vec![to, to - dir * len + side * len * 0.45, to - dir * len - side * len * 0.45], color, Stroke::NONE));
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_node(painter: &egui::Painter, rect: Rect, n: &core::Node, label: &str, fill: Color32, ink: Color32, stroke: Stroke, zoom: f32) {
+    let c = rect.center();
+    let k = n.kind;
+    let font = FontId::proportional(12.0 * zoom);
+    if k.is_event() {
+        let r = rect.width() / 2.0;
+        let w = if k == Kind::EndEvent { stroke.width * 2.2 } else { stroke.width };
+        painter.circle(c, r, fill, Stroke::new(w, stroke.color));
+        if matches!(k, Kind::IntermediateThrowEvent | Kind::IntermediateCatchEvent) {
+            painter.circle_stroke(c, r - 3.0 * zoom, Stroke::new(1.0, stroke.color));
+        }
+    } else if k.is_gateway() {
+        let pts = vec![rect.center_top(), rect.right_center(), rect.center_bottom(), rect.left_center()];
+        painter.add(Shape::convex_polygon(pts, fill, stroke));
+        let s = 8.0 * zoom;
+        let mark = Stroke::new(3.0 * zoom, ink);
+        match k {
+            Kind::ExclusiveGateway => {
+                painter.line_segment([c - vec2(s, s), c + vec2(s, s)], mark);
+                painter.line_segment([c + vec2(s, -s), c + vec2(-s, s)], mark);
+            }
+            Kind::ParallelGateway => {
+                painter.line_segment([c - vec2(0.0, s * 1.3), c + vec2(0.0, s * 1.3)], mark);
+                painter.line_segment([c - vec2(s * 1.3, 0.0), c + vec2(s * 1.3, 0.0)], mark);
+            }
+            Kind::InclusiveGateway => {
+                painter.circle_stroke(c, s * 1.2, Stroke::new(2.5 * zoom, ink));
+            }
+            _ => {
+                painter.circle_stroke(c, s * 1.3, Stroke::new(1.0, ink));
+            }
+        }
+    } else {
+        let s = if k == Kind::CallActivity { Stroke::new(stroke.width * 2.0, stroke.color) } else { stroke };
+        painter.rect(rect, 10.0 * zoom, fill, s, StrokeKind::Inside);
+        if !k.marker().is_empty() {
+            painter.text(rect.min + vec2(6.0, 4.0) * zoom, Align2::LEFT_TOP, k.marker(), FontId::proportional(13.0 * zoom), ink);
+        }
+        if k == Kind::SubProcess {
+            painter.text(rect.center_bottom() - vec2(0.0, 4.0 * zoom), Align2::CENTER_BOTTOM, "➕", FontId::proportional(13.0 * zoom), ink);
+        }
+        let g = painter.layout(label.to_string(), font, ink, rect.width() - 12.0 * zoom);
+        painter.galley(c - g.size() / 2.0, g, ink);
+        return;
+    }
+    // Events and gateways carry their label underneath.
+    if !n.name.is_empty() {
+        let g = painter.layout(label.to_string(), font, ink, 140.0 * zoom);
+        painter.galley(pos2(c.x - g.size().x / 2.0, rect.bottom() + 4.0 * zoom), g, ink);
+    }
+}
+
+impl eframe::App for Editor {
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        self.draw(ui);
+    }
+}
+
+impl Editor {
+    fn draw(&mut self, ui: &mut egui::Ui) {
+        let ctx = ui.ctx().clone();
+
+        // Poll the file once a second for edits made by agents over MCP.
+        ctx.request_repaint_after(std::time::Duration::from_secs(1));
+        self.reload_if_changed();
+
+        // Keyboard shortcuts, unless a text field is being typed in.
+        let typing = ctx.egui_wants_keyboard_input();
+        let (save, open, undo, redo, del) = ctx.input_mut(|i| {
+            (
+                i.consume_key(Modifiers::COMMAND, Key::S),
+                i.consume_key(Modifiers::COMMAND, Key::O),
+                !typing && i.consume_key(Modifiers::COMMAND, Key::Z),
+                !typing && i.consume_key(Modifiers::COMMAND | Modifiers::SHIFT, Key::Z),
+                !typing && (i.key_pressed(Key::Delete) || i.key_pressed(Key::Backspace)),
+            )
+        });
+        if save {
+            self.save();
+        }
+        if open {
+            self.open_dialog();
+        }
+        if redo {
+            self.redo();
+        } else if undo {
+            self.undo();
+        }
+        if del {
+            self.delete_selection();
+        }
+
+        // Ask before closing with unsaved changes.
+        if ctx.input(|i| i.viewport().close_requested()) && !self.allow_close {
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            if self.may_discard() {
+                self.allow_close = true;
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            }
+        }
+
+        let name = self.path.as_ref().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "Sin guardar".into());
+        let title = format!("{}{name} — bpmn-craft", if self.dirty { "• " } else { "" });
+        if title != self.title {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
+            self.title = title;
+        }
+
+        // The canvas rect is known only after the side panels; last frame's is close enough
+        // for toolbar and palette placement.
+        let view = ctx.memory(|m| m.data.get_temp::<Rect>(Id::unique("view"))).unwrap_or(Rect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0)));
+        egui::Panel::top("toolbar").show(ui, |ui| self.toolbar(ui, view));
+        egui::Panel::left("palette").resizable(false).show(ui, |ui| self.palette(ui, view));
+        egui::Panel::right("properties").default_size(260.0).show(ui, |ui| self.properties(ui));
+        egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| {
+            ctx.memory_mut(|m| m.data.insert_temp(Id::unique("view"), ui.max_rect()));
+            self.canvas(ui);
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use egui_kittest::{Harness, kittest::Queryable};
+
+    fn editor() -> Editor {
+        let d = core::load(Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/compra.bpmn"))).unwrap();
+        Editor { doc: d, ..Editor::default() }
+    }
+
+    #[test]
+    fn select_on_canvas_then_add_connected_task_then_undo() {
+        let mut h = Harness::builder().with_size(vec2(1280.0, 800.0)).build_ui_state(|ui, e: &mut Editor| e.draw(ui), editor());
+        h.run_steps(3);
+        let before = h.state().doc.nodes.len();
+
+        h.get_by_label("Aprobar, Tarea de usuario").click();
+        h.run_steps(3);
+        assert!(h.state().sel == Sel::Node("a".into()));
+
+        h.get_by_label("📜 Tarea de script").click();
+        h.run_steps(3);
+        let d = &h.state().doc;
+        assert_eq!(d.nodes.len(), before + 1);
+        let added = d.nodes.last().unwrap();
+        assert_eq!(added.kind, Kind::ScriptTask);
+        assert!(d.flows.iter().any(|f| f.source == "a" && f.target == added.id));
+        assert!(h.state().dirty);
+
+        h.get_by_label("Deshacer").click();
+        h.run_steps(3);
+        assert_eq!(h.state().doc.nodes.len(), before);
+    }
+
+    #[test]
+    fn reloads_agent_edits_but_never_over_unsaved_work() {
+        let p = std::env::temp_dir().join(format!("bpmn-craft-reload-{}.bpmn", std::process::id()));
+        core::save(&p, &editor().doc).unwrap();
+        let mut e = Editor::default();
+        e.open(p.clone());
+        let n = e.doc.nodes.len();
+
+        // An agent adds a node through the same core API the MCP tools use.
+        let agent_edit = |name: &str| {
+            std::thread::sleep(std::time::Duration::from_millis(20)); // let the mtime move
+            let mut d = core::load(&p).unwrap();
+            d.add_node(Kind::Task, name, None, Some(("a", ""))).unwrap();
+            core::save(&p, &d).unwrap();
+        };
+        agent_edit("Del agente");
+        e.reload_if_changed();
+        assert_eq!(e.doc.nodes.len(), n + 1);
+
+        // With unsaved local changes the disk version waits, and the person is told.
+        e.snapshot();
+        e.doc.name = "Mío".into();
+        agent_edit("Otro");
+        e.reload_if_changed();
+        assert_eq!(e.doc.name, "Mío");
+        assert!(e.status.1);
+        let _ = std::fs::remove_file(&p);
+    }
+}

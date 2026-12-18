@@ -3,15 +3,15 @@
 ## Decisiones (2026-12-18)
 
 - **Núcleo en Rust y un solo registro de tools** (`crates/core/src/tools.rs`), compartido por la CLI y el MCP, igual que en storytold/craft-anything.
-- **GUI con Tauri 2 + bpmn-js** en lugar de egui: se reutiliza un editor BPMN maduro en vez de escribir uno. Esto se aparta de craft-anything, que no usa webview.
+- **GUI nativa en egui** (2026-12-18, reemplaza la primera versión con Tauri + bpmn-js): la licencia de bpmn.io agrega una condición sobre la marca de agua que no es OSI. Además, el editor edita el mismo `Diagram` que el MCP.
 - **BPMN 2.0 XML es el formato pivote.** Los demás formatos se convierten desde y hacia el modelo.
 - **Colaboración = git + MCP.** El editor recarga cuando un agente cambia el archivo. El tiempo real va en la fase 4.
 - **Licencia MIT OR Apache-2.0.**
 
 ## Fases
 
-1. ✅ Modelo, BPMN XML, layout, validación, CLI y MCP. Mermaid, Excalidraw, n8n y Bizagi (vía BPMN 2.0). Editor Tauri.
-2. Lanes, pools y subprocesos en el modelo, para que las tools editen archivos de Bizagi o Camunda en el lugar. Hoy se rechaza la edición para no perder datos.
+1. ✅ Modelo, BPMN XML, layout, validación, CLI y MCP. Mermaid, Excalidraw, n8n, Bizagi (vía BPMN 2.0) y SVG. Editor nativo egui.
+2. Lanes, pools y subprocesos en el modelo, para que las tools y el editor editen archivos de Bizagi o Camunda en el lugar. Hoy se rechaza guardar sobre ellos para no perder datos (sí se puede guardar como otro archivo). También: instaladores (.dmg, .msi, .deb) y mensajes de validación traducidos.
 3. **Lucidchart**: export a `.vsdx` (Lucid lo importa) o a su "Standard Import" (`.lucid`, JSON) vía API. **Miro**: REST API v2 (shapes y connectors), con token del usuario.
 4. Colaboración en tiempo real: CRDT (`yrs`) sobre WebSocket, con el mismo registro de tools.
 5. **Appian**: sus process models viajan en paquetes propietarios (zip + XML) y hay que estudiar el formato. Mientras tanto, la vía es BPMN 2.0.

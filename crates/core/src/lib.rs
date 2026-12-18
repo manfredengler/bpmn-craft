@@ -5,6 +5,7 @@ pub mod bpmn;
 pub mod excalidraw;
 pub mod mermaid;
 pub mod n8n;
+pub mod svg;
 pub mod tools;
 
 use anyhow::{Result, bail};
@@ -99,6 +100,20 @@ impl Kind {
         )
     }
 
+    /// The small symbol drawn in a task's corner, as BPMN modelers do.
+    pub fn marker(self) -> &'static str {
+        match self {
+            Kind::UserTask => "👤",
+            Kind::ServiceTask => "⚙",
+            Kind::ScriptTask => "📜",
+            Kind::ManualTask => "✋",
+            Kind::SendTask => "✉",
+            Kind::ReceiveTask => "📨",
+            Kind::BusinessRuleTask => "📋",
+            _ => "",
+        }
+    }
+
     /// Default shape size, as BPMN modelers draw it.
     pub fn size(self) -> (f64, f64) {
         if self.is_event() {
@@ -176,6 +191,78 @@ impl Diagram {
         let id = self.fresh_id("Flow");
         self.flows.push(Flow { id: id.clone(), source: source.into(), target: target.into(), name: name.into() });
         Ok(id)
+    }
+
+    /// Adds a node. With `after = (source, label)` it is connected from `source` and placed to
+    /// its right, below any branches `source` already has.
+    pub fn add_node(&mut self, kind: Kind, name: &str, id: Option<&str>, after: Option<(&str, &str)>) -> Result<String> {
+        let tag = kind.tag();
+        let id = id.map(String::from).unwrap_or_else(|| self.fresh_id(&(tag[..1].to_uppercase() + &tag[1..])));
+        if self.node(&id).is_some() || self.flows.iter().any(|f| f.id == id) {
+            bail!("id `{id}` already exists");
+        }
+        let mut n = Node { id: id.clone(), kind, name: name.into(), x: None, y: None };
+        if let Some((prev, _)) = after {
+            let pn = self.node(prev).ok_or_else(|| anyhow::anyhow!("no node `{prev}`"))?;
+            let (cx, cy) = pn.center();
+            let branches = self.flows.iter().filter(|f| f.source == prev).count() as f64;
+            n.x = Some(cx + pn.kind.size().0 / 2.0 + 60.0);
+            n.y = Some(cy - kind.size().1 / 2.0 + branches * 120.0);
+        }
+        self.nodes.push(n);
+        if let Some((prev, label)) = after {
+            self.add_flow(prev, &id, label)?;
+        }
+        Ok(id)
+    }
+
+    pub fn update_node(&mut self, id: &str, name: Option<&str>, kind: Option<Kind>) -> Result<()> {
+        let n = self.nodes.iter_mut().find(|n| n.id == id).ok_or_else(|| anyhow::anyhow!("no node `{id}`"))?;
+        if let Some(name) = name {
+            n.name = name.into();
+        }
+        if let Some(k) = kind {
+            n.kind = k;
+        }
+        Ok(())
+    }
+
+    /// Removes a node and every flow touching it.
+    pub fn remove_node(&mut self, id: &str) -> Result<()> {
+        let before = self.nodes.len();
+        self.nodes.retain(|n| n.id != id);
+        if self.nodes.len() == before {
+            bail!("no node `{id}`");
+        }
+        self.flows.retain(|f| f.source != id && f.target != id);
+        Ok(())
+    }
+
+    pub fn remove_flow(&mut self, id: &str) -> Result<()> {
+        let before = self.flows.len();
+        self.flows.retain(|f| f.id != id);
+        if self.flows.len() == before {
+            bail!("no flow `{id}`");
+        }
+        Ok(())
+    }
+
+    /// Waypoints of a flow: out of the source's right edge, into the target's left edge, with
+    /// an elbow when they sit on different rows. Every renderer draws flows with this.
+    pub fn route(&self, f: &Flow) -> Option<Vec<(f64, f64)>> {
+        let (s, t) = (self.node(&f.source)?, self.node(&f.target)?);
+        let ((sx, sy), (tx, ty)) = (s.center(), t.center());
+        let (sx, tx) = (sx + s.kind.size().0 / 2.0, tx - t.kind.size().0 / 2.0);
+        if (sy - ty).abs() < 1.0 && tx > sx {
+            return Some(vec![(sx, sy), (tx, ty)]);
+        }
+        if tx > sx + 20.0 {
+            let mid = (sx + tx) / 2.0;
+            return Some(vec![(sx, sy), (mid, sy), (mid, ty), (tx, ty)]);
+        }
+        // Backwards (a loop): go out right, around below both shapes, and in from the left.
+        let below = sy.max(ty) + s.kind.size().1.max(t.kind.size().1) / 2.0 + 30.0;
+        Some(vec![(sx, sy), (sx + 20.0, sy), (sx + 20.0, below), (tx - 20.0, below), (tx - 20.0, ty), (tx, ty)])
     }
 
     /// Places nodes that have no position: left-to-right layers by longest path from the
@@ -285,6 +372,7 @@ pub const FORMATS: &[(&str, &str)] = &[
     ("excalidraw", "Excalidraw scene"),
     ("n8n.json", "n8n workflow"),
     ("json", "bpmn-craft model (JSON)"),
+    ("svg", "SVG image (export only)"),
 ];
 
 fn format_of(path: &Path) -> Result<&'static str> {
@@ -303,6 +391,7 @@ pub fn parse(path: &Path, text: &str) -> Result<Diagram> {
         "mmd" => mermaid::parse(text)?,
         "excalidraw" => excalidraw::parse(text)?,
         "n8n.json" => n8n::parse(text)?,
+        "svg" => bail!("SVG is export-only"),
         _ => serde_json::from_str(text)?,
     };
     d.layout();
@@ -317,6 +406,7 @@ pub fn render(path: &Path, d: &Diagram) -> Result<String> {
         "mmd" => mermaid::write(&d),
         "excalidraw" => excalidraw::write(&d),
         "n8n.json" => n8n::write(&d),
+        "svg" => svg::write(&d),
         _ => serde_json::to_string_pretty(&d)?,
     })
 }
@@ -337,7 +427,7 @@ pub fn save(path: &Path, d: &Diagram) -> Result<()> {
 pub fn ensure_editable(d: &Diagram) -> Result<()> {
     if !d.unsupported.is_empty() {
         bail!(
-            "refusing to edit in place: the file has elements bpmn-craft does not model yet ({}); saving would drop them. Edit it in the desktop app, which keeps them, or convert it to a new file.",
+            "refusing to edit in place: the file has elements bpmn-craft does not model yet ({}); saving would drop them. Save or convert it to a new file instead.",
             d.unsupported.join(", ")
         );
     }
@@ -394,7 +484,7 @@ mod tests {
     #[test]
     fn every_format_round_trips_structure() {
         let d = sample();
-        for (ext, _) in FORMATS {
+        for (ext, _) in FORMATS.iter().filter(|f| f.0 != "svg") {
             let p = Path::new("x").with_extension(ext);
             let back = parse(&p, &render(&p, &d).unwrap()).unwrap();
             assert_eq!(back.nodes.len(), d.nodes.len(), "{ext}");

@@ -2,7 +2,7 @@
 //! The MCP server lists `specs()` and dispatches `call`; the CLI does the same by name.
 //! To add a tool: one entry in `specs()` and one arm in `call`.
 
-use crate::{Diagram, Kind, Node};
+use crate::{Diagram, Kind};
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
@@ -119,56 +119,24 @@ pub fn call(root: &Root, name: &str, a: &Value) -> Result<Value> {
             }
             edit(&p, |d| {
                 let k = kind(a)?.context("missing `kind`")?;
-                let id = s(a, "id").map(String::from).unwrap_or_else(|| d.fresh_id(&cap(k.tag())));
-                if d.node(&id).is_some() {
-                    bail!("id `{id}` already exists");
-                }
-                let mut n = Node { id: id.clone(), kind: k, name: s(a, "name").unwrap_or_default().into(), x: None, y: None };
-                if let Some(prev) = s(a, "after") {
-                    let pn = d.node(prev).with_context(|| format!("no node `{prev}`"))?;
-                    let (cx, cy) = pn.center();
-                    let h = k.size().1;
-                    let gap = d.flows.iter().filter(|f| f.source == prev).count() as f64;
-                    n.x = Some(cx + pn.kind.size().0 / 2.0 + 60.0);
-                    n.y = Some(cy - h / 2.0 + gap * 120.0);
-                }
-                d.nodes.push(n);
-                if let Some(prev) = s(a, "after") {
-                    d.add_flow(prev, &id, s(a, "label").unwrap_or_default())?;
-                }
-                Ok(json!({"id": id}))
+                let after = s(a, "after").map(|prev| (prev, s(a, "label").unwrap_or_default()));
+                Ok(json!({"id": d.add_node(k, s(a, "name").unwrap_or_default(), s(a, "id"), after)?}))
             })
         }
         "node_update" => edit(&path()?, |d| {
             let id = need(a, "id")?;
-            let k = kind(a)?;
-            let n = d.nodes.iter_mut().find(|n| n.id == id).with_context(|| format!("no node `{id}`"))?;
-            if let Some(name) = a["name"].as_str() {
-                n.name = name.into();
-            }
-            if let Some(k) = k {
-                n.kind = k;
-            }
+            d.update_node(id, a["name"].as_str(), kind(a)?)?;
             Ok(json!({"id": id}))
         }),
         "node_remove" => edit(&path()?, |d| {
             let id = need(a, "id")?;
-            let before = d.nodes.len();
-            d.nodes.retain(|n| n.id != id);
-            if d.nodes.len() == before {
-                bail!("no node `{id}`");
-            }
-            d.flows.retain(|f| f.source != id && f.target != id);
+            d.remove_node(id)?;
             Ok(json!({"removed": id}))
         }),
         "flow_add" => edit(&path()?, |d| Ok(json!({"id": d.add_flow(need(a, "source")?, need(a, "target")?, s(a, "name").unwrap_or_default())?}))),
         "flow_remove" => edit(&path()?, |d| {
             let id = need(a, "id")?;
-            let before = d.flows.len();
-            d.flows.retain(|f| f.id != id);
-            if d.flows.len() == before {
-                bail!("no flow `{id}`");
-            }
+            d.remove_flow(id)?;
             Ok(json!({"removed": id}))
         }),
         "diagram_layout" => edit(&path()?, |d| {
@@ -189,10 +157,7 @@ pub fn call(root: &Root, name: &str, a: &Value) -> Result<Value> {
     }
 }
 
-/// `userTask` → `UserTask`, for readable fresh ids.
-fn cap(tag: &str) -> String {
-    tag[..1].to_uppercase() + &tag[1..]
-}
+
 
 #[cfg(test)]
 mod tests {
