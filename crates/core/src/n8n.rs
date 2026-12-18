@@ -1,0 +1,172 @@
+//! n8n workflow JSON. A BPMN process becomes a runnable skeleton: the start event a manual
+//! trigger, exclusive/inclusive gateways `If` (2 ways) or `Switch` (more), everything else a
+//! `No Op` placeholder to swap for a real node. The BPMN kind and id ride in each node's
+//! `notes` (`bpmn:<kind>:<id>`), so a workflow exported here comes back unchanged.
+//!
+//! shortcut: parallel joins are plain No Op nodes, not `Merge`; flow labels are dropped. Upgrade
+//! when someone executes generated workflows with real parallel branches.
+
+use crate::{Diagram, Kind, Node};
+use anyhow::{Result, bail};
+use serde_json::{Map, Value, json};
+use std::collections::{HashMap, HashSet};
+
+fn node_type(k: Kind, outs: usize) -> (&'static str, f64, Value) {
+    match k {
+        Kind::StartEvent => ("n8n-nodes-base.manualTrigger", 1.0, json!({})),
+        Kind::ExclusiveGateway | Kind::InclusiveGateway if outs > 2 => (
+            "n8n-nodes-base.switch",
+            3.0,
+            json!({"mode": "expression", "numberOutputs": outs, "output": "={{ 0 }}"}),
+        ),
+        Kind::ExclusiveGateway | Kind::InclusiveGateway => ("n8n-nodes-base.if", 2.0, json!({})),
+        _ => ("n8n-nodes-base.noOp", 1.0, json!({})),
+    }
+}
+
+pub fn write(d: &Diagram) -> String {
+    // n8n links nodes by name, which must be unique and non-empty.
+    let mut used = HashSet::new();
+    let names: HashMap<&str, String> = d
+        .nodes
+        .iter()
+        .map(|n| {
+            let base = if n.name.is_empty() { n.id.clone() } else { n.name.clone() };
+            let mut name = base.clone();
+            let mut i = 2;
+            while !used.insert(name.clone()) {
+                name = format!("{base} {i}");
+                i += 1;
+            }
+            (n.id.as_str(), name)
+        })
+        .collect();
+    let mut nodes = Vec::new();
+    let mut conns = Map::new();
+    for n in &d.nodes {
+        let outs: Vec<_> = d.flows.iter().filter(|f| f.source == n.id && d.node(&f.target).is_some()).collect();
+        let (typ, ver, params) = node_type(n.kind, outs.len());
+        nodes.push(json!({
+            "parameters": params, "id": format!("bpmn-{}", n.id), "name": names[n.id.as_str()],
+            "type": typ, "typeVersion": ver, "position": [n.x.unwrap_or(0.0), n.y.unwrap_or(0.0)],
+            "notes": format!("bpmn:{}:{}", n.kind.tag(), n.id),
+        }));
+        if outs.is_empty() {
+            continue;
+        }
+        let branching = typ != "n8n-nodes-base.noOp" && typ != "n8n-nodes-base.manualTrigger";
+        let link = |t: &str| json!({"node": names[t], "type": "main", "index": 0});
+        let main: Vec<Value> = if branching {
+            outs.iter().map(|f| json!([link(&f.target)])).collect()
+        } else {
+            vec![Value::Array(outs.iter().map(|f| link(&f.target)).collect())]
+        };
+        conns.insert(names[n.id.as_str()].clone(), json!({"main": main}));
+    }
+    serde_json::to_string_pretty(&json!({
+        "name": if d.name.is_empty() { "BPMN process" } else { &d.name },
+        "nodes": nodes, "connections": conns, "settings": {"executionOrder": "v1"}, "pinData": {},
+    }))
+    .expect("serializable")
+}
+
+fn kind_of_foreign(typ: &str) -> Kind {
+    let t = typ.to_ascii_lowercase();
+    if t.contains("trigger") || t.ends_with(".webhook") || t.ends_with(".start") {
+        Kind::StartEvent
+    } else if t.ends_with(".if") || t.ends_with(".switch") || t.ends_with(".filter") {
+        Kind::ExclusiveGateway
+    } else if t.ends_with(".merge") {
+        Kind::ParallelGateway
+    } else if t.ends_with(".code") || t.ends_with(".function") || t.ends_with(".functionitem") {
+        Kind::ScriptTask
+    } else if t.ends_with(".wait") || t.ends_with(".form") {
+        Kind::UserTask
+    } else if t.ends_with(".noop") {
+        Kind::Task
+    } else {
+        Kind::ServiceTask
+    }
+}
+
+pub fn parse(text: &str) -> Result<Diagram> {
+    let v: Value = serde_json::from_str(text)?;
+    let Some(list) = v["nodes"].as_array() else { bail!("not an n8n workflow: no `nodes`") };
+    let mut d = Diagram { name: v["name"].as_str().unwrap_or_default().into(), ..Default::default() };
+    let mut id_of: HashMap<String, String> = HashMap::new();
+    let mut foreign = false;
+    for (i, n) in list.iter().enumerate() {
+        let name = n["name"].as_str().unwrap_or_default().to_string();
+        let typ = n["type"].as_str().unwrap_or_default();
+        if typ == "n8n-nodes-base.stickyNote" {
+            continue;
+        }
+        let tagged = n["notes"].as_str().and_then(|s| s.strip_prefix("bpmn:")).and_then(|s| s.split_once(':')).and_then(|(k, id)| Some((Kind::from_tag(k)?, id.to_string())));
+        let (kind, id) = tagged.unwrap_or_else(|| {
+            foreign = true;
+            (kind_of_foreign(typ), format!("Node_{}", i + 1))
+        });
+        let pos = |j: usize| n["position"][j].as_f64();
+        id_of.insert(name.clone(), id.clone());
+        d.nodes.push(Node { id, kind, name, x: pos(0), y: pos(1) });
+    }
+    let Some(conns) = v["connections"].as_object() else { return Ok(d) };
+    for (from, c) in conns {
+        let Some(src) = id_of.get(from).cloned() else { continue };
+        for (out_idx, output) in c["main"].as_array().into_iter().flatten().enumerate() {
+            for link in output.as_array().into_iter().flatten() {
+                let Some(dst) = link["node"].as_str().and_then(|t| id_of.get(t)) else { continue };
+                // An `If` node's first output is its true branch.
+                let gw = d.node(&src).is_some_and(|n| n.kind.is_gateway()) && foreign;
+                let label = match (gw, out_idx) {
+                    (true, 0) => "true",
+                    (true, 1) => "false",
+                    _ => "",
+                };
+                d.add_flow(&src, &dst.clone(), label)?;
+            }
+        }
+    }
+    // n8n has no end nodes: give a foreign workflow one end event its last steps flow into.
+    if foreign {
+        let sinks: Vec<String> = d.nodes.iter().filter(|n| !d.flows.iter().any(|f| f.source == n.id)).map(|n| n.id.clone()).collect();
+        if !sinks.is_empty() {
+            let id = d.fresh_id("EndEvent");
+            d.nodes.push(Node { id: id.clone(), kind: Kind::EndEvent, name: "End".into(), x: None, y: None });
+            for s in sinks {
+                d.add_flow(&s, &id, "")?;
+            }
+        }
+    }
+    Ok(d)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn foreign_workflow_gets_start_branches_and_end() {
+        let wf = r#"{"name":"Leads","nodes":[
+          {"name":"Webhook","type":"n8n-nodes-base.webhook","position":[0,0]},
+          {"name":"Good lead?","type":"n8n-nodes-base.if","position":[200,0]},
+          {"name":"Add to CRM","type":"n8n-nodes-base.hubspot","position":[400,-100]},
+          {"name":"Ignore","type":"n8n-nodes-base.noOp","position":[400,100]}],
+          "connections":{"Webhook":{"main":[[{"node":"Good lead?","type":"main","index":0}]]},
+                         "Good lead?":{"main":[[{"node":"Add to CRM","type":"main","index":0}],[{"node":"Ignore","type":"main","index":0}]]}}}"#;
+        let d = parse(wf).unwrap();
+        assert!(d.validate().is_empty(), "{:?}", d.validate());
+        assert!(d.flows.iter().any(|f| f.name == "false"));
+    }
+
+    #[test]
+    fn wide_gateway_becomes_switch_with_one_output_per_branch() {
+        let mut d = crate::tests::sample();
+        let gw = "gw";
+        d.nodes.push(Node { id: "third".into(), kind: Kind::Task, name: "Third".into(), x: None, y: None });
+        d.add_flow(gw, "third", "").unwrap();
+        let v: Value = serde_json::from_str(&write(&d)).unwrap();
+        let sw = v["nodes"].as_array().unwrap().iter().find(|n| n["type"] == "n8n-nodes-base.switch").unwrap();
+        assert_eq!(v["connections"][sw["name"].as_str().unwrap()]["main"].as_array().unwrap().len(), 3);
+    }
+}

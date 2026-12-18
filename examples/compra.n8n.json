@@ -1,0 +1,145 @@
+{
+  "connections": {
+    "Aprobar": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "¿Aprobada?",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Comprar": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Fin",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Rechazar": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Fin",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Solicitud": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Aprobar",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "¿Aprobada?": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Comprar",
+            "type": "main"
+          }
+        ],
+        [
+          {
+            "index": 0,
+            "node": "Rechazar",
+            "type": "main"
+          }
+        ]
+      ]
+    }
+  },
+  "name": "Compra",
+  "nodes": [
+    {
+      "id": "bpmn-s",
+      "name": "Solicitud",
+      "notes": "bpmn:startEvent:s",
+      "parameters": {},
+      "position": [
+        132.0,
+        122.0
+      ],
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1.0
+    },
+    {
+      "id": "bpmn-a",
+      "name": "Aprobar",
+      "notes": "bpmn:userTask:a",
+      "parameters": {},
+      "position": [
+        250.0,
+        100.0
+      ],
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1.0
+    },
+    {
+      "id": "bpmn-g",
+      "name": "¿Aprobada?",
+      "notes": "bpmn:exclusiveGateway:g",
+      "parameters": {},
+      "position": [
+        425.0,
+        115.0
+      ],
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.0
+    },
+    {
+      "id": "bpmn-c",
+      "name": "Comprar",
+      "notes": "bpmn:serviceTask:c",
+      "parameters": {},
+      "position": [
+        550.0,
+        100.0
+      ],
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1.0
+    },
+    {
+      "id": "bpmn-r",
+      "name": "Rechazar",
+      "notes": "bpmn:task:r",
+      "parameters": {},
+      "position": [
+        550.0,
+        220.0
+      ],
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1.0
+    },
+    {
+      "id": "bpmn-e",
+      "name": "Fin",
+      "notes": "bpmn:endEvent:e",
+      "parameters": {},
+      "position": [
+        732.0,
+        122.0
+      ],
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1.0
+    }
+  ],
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

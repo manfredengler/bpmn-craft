@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>bpmn-craft</title>
+  </head>
+  <body>
+    <header role="toolbar" aria-label="Archivo">
+      <strong>bpmn-craft</strong>
+      <button id="new">Nuevo</button>
+      <button id="open">Abrir…</button>
+      <button id="save">Guardar</button>
+      <button id="export">Exportar como…</button>
+      <span id="file" aria-live="polite"></span>
+      <span id="status" role="status" aria-live="polite"></span>
+    </header>
+    <main id="canvas" aria-label="Lienzo BPMN"></main>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

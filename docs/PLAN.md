@@ -1,0 +1,24 @@
+# Plan
+
+## Decisiones (2026-12-18)
+
+- **Núcleo en Rust y un solo registro de tools** (`crates/core/src/tools.rs`), compartido por la CLI y el MCP, igual que en storytold/craft-anything.
+- **GUI con Tauri 2 + bpmn-js** en lugar de egui: se reutiliza un editor BPMN maduro en vez de escribir uno. Esto se aparta de craft-anything, que no usa webview.
+- **BPMN 2.0 XML es el formato pivote.** Los demás formatos se convierten desde y hacia el modelo.
+- **Colaboración = git + MCP.** El editor recarga cuando un agente cambia el archivo. El tiempo real va en la fase 4.
+- **Licencia MIT OR Apache-2.0.**
+
+## Fases
+
+1. ✅ Modelo, BPMN XML, layout, validación, CLI y MCP. Mermaid, Excalidraw, n8n y Bizagi (vía BPMN 2.0). Editor Tauri.
+2. Lanes, pools y subprocesos en el modelo, para que las tools editen archivos de Bizagi o Camunda en el lugar. Hoy se rechaza la edición para no perder datos.
+3. **Lucidchart**: export a `.vsdx` (Lucid lo importa) o a su "Standard Import" (`.lucid`, JSON) vía API. **Miro**: REST API v2 (shapes y connectors), con token del usuario.
+4. Colaboración en tiempo real: CRDT (`yrs`) sobre WebSocket, con el mismo registro de tools.
+5. **Appian**: sus process models viajan en paquetes propietarios (zip + XML) y hay que estudiar el formato. Mientras tanto, la vía es BPMN 2.0.
+6. Plugins: servidores MCP externos que agregan formatos o tools sin recompilar.
+
+## n8n y similares
+
+- **n8n** (hecho): una tarea pasa a `No Op` (para reemplazar por el nodo real), un gateway exclusivo o inclusivo a `If`/`Switch`, y un evento de inicio a trigger. Los workflows de n8n importados reciben un evento de fin y etiquetas `true`/`false`.
+- **Pierde:** eventos intermedios con semántica (timers, mensajes), compensación, subprocesos y joins paralelos (hoy son `No Op`, no `Merge`).
+- **Siguientes candidatos:** Node-RED, Activepieces y Windmill tienen JSON abierto y se mapean igual. Para *ejecutar* el BPMN sin convertirlo están Flowable y Operaton, ambos open source.

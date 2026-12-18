@@ -1,0 +1,10 @@
+[package]
+name = "bpmn-craft"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+bpmn-craft-core.workspace = true
+anyhow.workspace = true
+serde_json.workspace = true

@@ -1,0 +1,20 @@
+flowchart LR
+%% title: Compra
+  s(("Solicitud"))
+  %% bpmn: s startEvent
+  a["Aprobar"]
+  %% bpmn: a userTask
+  g{"¿Aprobada?"}
+  %% bpmn: g exclusiveGateway
+  c["Comprar"]
+  %% bpmn: c serviceTask
+  r["Rechazar"]
+  %% bpmn: r task
+  e((("Fin")))
+  %% bpmn: e endEvent
+  s --> a
+  a --> g
+  g -->|"sí"| c
+  g -->|"no"| r
+  c --> e
+  r --> e
