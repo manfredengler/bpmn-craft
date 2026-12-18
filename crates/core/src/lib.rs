@@ -35,10 +35,17 @@ pub enum Kind {
     ParallelGateway,
     InclusiveGateway,
     EventBasedGateway,
+    /// Artifacts: not part of the sequence flow, linked by associations.
+    // Same names as `tag()` (the tools list those), short forms accepted too.
+    #[serde(rename = "dataObjectReference", alias = "dataObject")]
+    DataObject,
+    #[serde(rename = "dataStoreReference", alias = "dataStore")]
+    DataStore,
+    TextAnnotation,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 18] = [
+    pub const ALL: [Kind; 21] = [
         Kind::StartEvent,
         Kind::EndEvent,
         Kind::IntermediateThrowEvent,
@@ -57,6 +64,9 @@ impl Kind {
         Kind::ParallelGateway,
         Kind::InclusiveGateway,
         Kind::EventBasedGateway,
+        Kind::DataObject,
+        Kind::DataStore,
+        Kind::TextAnnotation,
     ];
 
     /// The BPMN 2.0 element name, e.g. `userTask`.
@@ -80,6 +90,9 @@ impl Kind {
             Kind::ParallelGateway => "parallelGateway",
             Kind::InclusiveGateway => "inclusiveGateway",
             Kind::EventBasedGateway => "eventBasedGateway",
+            Kind::DataObject => "dataObjectReference",
+            Kind::DataStore => "dataStoreReference",
+            Kind::TextAnnotation => "textAnnotation",
         }
     }
 
@@ -93,6 +106,11 @@ impl Kind {
 
     pub fn is_gateway(self) -> bool {
         matches!(self, Kind::ExclusiveGateway | Kind::ParallelGateway | Kind::InclusiveGateway | Kind::EventBasedGateway)
+    }
+
+    /// Data objects, data stores and text annotations: outside the sequence flow.
+    pub fn is_artifact(self) -> bool {
+        matches!(self, Kind::DataObject | Kind::DataStore | Kind::TextAnnotation)
     }
 
     /// The small symbol drawn in a task's corner, as BPMN modelers do.
@@ -115,6 +133,12 @@ impl Kind {
             (36.0, 36.0)
         } else if self.is_gateway() {
             (50.0, 50.0)
+        } else if self == Kind::DataObject {
+            (36.0, 50.0)
+        } else if self == Kind::DataStore {
+            (50.0, 50.0)
+        } else if self == Kind::TextAnnotation {
+            (100.0, 40.0)
         } else {
             (100.0, 80.0)
         }
@@ -181,6 +205,47 @@ impl Trigger {
     }
 }
 
+/// Which BPMN element holds a timer's expression.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TimeKind {
+    /// A moment, e.g. `2026-12-31T09:00:00Z`.
+    Date,
+    /// A wait, e.g. `PT15M`.
+    Duration,
+    /// A repetition, e.g. `R3/PT1H` or a cron line.
+    Cycle,
+}
+
+impl TimeKind {
+    pub const ALL: [TimeKind; 3] = [TimeKind::Duration, TimeKind::Date, TimeKind::Cycle];
+
+    /// The BPMN element, e.g. `timeDuration`.
+    pub fn tag(self) -> &'static str {
+        match self {
+            TimeKind::Date => "timeDate",
+            TimeKind::Duration => "timeDuration",
+            TimeKind::Cycle => "timeCycle",
+        }
+    }
+
+    pub fn from_tag(tag: &str) -> Option<TimeKind> {
+        TimeKind::ALL.into_iter().find(|k| k.tag() == tag || k.tag()[4..].eq_ignore_ascii_case(tag))
+    }
+
+    /// Best guess from ISO 8601: `P…` is a duration, `R…` or a cron line a cycle, else a date.
+    pub fn guess(expr: &str) -> TimeKind {
+        let e = expr.trim();
+        if e.starts_with('P') {
+            TimeKind::Duration
+        } else if e.starts_with('R') || e.contains(' ') {
+            TimeKind::Cycle
+        } else {
+            TimeKind::Date
+        }
+    }
+}
+
 /// Language of user-facing messages (validation). Spanish by default.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Lang {
@@ -214,15 +279,38 @@ pub struct Node {
     /// Events only: timer, message… (`Trigger::fits` says which go on which event).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub event: Option<Trigger>,
+    /// A timer's time (`PT15M`) or a conditional event's condition. Empty: none given.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub expr: String,
+    /// For a timer, which element `expr` goes in; `None` guesses from the text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub time: Option<TimeKind>,
 }
 
 impl Node {
     pub fn new(id: impl Into<String>, kind: Kind, name: impl Into<String>) -> Self {
-        Node { id: id.into(), kind, name: name.into(), x: None, y: None, pool: None, lane: None, parent: None, event: None }
+        Node {
+            id: id.into(),
+            kind,
+            name: name.into(),
+            x: None,
+            y: None,
+            pool: None,
+            lane: None,
+            parent: None,
+            event: None,
+            expr: String::new(),
+            time: None,
+        }
+    }
+
+    /// The element a timer expression is written in.
+    pub fn time_kind(&self) -> TimeKind {
+        self.time.unwrap_or_else(|| TimeKind::guess(&self.expr))
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Flow {
     pub id: String,
     pub source: String,
@@ -233,6 +321,19 @@ pub struct Flow {
     /// nodes or pools.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub message: bool,
+    /// A dotted link to or from a data object, data store or text annotation.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub association: bool,
+    /// A sequence flow's condition expression, e.g. `${amount > 1000}`.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub condition: String,
+}
+
+impl Flow {
+    /// A sequence flow: neither a message flow nor an association.
+    pub fn is_sequence(&self) -> bool {
+        !self.message && !self.association
+    }
 }
 
 /// A participant: one process, drawn as a horizontal pool.
@@ -243,12 +344,15 @@ pub struct Pool {
     pub name: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Lane {
     pub id: String,
     #[serde(default)]
     pub name: String,
     pub pool: String,
+    /// The lane this one is nested in (BPMN `childLaneSet`). Only lanes without sublanes hold nodes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -305,16 +409,54 @@ impl Diagram {
         self.connect(source, target, name, false)
     }
 
-    /// Connects two ends. Message flows may also start or end at a pool.
+    /// Connects two ends. Message flows may also start or end at a pool. A link to or from a
+    /// data object, data store or annotation is always an association.
     pub fn connect(&mut self, source: &str, target: &str, name: &str, message: bool) -> Result<String> {
         for end in [source, target] {
             if self.node(end).is_none() && !(message && self.pool(end).is_some()) {
                 bail!("no node with id `{end}`");
             }
         }
-        let id = self.fresh_id(if message { "MessageFlow" } else { "Flow" });
-        self.flows.push(Flow { id: id.clone(), source: source.into(), target: target.into(), name: name.into(), message });
+        let association = [source, target].iter().any(|e| self.node(e).is_some_and(|n| n.kind.is_artifact()));
+        let message = message && !association;
+        let id = self.fresh_id(if association {
+            "Association"
+        } else if message {
+            "MessageFlow"
+        } else {
+            "Flow"
+        });
+        self.flows.push(Flow {
+            id: id.clone(),
+            source: source.into(),
+            target: target.into(),
+            name: name.into(),
+            message,
+            association,
+            ..Default::default()
+        });
         Ok(id)
+    }
+
+    /// Sets a sequence flow's condition (empty clears it).
+    pub fn set_condition(&mut self, id: &str, condition: &str) -> Result<()> {
+        let f = self.flows.iter_mut().find(|f| f.id == id).ok_or_else(|| missing("flow", id))?;
+        if !f.is_sequence() && !condition.is_empty() {
+            bail!("only sequence flows have conditions");
+        }
+        f.condition = condition.into();
+        Ok(())
+    }
+
+    /// Sets a timer's time or a conditional event's condition (empty clears it).
+    pub fn set_expr(&mut self, id: &str, expr: &str, time: Option<TimeKind>) -> Result<()> {
+        let n = self.node_mut(id)?;
+        if !expr.is_empty() && !matches!(n.event, Some(Trigger::Timer | Trigger::Conditional)) {
+            bail!("only timer and conditional events take an expression; set the event trigger first");
+        }
+        n.expr = expr.into();
+        n.time = if n.event == Some(Trigger::Timer) { time } else { None };
+        Ok(())
     }
 
     /// Adds a node. With `after = (source, label)` it is connected from `source`, placed to
@@ -330,9 +472,17 @@ impl Diagram {
         if let Some((prev, _)) = after {
             let pn = self.node(prev).ok_or_else(|| missing("node", prev))?;
             let r = self.rect(pn);
-            let branches = self.flows.iter().filter(|f| f.source == prev && !f.message).count() as f64;
-            n.x = Some(r.right() + 60.0);
-            n.y = Some(r.center().1 - kind.size().1 / 2.0 + branches * 120.0);
+            let (w, h) = kind.size();
+            if kind.is_artifact() {
+                // Data and notes sit just above what they belong to, side by side.
+                let linked = self.flows.iter().filter(|f| f.association && (f.source == prev || f.target == prev)).count() as f64;
+                n.x = Some(r.center().0 - w / 2.0 + linked * (w + 20.0));
+                n.y = Some(r.y - h - 40.0);
+            } else {
+                let branches = self.flows.iter().filter(|f| f.source == prev && f.is_sequence()).count() as f64;
+                n.x = Some(r.right() + 60.0);
+                n.y = Some(r.center().1 - h / 2.0 + branches * 120.0);
+            }
             (n.pool, n.lane, n.parent) = (pn.pool.clone(), pn.lane.clone(), pn.parent.clone());
         } else if let Some(p) = self.pools.first() {
             // With pools, every node lives in one: default to the first pool and lane.
@@ -348,13 +498,20 @@ impl Diagram {
 
     pub fn update_node(&mut self, id: &str, name: Option<&str>, kind: Option<Kind>) -> Result<()> {
         let has_children = self.is_expanded(id);
+        let linked = self.flows.iter().any(|f| f.source == id || f.target == id);
         let n = self.node_mut(id)?;
         if let Some(k) = kind {
             if has_children && k != Kind::SubProcess {
                 bail!("`{id}` has nodes inside; move or remove them before changing its type");
             }
+            if linked && k.is_artifact() != n.kind.is_artifact() {
+                bail!("`{id}` is connected: a flow element cannot become a data object or annotation, or back");
+            }
             n.kind = k;
             n.event = n.event.filter(|t| t.fits(k));
+            if n.event.is_none() {
+                (n.expr, n.time) = (String::new(), None);
+            }
         }
         if let Some(name) = name {
             n.name = name.into();
@@ -369,6 +526,9 @@ impl Diagram {
             && !t.fits(n.kind)
         {
             bail!("a {} cannot have a `{}` trigger", n.kind.tag(), t.tag());
+        }
+        if n.event != event {
+            (n.expr, n.time) = (String::new(), None);
         }
         n.event = event;
         Ok(())
@@ -395,7 +555,12 @@ impl Diagram {
         self.node(id).ok_or_else(|| missing("node", id))?;
         let (pool, lane, parent) = match container {
             None => (None, None, None),
-            Some(c) if self.lane(c).is_some() => (self.lane(c).map(|l| l.pool.clone()), Some(c.to_string()), None),
+            Some(c) if self.lane(c).is_some() => {
+                if self.sublanes(c).next().is_some() {
+                    bail!("lane `{c}` has sublanes: put `{id}` in one of them");
+                }
+                (self.lane(c).map(|l| l.pool.clone()), Some(c.to_string()), None)
+            }
             Some(c) if self.pool(c).is_some() => {
                 if self.lanes.iter().any(|l| l.pool == c) {
                     bail!("pool `{c}` has lanes: put `{id}` in one of them");
@@ -453,7 +618,7 @@ impl Diagram {
         let first = !self.lanes.iter().any(|l| l.pool == pool);
         // Keep a pool's lanes together, in order.
         let at = self.lanes.iter().rposition(|l| l.pool == pool).map_or(self.lanes.len(), |i| i + 1);
-        self.lanes.insert(at, Lane { id: id.clone(), name: name.into(), pool: pool.clone() });
+        self.lanes.insert(at, Lane { id: id.clone(), name: name.into(), pool: pool.clone(), parent: None });
         if first {
             for n in self.nodes.iter_mut().filter(|n| n.parent.is_none() && n.pool.as_deref() == Some(&pool)) {
                 n.lane = Some(id.clone());
@@ -462,12 +627,56 @@ impl Diagram {
         Ok(id)
     }
 
-    /// Removes a pool or lane. Its nodes stay: a removed lane's go to the pool's first
-    /// remaining lane; a removed pool's leave every pool, and its lanes go with it.
+    /// Lanes nested directly in `lane`.
+    pub fn sublanes<'a>(&'a self, lane: &'a str) -> impl Iterator<Item = &'a Lane> + 'a {
+        self.lanes.iter().filter(move |l| l.parent.as_deref() == Some(lane))
+    }
+
+    /// A pool's lanes top to bottom, each after its parent, with its nesting depth (1 = top level).
+    pub fn lane_tree(&self, pool: &str) -> Vec<(&Lane, usize)> {
+        fn walk<'a>(d: &'a Diagram, pool: &str, parent: Option<&str>, depth: usize, out: &mut Vec<(&'a Lane, usize)>) {
+            for l in d.lanes.iter().filter(|l| l.pool == pool && l.parent.as_deref() == parent) {
+                out.push((l, depth));
+                if depth < 16 {
+                    walk(d, pool, Some(&l.id), depth + 1, out);
+                }
+            }
+        }
+        let mut out = Vec::new();
+        walk(self, pool, None, 1, &mut out);
+        out
+    }
+
+    /// The lanes of a pool that hold nodes (those without sublanes), top to bottom.
+    pub fn leaf_lanes(&self, pool: &str) -> Vec<&Lane> {
+        self.lane_tree(pool).into_iter().map(|(l, _)| l).filter(|l| self.sublanes(&l.id).next().is_none()).collect()
+    }
+
+    /// Nests a new lane in `parent`. The first sublane takes in the parent's nodes.
+    pub fn add_sublane(&mut self, name: &str, parent: &str) -> Result<String> {
+        let p = self.lane(parent).ok_or_else(|| missing("lane", parent))?.clone();
+        let id = self.fresh_id("Lane");
+        let first = self.sublanes(parent).next().is_none();
+        let at = self.lanes.iter().rposition(|l| l.pool == p.pool).map_or(self.lanes.len(), |i| i + 1);
+        self.lanes.insert(at, Lane { id: id.clone(), name: name.into(), pool: p.pool.clone(), parent: Some(parent.into()) });
+        if first {
+            for n in self.nodes.iter_mut().filter(|n| n.lane.as_deref() == Some(parent)) {
+                n.lane = Some(id.clone());
+            }
+        }
+        Ok(id)
+    }
+
+    /// Removes a pool or lane. Its nodes stay: a removed lane's sublanes move up a level and its
+    /// nodes go to the pool's first remaining lane; a removed pool's leave every pool, and its
+    /// lanes go with it.
     pub fn remove_container(&mut self, id: &str) -> Result<()> {
         if let Some(l) = self.lane(id).cloned() {
             self.lanes.retain(|x| x.id != id);
-            let next = self.lanes.iter().find(|x| x.pool == l.pool).map(|x| x.id.clone());
+            for x in self.lanes.iter_mut().filter(|x| x.parent.as_deref() == Some(id)) {
+                x.parent = l.parent.clone();
+            }
+            let next = self.leaf_lanes(&l.pool).first().map(|x| x.id.clone());
             for n in self.nodes.iter_mut().filter(|n| n.lane.as_deref() == Some(id)) {
                 n.lane = next.clone();
                 n.pool = Some(l.pool.clone());
@@ -528,6 +737,124 @@ impl Diagram {
         }
     }
 
+    /// The nodes `ids` (with everything inside them) and the flows among them, as a diagram
+    /// to paste elsewhere. Pools and lanes stay behind; nodes keep their ids for now.
+    pub fn copy_of(&self, ids: &[String]) -> Diagram {
+        let mut keep: Vec<String> = Vec::new();
+        let mut todo: Vec<String> = ids.to_vec();
+        while let Some(id) = todo.pop() {
+            if keep.contains(&id) || self.node(&id).is_none() {
+                continue;
+            }
+            todo.extend(self.children(&id).map(|n| n.id.clone()));
+            keep.push(id);
+        }
+        let nodes: Vec<Node> = self.nodes.iter().filter(|n| keep.contains(&n.id)).cloned().collect();
+        let flows = self.flows.iter().filter(|f| keep.contains(&f.source) && keep.contains(&f.target)).cloned().collect();
+        Diagram { nodes, flows, ..Default::default() }
+    }
+
+    /// Adds a copy of `clip` moved by (dx, dy), with fresh ids. Copied nodes stay in their lane,
+    /// pool or subprocess when this diagram has it. Returns the new top-level ids.
+    pub fn paste(&mut self, clip: &Diagram, dx: f64, dy: f64) -> Vec<String> {
+        let mut ids: std::collections::HashMap<String, String> = std::collections::HashMap::new();
+        for n in &clip.nodes {
+            let tag = n.kind.tag();
+            let fresh = self.fresh_id(&(tag[..1].to_uppercase() + &tag[1..]));
+            // Reserve it before the next fresh_id call.
+            self.nodes.push(Node::new(fresh.clone(), n.kind, ""));
+            ids.insert(n.id.clone(), fresh);
+        }
+        self.nodes.truncate(self.nodes.len() - clip.nodes.len());
+        let mut top = Vec::new();
+        for n in &clip.nodes {
+            let mut m = n.clone();
+            m.id = ids[&n.id].clone();
+            m.parent = match &n.parent {
+                Some(p) if ids.contains_key(p) => Some(ids[p].clone()),
+                Some(p) if self.node(p).is_some_and(|p| p.kind == Kind::SubProcess) => Some(p.clone()),
+                _ => None,
+            };
+            if m.parent.is_none() {
+                top.push(m.id.clone());
+            }
+            m.lane = m.lane.filter(|l| self.lane(l).is_some() && m.parent.is_none());
+            m.pool = m.pool.filter(|p| self.pool(p).is_some() && m.parent.is_none());
+            if m.parent.is_none() && m.lane.is_none() && m.pool.is_none() && !self.pools.is_empty() {
+                // With pools every node lives in one: the first leaf lane, or the first pool.
+                let p = self.pools[0].id.clone();
+                m.lane = self.leaf_lanes(&p).first().map(|l| l.id.clone());
+                m.pool = Some(p);
+            }
+            (m.x, m.y) = (m.x.map(|x| x + dx), m.y.map(|y| y + dy));
+            self.nodes.push(m);
+        }
+        for f in &clip.flows {
+            let mut g = f.clone();
+            (g.source, g.target) = (ids[&f.source].clone(), ids[&f.target].clone());
+            g.id = self.fresh_id(if g.association {
+                "Association"
+            } else if g.message {
+                "MessageFlow"
+            } else {
+                "Flow"
+            });
+            self.flows.push(g);
+        }
+        top
+    }
+
+    /// Lines up nodes by their drawn boxes, or spaces them evenly (three or more).
+    pub fn align(&mut self, ids: &[String], how: Align) {
+        let rects: Vec<(String, Rect)> = ids.iter().filter_map(|id| self.node(id).map(|n| (id.clone(), self.rect(n)))).collect();
+        if rects.len() < 2 {
+            return;
+        }
+        let min = |f: fn(&Rect) -> f64| rects.iter().map(|(_, r)| f(r)).fold(f64::MAX, f64::min);
+        let max = |f: fn(&Rect) -> f64| rects.iter().map(|(_, r)| f(r)).fold(f64::MIN, f64::max);
+        let mut moves: Vec<(String, f64, f64)> = Vec::new();
+        match how {
+            Align::Left => {
+                let x = min(|r| r.x);
+                moves.extend(rects.iter().map(|(id, r)| (id.clone(), x - r.x, 0.0)));
+            }
+            Align::Top => {
+                let y = min(|r| r.y);
+                moves.extend(rects.iter().map(|(id, r)| (id.clone(), 0.0, y - r.y)));
+            }
+            Align::Row => {
+                // Same centre line as the first one picked: the others join its row.
+                let cy = rects[0].1.center().1;
+                moves.extend(rects.iter().map(|(id, r)| (id.clone(), 0.0, cy - r.center().1)));
+            }
+            Align::Column => {
+                let cx = rects[0].1.center().0;
+                moves.extend(rects.iter().map(|(id, r)| (id.clone(), cx - r.center().0, 0.0)));
+            }
+            Align::SpreadX | Align::SpreadY => {
+                let horizontal = how == Align::SpreadX;
+                let mut sorted = rects.clone();
+                sorted.sort_by(|a, b| {
+                    let k = |r: &Rect| if horizontal { r.x } else { r.y };
+                    k(&a.1).total_cmp(&k(&b.1))
+                });
+                let size = |r: &Rect| if horizontal { r.w } else { r.h };
+                let start = if horizontal { min(|r| r.x) } else { min(|r| r.y) };
+                let end = if horizontal { max(|r| r.right()) } else { max(|r| r.bottom()) };
+                let gap = (end - start - sorted.iter().map(|(_, r)| size(r)).sum::<f64>()) / (sorted.len() - 1) as f64;
+                let mut at = start;
+                for (id, r) in &sorted {
+                    let d = at - if horizontal { r.x } else { r.y };
+                    moves.push((id.clone(), if horizontal { d } else { 0.0 }, if horizontal { 0.0 } else { d }));
+                    at += size(r) + gap;
+                }
+            }
+        }
+        for (id, dx, dy) in moves {
+            self.translate(&id, dx, dy);
+        }
+    }
+
     /// Structural problems a modeler would flag. Empty means clean.
     /// Structural problems, in Spanish. See `validate_in` for other languages.
     pub fn validate(&self) -> Vec<String> {
@@ -556,7 +883,21 @@ impl Diagram {
                     format!("lane `{}` is in missing pool `{}`", l.id, l.pool),
                 );
             }
+            if let Some(p) = &l.parent
+                && self.lane(p).is_none_or(|p| p.pool != l.pool)
+            {
+                say(
+                    format!("el carril `{}` está dentro de `{p}`, que no es un carril de su pool", l.id),
+                    format!("lane `{}` is inside `{p}`, which is not a lane of its pool", l.id),
+                );
+            }
         }
+        self.flow_issues(&mut say);
+        self.node_issues(&mut say);
+        issues
+    }
+
+    fn flow_issues(&self, say: &mut impl FnMut(String, String)) {
         for f in &self.flows {
             let ends: Vec<Option<&Node>> = [&f.source, &f.target].iter().map(|e| self.node(e)).collect();
             for (end, n) in [&f.source, &f.target].iter().zip(&ends) {
@@ -568,7 +909,14 @@ impl Diagram {
                 }
             }
             let pool = |e: &str| -> Option<String> { self.node(e).map_or(Some(e), |n| self.pool_of(n)).map(String::from) };
-            if f.message {
+            if f.association {
+                if !ends.iter().flatten().any(|n| n.kind.is_artifact()) {
+                    say(
+                        format!("la asociación `{}` no toca ningún dato ni anotación", f.id),
+                        format!("association `{}` touches no data object, data store or annotation", f.id),
+                    );
+                }
+            } else if f.message {
                 if !self.pools.is_empty() && pool(&f.source) == pool(&f.target) {
                     say(
                         format!("el message flow `{}` queda dentro de un mismo pool; usa un flujo de secuencia", f.id),
@@ -590,6 +938,9 @@ impl Diagram {
                 }
             }
         }
+    }
+
+    fn node_issues(&self, say: &mut impl FnMut(String, String)) {
         for n in &self.nodes {
             let id = &n.id;
             if let Some(p) = &n.parent
@@ -598,6 +949,20 @@ impl Diagram {
                 say(
                     format!("`{id}` está dentro de `{p}`, que no es un subproceso"),
                     format!("`{id}` is inside `{p}`, which is not a subprocess"),
+                );
+            }
+            if n.kind.is_artifact() {
+                if !n.expr.is_empty() || n.event.is_some() {
+                    say(format!("`{id}` es un artefacto y no lleva disparador"), format!("`{id}` is an artifact and takes no trigger"));
+                }
+                continue; // outside the sequence flow: no lanes or flow counts to check
+            }
+            if let Some(l) = n.lane.as_deref()
+                && self.sublanes(l).next().is_some()
+            {
+                say(
+                    format!("`{id}` está en el carril `{l}`, que tiene subcarriles: ponlo en uno de ellos"),
+                    format!("`{id}` is in lane `{l}`, which has sublanes: put it in one of them"),
                 );
             }
             if n.parent.is_none() && !self.pools.is_empty() {
@@ -618,7 +983,7 @@ impl Diagram {
                     format!("`{id}` is a {} and cannot have a `{}` trigger", n.kind.tag(), t.tag()),
                 );
             }
-            let seq = |f: &&Flow| !f.message;
+            let seq = |f: &&Flow| f.is_sequence();
             let ins = self.flows.iter().filter(seq).filter(|f| f.target == n.id).count();
             let outs = self.flows.iter().filter(seq).filter(|f| f.source == n.id).count();
             // Inside a subprocess, flow starts and ends at its own start/end events.
@@ -632,8 +997,20 @@ impl Diagram {
                 say(format!("la compuerta `{id}` no bifurca ni une"), format!("gateway `{id}` neither splits nor joins"));
             }
         }
-        issues
     }
+}
+
+/// How `Diagram::align` lines nodes up.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Align {
+    Left,
+    Top,
+    /// Same horizontal centre line.
+    Row,
+    /// Same vertical centre line.
+    Column,
+    SpreadX,
+    SpreadY,
 }
 
 /// The formats this build reads and writes, by file extension.
@@ -822,6 +1199,52 @@ mod tests {
                 assert_eq!((&b.lane, &b.parent), (&n.lane, &n.parent), "{ext}: {}", n.id);
             }
         }
+    }
+
+    #[test]
+    fn copy_paste_gets_fresh_ids_and_keeps_inner_flows() {
+        let mut d = sample();
+        let clip = d.copy_of(&["ship".into(), "end".into()]);
+        assert_eq!((clip.nodes.len(), clip.flows.len()), (2, 1));
+        let new = d.paste(&clip, 40.0, 40.0);
+        assert_eq!(new.len(), 2);
+        assert!(new.iter().all(|id| id != "ship" && id != "end" && d.node(id).is_some()));
+        let pasted_ship = d.node(&new[0]).unwrap();
+        assert_eq!(pasted_ship.x, d.node("ship").unwrap().x.map(|x| x + 40.0));
+        assert!(d.flows.iter().any(|f| f.source == new[0] && f.target == new[1]));
+        let mut ids: Vec<&str> = d.nodes.iter().map(|n| n.id.as_str()).chain(d.flows.iter().map(|f| f.id.as_str())).collect();
+        ids.sort();
+        ids.dedup();
+        assert_eq!(ids.len(), d.nodes.len() + d.flows.len(), "ids stay unique");
+    }
+
+    #[test]
+    fn align_lines_up_and_spreads() {
+        let mut d = sample();
+        let ids: Vec<String> = ["check", "ship", "cancel"].map(String::from).to_vec();
+        d.align(&ids, Align::Row);
+        let cy: Vec<f64> = ids.iter().map(|i| d.center(d.node(i).unwrap()).1).collect();
+        assert!(cy.iter().all(|y| (y - cy[0]).abs() < 1e-9), "{cy:?}");
+        d.align(&ids, Align::SpreadX);
+        let mut r: Vec<Rect> = ids.iter().map(|i| d.rect(d.node(i).unwrap())).collect();
+        r.sort_by(|a, b| a.x.total_cmp(&b.x));
+        assert!(((r[1].x - r[0].right()) - (r[2].x - r[1].right())).abs() < 1e-9);
+    }
+
+    #[test]
+    fn artifacts_link_by_association_and_keep_their_kind() {
+        let mut d = sample();
+        let doc = d.add_node(Kind::DataObject, "Pedido", None, Some(("check", ""))).unwrap();
+        let f = d.flows.iter().find(|f| f.target == doc).unwrap();
+        assert!(f.association && !f.message);
+        assert!(d.validate().is_empty(), "{:?}", d.validate());
+        assert!(d.update_node(&doc, None, Some(Kind::Task)).is_err(), "a linked artifact cannot become a task");
+        assert!(d.update_node(&doc, None, Some(Kind::DataStore)).is_ok());
+        for k in Kind::ALL {
+            assert_eq!(serde_json::to_value(k).unwrap(), k.tag(), "JSON and tools use the same kind names");
+        }
+        assert_eq!(serde_json::from_str::<Kind>("\"dataObject\"").unwrap(), Kind::DataObject);
+        assert!(d.rect(d.node(&doc).unwrap()).bottom() < d.rect(d.node("check").unwrap()).y, "placed above its task");
     }
 
     #[test]

@@ -43,8 +43,9 @@ pub fn write(d: &Diagram) -> String {
         .collect();
     let mut nodes = Vec::new();
     let mut conns = Map::new();
-    for n in &d.nodes {
-        let outs: Vec<_> = d.flows.iter().filter(|f| !f.message && f.source == n.id && d.node(&f.target).is_some()).collect();
+    // n8n has nothing like data objects or annotations: they stay behind.
+    for n in d.nodes.iter().filter(|n| !n.kind.is_artifact()) {
+        let outs: Vec<_> = d.flows.iter().filter(|f| f.is_sequence() && f.source == n.id && d.node(&f.target).is_some()).collect();
         let (typ, ver, params) = if n.kind == Kind::StartEvent && n.event == Some(Trigger::Timer) {
             ("n8n-nodes-base.scheduleTrigger", 1.2, json!({}))
         } else {
@@ -84,20 +85,28 @@ fn note(n: &Node) -> String {
     if let Some(t) = n.event {
         s += &format!(" event={}", t.tag());
     }
+    if !n.expr.is_empty() {
+        // Last, since an expression may hold spaces (a cron line).
+        s += &format!(" time={} expr={}", n.time_kind().tag(), n.expr);
+    }
     s
 }
 
 /// Reads a `note` back: kind, id, and the pool, lane and parent it names.
 fn read_note(s: &str) -> Option<Node> {
-    let mut words = s.strip_prefix("bpmn:")?.split_whitespace();
+    let s = s.strip_prefix("bpmn:")?;
+    let (s, expr) = s.split_once(" expr=").unwrap_or((s, ""));
+    let mut words = s.split_whitespace();
     let (k, id) = words.next()?.split_once(':')?;
     let mut n = Node::new(id, Kind::from_tag(k)?, "");
+    n.expr = expr.trim().into();
     for w in words {
         match w.split_once('=') {
             Some(("pool", v)) => n.pool = Some(v.into()),
             Some(("lane", v)) => n.lane = Some(v.into()),
             Some(("parent", v)) => n.parent = Some(v.into()),
             Some(("event", v)) => n.event = Trigger::from_tag(v),
+            Some(("time", v)) => n.time = crate::TimeKind::from_tag(v),
             _ => {}
         }
     }
@@ -148,7 +157,7 @@ pub fn parse(text: &str) -> Result<Diagram> {
             && d.lane(l).is_none()
         {
             let pool = node.pool.clone().unwrap_or_else(|| "Participant_1".into());
-            d.lanes.push(crate::Lane { id: l.clone(), name: l.clone(), pool });
+            d.lanes.push(crate::Lane { id: l.clone(), name: l.clone(), pool, parent: None });
         }
         for p in node.pool.iter().chain(d.lanes.iter().filter(|x| Some(&x.id) == node.lane.as_ref()).map(|x| &x.pool)) {
             if d.pool(p).is_none() {

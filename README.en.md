@@ -28,16 +28,16 @@ Principles: **minimal** (one model, one tool registry, one module per format), *
 
 **Included (v0.2.1)**
 
-- BPMN elements: start, intermediate and end events, with a message, timer, signal, error, conditional or terminate trigger; tasks (user, service, script, manual, send, receive, business rule); call activity; subprocesses (collapsed or expanded with content); exclusive, parallel, inclusive and event-based gateways; sequence and message flows; pools and lanes.
+- BPMN elements: start, intermediate and end events, with a message, timer, signal, error, conditional or terminate trigger; tasks (user, service, script, manual, send, receive, business rule); call activity; subprocesses (collapsed or expanded with content); exclusive, parallel, inclusive and event-based gateways; sequence flows (with conditions) and message flows; timer and condition expressions; data objects, data stores and annotations; pools, lanes and sublanes.
 - Import and export: BPMN 2.0 (Bizagi, Camunda, Flowable, Signavio, bpmn.io), Mermaid, Excalidraw and n8n. Export to SVG.
 - Automatic lane-by-lane layout, structural validation, a CLI and an MCP server over stdio.
-- Native desktop editor with undo, zoom, drag-to-connect and reload from disk, in Spanish or English following the system language (or `BPMN_CRAFT_LANG=es|en`).
+- Native desktop editor with undo, zoom, drag-to-connect, multi-select, copy and paste, align, light or dark theme, colours per kind of element and reload from disk, in Spanish or English following the system language (or `BPMN_CRAFT_LANG=es|en`).
 - Installers for macOS (`.dmg`), Windows (`.msi` and `.exe`) and Linux (`.deb` and `.AppImage`), with the CLI included.
 
 **Not included (for now)**
 
 - Running processes: bpmn-craft models, it is not an engine. To run BPMN there are Flowable or Operaton; to automate, the n8n export.
-- Data objects, annotations, nested lanes, escalation, compensation and link events, and execution properties. A `.bpmn` that has them can be opened, but it is not overwritten, so no data is lost. Timer and condition expressions (such as `PT15D`) are not kept yet: the trigger type is.
+- Escalation, compensation and link events, and execution properties. A `.bpmn` that has them can be opened, but it is not overwritten, so no data is lost.
 - Lucidchart, Miro and Appian (under evaluation, see [TODO](TODO.md)), real-time collaboration and a web version (under evaluation, [#8](https://github.com/manfredengler/bpmn-craft/issues/8)).
 
 ## Quick start
@@ -133,9 +133,9 @@ Add this to the client's MCP configuration (in Claude Desktop: Settings → Deve
 |---|---|
 | `diagram_put` | Creates or replaces a whole diagram in one call (the fastest way to draft). |
 | `diagram_get` | Returns the diagram as JSON. |
-| `node_add`, `node_update`, `node_remove` | Add, change (name, type, event trigger, lane, pool or subprocess) or remove elements. |
-| `flow_add`, `flow_remove` | Connect or disconnect (with `message: true`, a message flow). |
-| `container_add`, `container_remove`, `rename` | Pools and lanes. |
+| `node_add`, `node_update`, `node_remove` | Add, change (name, type, event trigger, `expr`/`time` expression, lane, pool or subprocess) or remove elements. |
+| `flow_add`, `flow_update`, `flow_remove` | Connect, change (name, `condition`) or disconnect. With `message: true`, a message flow; to or from data and annotations, an association. |
+| `container_add`, `container_remove`, `rename` | Pools, lanes and sublanes (`parent`). |
 | `diagram_layout`, `diagram_validate`, `diagram_convert`, `formats` | Lay out, validate (messages in Spanish, or English with `lang: "en"`), convert and list formats. |
 
 The same tools work from the terminal: `bpmn-craft tools` lists them and `bpmn-craft call <tool> '<json>' --root <folder>` runs any of them.
@@ -152,10 +152,13 @@ A native Rust editor ([egui](https://github.com/emilk/egui)), with no webview an
 - **Connect**: drag the blue dot of the selected element onto another one, or onto empty space to create a connected task. Between different pools it creates a message flow.
 - **Move**: drag elements. Dropping one into another lane or subprocess moves it inside.
 - **Pools and lanes**: the **➕ Pool** and **➕ Lane** buttons; select them by their title strip. The **Inside** combo moves an element into any container.
-- **Events**: the **Trigger** combo sets what an event reacts to, offering only what BPMN allows for that event.
+- **Events**: the **Trigger** combo sets what an event reacts to, offering only what BPMN allows for that event. A timer has **When** (duration, date or cycle) and its value (`PT48H`); a conditional event, its condition.
+- **Flows**: name and condition (`${amount > 1000}`). Data and annotations connect like everything else and are linked by a dotted association.
+- **Multi-select**: Shift or ⌘/Ctrl + click, Shift + drag on the background, or ⌘/Ctrl+A. The panel aligns, spreads, duplicates or deletes the group; drag any of them to move it.
+- **Sublanes**: select a lane and use **➕ Sublane**.
 - **View**: drag the background or scroll; zoom with ⌘/Ctrl + scroll or pinch.
-- **Settings**: the **⚙ Settings** menu picks the language (same as the system, Spanish or English) and remembers it.
-- **Shortcuts**: ⌘/Ctrl+Z undo, ⌘/Ctrl+Shift+Z redo, Delete removes, ⌘/Ctrl+S saves.
+- **Settings**: the **⚙ Settings** menu picks the language, the theme (like the system, light or dark), the grid, colours per kind of element and the main colour, and remembers them. Without colours per kind, everything is drawn with shape and icon only, in the main colour.
+- **Shortcuts**: ⌘/Ctrl+Z undo, ⌘/Ctrl+Shift+Z redo, Delete removes, ⌘/Ctrl+S saves, ⌘/Ctrl+C, X and V copy, cut and paste, ⌘/Ctrl+D duplicates, ⌘/Ctrl+A selects all and Esc clears the selection.
 
 ## Contributing
 

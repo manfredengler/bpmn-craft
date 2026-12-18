@@ -2,7 +2,7 @@
 //! The MCP server lists `specs()` and dispatches `call`; the CLI does the same by name.
 //! To add a tool: one entry in `specs()` and one arm in `call`.
 
-use crate::{Diagram, Kind, Lang, Trigger};
+use crate::{Diagram, Kind, Lang, TimeKind, Trigger};
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
@@ -32,6 +32,13 @@ fn event_prop() -> Value {
     json!({"type": "string", "enum": tags, "description": "events only: start/catch take message, timer, signal, conditional; throw takes message, signal; end takes message, signal, error, terminate. Empty string clears it."})
 }
 
+fn expr_props() -> Value {
+    json!({
+        "expr": {"type": "string", "description": "timer events: the time, ISO 8601 (PT15M, 2026-12-31T09:00:00Z, R3/PT1H) or cron; conditional events: the condition. Empty string clears it."},
+        "time": {"type": "string", "enum": ["duration", "date", "cycle"], "description": "timer events: what `expr` is; guessed from it when left out"}
+    })
+}
+
 fn lang_prop() -> Value {
     json!({"type": "string", "enum": ["es", "en"], "description": "language of the messages (default es)"})
 }
@@ -46,7 +53,7 @@ pub fn specs() -> Vec<Spec> {
         },
         Spec {
             name: "diagram_get",
-            description: "Read a diagram as JSON: pools, lanes (id, name, pool), nodes (id, kind, name, x, y, pool, lane, parent) and flows (id, source, target, name, message).",
+            description: "Read a diagram as JSON: pools, lanes (id, name, pool, parent), nodes (id, kind, name, x, y, pool, lane, parent, event, expr, time) and flows (id, source, target, name, message, association, condition).",
             read_only: true,
             schema: || obj(json!({"path": path_prop()}), &["path"]),
         },
@@ -56,31 +63,29 @@ pub fn specs() -> Vec<Spec> {
             read_only: false,
             schema: || {
                 obj(
-                    json!({"path": path_prop(), "diagram": {"type": "object", "description": "{name, pools?:[{id, name}], lanes?:[{id, name, pool}], nodes:[{id, kind, name, event?, x?, y?, lane?, pool?, parent?}], flows:[{id, source, target, name?, message?}]}. `parent` is the id of the subProcess a node sits in; a lane implies its pool. `event` (timer, message, signal, error, conditional, terminate) refines an event."}, "lang": lang_prop()}),
+                    json!({"path": path_prop(), "diagram": {"type": "object", "description": "{name, pools?:[{id, name}], lanes?:[{id, name, pool, parent?}], nodes:[{id, kind, name, event?, expr?, time?, x?, y?, lane?, pool?, parent?}], flows:[{id, source, target, name?, message?, association?, condition?}]}. A node's `parent` is the id of the subProcess it sits in, a lane's the lane it is nested in; a lane implies its pool. `event` (timer, message, signal, error, conditional, terminate) refines an event, `expr` holds a timer's time or a condition. Data objects, data stores and text annotations link to nodes with `association: true` flows."}, "lang": lang_prop()}),
                     &["path", "diagram"],
                 )
             },
         },
         Spec {
             name: "node_add",
-            description: "Add a node. With `after`, it is connected from that node, placed to its right and put in the same lane and subprocess; `container` overrides where it goes.",
+            description: "Add a node. With `after`, it is connected from that node, placed to its right and put in the same lane and subprocess; `container` overrides where it goes. A data object, data store or text annotation added `after` a node is linked to it by an association.",
             read_only: false,
             schema: || {
-                obj(
-                    json!({"path": path_prop(), "kind": kind_prop(), "name": {"type": "string"}, "id": {"type": "string"}, "after": {"type": "string", "description": "id of the node to connect from"}, "label": {"type": "string", "description": "name of the flow from `after`"}, "container": container_prop(), "event": event_prop()}),
-                    &["path", "kind"],
-                )
+                let mut props = json!({"path": path_prop(), "kind": kind_prop(), "name": {"type": "string"}, "id": {"type": "string"}, "after": {"type": "string", "description": "id of the node to connect from"}, "label": {"type": "string", "description": "name of the flow from `after`"}, "container": container_prop(), "event": event_prop()});
+                merge(&mut props, expr_props());
+                obj(props, &["path", "kind"])
             },
         },
         Spec {
             name: "node_update",
-            description: "Rename a node, change its kind or event trigger, or move it into a lane, pool or subprocess (`container`; empty string takes it out of all).",
+            description: "Rename a node, change its kind, event trigger or expression (a timer's time, a condition), or move it into a lane, pool or subprocess (`container`; empty string takes it out of all).",
             read_only: false,
             schema: || {
-                obj(
-                    json!({"path": path_prop(), "id": {"type": "string"}, "name": {"type": "string"}, "kind": kind_prop(), "container": container_prop(), "event": event_prop()}),
-                    &["path", "id"],
-                )
+                let mut props = json!({"path": path_prop(), "id": {"type": "string"}, "name": {"type": "string"}, "kind": kind_prop(), "container": container_prop(), "event": event_prop()});
+                merge(&mut props, expr_props());
+                obj(props, &["path", "id"])
             },
         },
         Spec {
@@ -91,12 +96,23 @@ pub fn specs() -> Vec<Spec> {
         },
         Spec {
             name: "flow_add",
-            description: "Connect two nodes with a sequence flow, or with `message: true` two pools' nodes (or the pools themselves) with a message flow.",
+            description: "Connect two nodes with a sequence flow, or with `message: true` two pools' nodes (or the pools themselves) with a message flow. A link to or from a data object, data store or annotation is an association.",
             read_only: false,
             schema: || {
                 obj(
-                    json!({"path": path_prop(), "source": {"type": "string"}, "target": {"type": "string"}, "name": {"type": "string"}, "message": {"type": "boolean"}}),
+                    json!({"path": path_prop(), "source": {"type": "string"}, "target": {"type": "string"}, "name": {"type": "string"}, "message": {"type": "boolean"}, "condition": condition_prop()}),
                     &["path", "source", "target"],
+                )
+            },
+        },
+        Spec {
+            name: "flow_update",
+            description: "Rename a flow or set a sequence flow's condition expression.",
+            read_only: false,
+            schema: || {
+                obj(
+                    json!({"path": path_prop(), "id": {"type": "string"}, "name": {"type": "string"}, "condition": condition_prop()}),
+                    &["path", "id"],
                 )
             },
         },
@@ -108,11 +124,11 @@ pub fn specs() -> Vec<Spec> {
         },
         Spec {
             name: "container_add",
-            description: "Add a pool (participant) or a lane. The first pool takes in every node; a pool's first lane takes in the pool's nodes. A lane without `pool` goes in the first pool, created if needed.",
+            description: "Add a pool (participant) or a lane. The first pool takes in every node; a pool's first lane takes in the pool's nodes. A lane without `pool` goes in the first pool, created if needed; with `parent` it is nested in that lane, and the first sublane takes in the parent's nodes.",
             read_only: false,
             schema: || {
                 obj(
-                    json!({"path": path_prop(), "kind": {"type": "string", "enum": ["pool", "lane"]}, "name": {"type": "string"}, "pool": {"type": "string", "description": "pool id, for a lane"}}),
+                    json!({"path": path_prop(), "kind": {"type": "string", "enum": ["pool", "lane"]}, "name": {"type": "string"}, "pool": {"type": "string", "description": "pool id, for a lane"}, "parent": {"type": "string", "description": "lane id to nest a new lane in"}}),
                     &["path", "kind"],
                 )
             },
@@ -167,6 +183,16 @@ impl Root {
     }
 }
 
+fn condition_prop() -> Value {
+    json!({"type": "string", "description": "sequence flows: condition expression, e.g. ${amount > 1000}. Empty string clears it."})
+}
+
+fn merge(into: &mut Value, more: Value) {
+    if let (Some(a), Value::Object(b)) = (into.as_object_mut(), more) {
+        a.extend(b);
+    }
+}
+
 fn container_prop() -> Value {
     json!({"type": "string", "description": "id of a lane, pool or subProcess to put the node in"})
 }
@@ -191,6 +217,22 @@ fn event(a: &Value) -> Result<Option<Option<Trigger>>> {
         None => Ok(None),
         Some("") => Ok(Some(None)),
         Some(t) => Trigger::from_tag(t).map(|t| Some(Some(t))).with_context(|| format!("unknown event `{t}`")),
+    }
+}
+
+/// Applies `expr`/`time` when given.
+fn set_expr(d: &mut Diagram, id: &str, a: &Value) -> Result<()> {
+    let time = match s(a, "time") {
+        None => None,
+        Some(t) => Some(TimeKind::from_tag(t).with_context(|| format!("unknown time `{t}`: duration, date or cycle"))?),
+    };
+    match a["expr"].as_str() {
+        Some(e) => d.set_expr(id, e, time),
+        None if time.is_some() => {
+            let e = d.node(id).map(|n| n.expr.clone()).unwrap_or_default();
+            d.set_expr(id, &e, time)
+        }
+        None => Ok(()),
     }
 }
 
@@ -233,6 +275,7 @@ pub fn call(root: &Root, name: &str, a: &Value) -> Result<Value> {
                 if let Some(t) = event(a)? {
                     d.set_event(&id, t)?;
                 }
+                set_expr(d, &id, a)?;
                 if let Some(c) = a["container"].as_str() {
                     d.place_in(&id, Some(c).filter(|c| !c.is_empty()))?;
                 }
@@ -245,6 +288,7 @@ pub fn call(root: &Root, name: &str, a: &Value) -> Result<Value> {
             if let Some(t) = event(a)? {
                 d.set_event(id, t)?;
             }
+            set_expr(d, id, a)?;
             if let Some(c) = a["container"].as_str() {
                 d.place_in(id, Some(c).filter(|c| !c.is_empty()))?;
             }
@@ -257,13 +301,31 @@ pub fn call(root: &Root, name: &str, a: &Value) -> Result<Value> {
         }),
         "flow_add" => edit(&path()?, |d| {
             let message = a["message"].as_bool().unwrap_or(false);
-            Ok(json!({"id": d.connect(need(a, "source")?, need(a, "target")?, s(a, "name").unwrap_or_default(), message)?}))
+            let id = d.connect(need(a, "source")?, need(a, "target")?, s(a, "name").unwrap_or_default(), message)?;
+            if let Some(c) = s(a, "condition") {
+                d.set_condition(&id, c)?;
+            }
+            Ok(json!({"id": id}))
+        }),
+        "flow_update" => edit(&path()?, |d| {
+            let id = need(a, "id")?;
+            d.flows.iter().find(|f| f.id == id).with_context(|| format!("no flow `{id}`"))?;
+            if let Some(n) = a["name"].as_str() {
+                d.rename(id, n)?;
+            }
+            if let Some(c) = a["condition"].as_str() {
+                d.set_condition(id, c)?;
+            }
+            Ok(json!({"id": id}))
         }),
         "container_add" => edit(&path()?, |d| {
             let name = s(a, "name").unwrap_or_default();
             let id = match need(a, "kind")? {
                 "pool" => d.add_pool(name),
-                "lane" => d.add_lane(name, s(a, "pool"))?,
+                "lane" => match s(a, "parent") {
+                    Some(parent) => d.add_sublane(name, parent)?,
+                    None => d.add_lane(name, s(a, "pool"))?,
+                },
                 k => bail!("`kind` must be pool or lane, not `{k}`"),
             };
             Ok(json!({"id": id}))
@@ -326,6 +388,33 @@ mod tests {
         assert_eq!(call(&r, "diagram_validate", &p).unwrap(), json!([]));
         call(&r, "diagram_convert", &json!({"input": "p.bpmn", "output": "p.n8n.json"})).unwrap();
         assert_eq!(call(&r, "diagram_get", &json!({"path": "p.n8n.json"})).unwrap()["nodes"].as_array().unwrap().len(), 3);
+    }
+
+    #[test]
+    fn agent_sets_expressions_data_and_sublanes() {
+        let r = tmp();
+        let p = "q.bpmn";
+        let call_ = |name: &str, extra: Value| {
+            let mut a = json!({"path": p});
+            a.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+            call(&r, name, &a).unwrap()
+        };
+        let id = |v: Value| v["id"].as_str().unwrap().to_string();
+        let s = id(call_("node_add", json!({"kind": "startEvent", "event": "timer", "expr": "R/PT1H"})));
+        let t = id(call_("node_add", json!({"kind": "task", "name": "Cobrar", "after": s})));
+        let data = id(call_("node_add", json!({"kind": "dataObjectReference", "name": "Factura", "after": t})));
+        let e = id(call_("node_add", json!({"kind": "endEvent", "after": t})));
+        let f = call_("diagram_get", json!({}))["flows"].as_array().unwrap().iter().find(|f| f["target"] == e).unwrap()["id"].clone();
+        call_("flow_update", json!({"id": f, "condition": "${ok}"}));
+        let lane = id(call_("container_add", json!({"kind": "lane", "name": "Finanzas"})));
+        let sub = id(call_("container_add", json!({"kind": "lane", "name": "Cobranza", "parent": lane})));
+        let d = crate::load(&r.resolve(p).unwrap()).unwrap();
+        assert_eq!((d.node(&s).unwrap().expr.as_str(), d.node(&s).unwrap().time_kind()), ("R/PT1H", TimeKind::Cycle));
+        assert!(d.flows.iter().any(|f| f.association && f.target == data));
+        assert!(d.flows.iter().any(|f| f.condition == "${ok}"));
+        assert_eq!(d.node(&t).unwrap().lane.as_deref(), Some(sub.as_str()));
+        assert!(d.validate().is_empty(), "{:?}", d.validate());
+        assert!(call(&r, "node_update", &json!({"path": p, "id": t, "expr": "x"})).is_err(), "a task takes no expression");
     }
 
     #[test]

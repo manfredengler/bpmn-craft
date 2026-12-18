@@ -1,0 +1,53 @@
+flowchart LR
+%% title: Reclamo de cliente
+  subgraph empresa["Empresa"]
+  %% bpmn: empresa participant
+    subgraph atencion["Atención"]
+    %% bpmn: atencion lane
+      subgraph nivel1["Nivel 1"]
+      %% bpmn: nivel1 lane
+        inicio(("Llega un reclamo"))
+        %% bpmn: inicio startEvent:message
+        revisar["Revisar reclamo"]
+        %% bpmn: revisar userTask
+        simple{"¿Simple?"}
+        %% bpmn: simple exclusiveGateway
+        responder["Responder"]
+        %% bpmn: responder sendTask
+        fin((("Cerrado")))
+        %% bpmn: fin endEvent
+        ficha[/"Ficha del reclamo"/]
+        %% bpmn: ficha dataObjectReference
+      end
+      subgraph nivel2["Nivel 2"]
+      %% bpmn: nivel2 lane
+        analizar["Analizar caso"]
+        %% bpmn: analizar userTask
+        espera>"48 h"]
+        %% bpmn: espera intermediateCatchEvent:timer
+        %% bpmn-expr: espera timeDuration PT48H
+        crm[("CRM")]
+        %% bpmn: crm dataStoreReference
+        nota["Plazo legal: 5 días hábiles"]
+        %% bpmn: nota textAnnotation
+      end
+    end
+    subgraph finanzas["Finanzas"]
+    %% bpmn: finanzas lane
+      reembolso["Reembolsar"]
+      %% bpmn: reembolso serviceTask
+    end
+  end
+  revisar -.- ficha
+  analizar -.- crm
+  inicio --> revisar
+  revisar --> simple
+  simple -->|"sí"| responder
+  %% bpmn-cond: simple responder ${simple}
+  simple -->|"no"| analizar
+  %% bpmn-cond: simple analizar ${!simple}
+  analizar --> espera
+  espera --> reembolso
+  reembolso --> responder
+  responder --> fin
+  nota -.- analizar

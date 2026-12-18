@@ -45,6 +45,78 @@ fn english_by_default() -> bool {
     !tag.to_ascii_lowercase().starts_with("es")
 }
 
+/// Look and feel, kept between runs (eframe storage).
+#[derive(Clone, Copy, PartialEq, Debug)]
+struct Prefs {
+    /// 0 follows the system, 1 light, 2 dark.
+    theme: u8,
+    /// Dots on the canvas, and dropped elements snap to them.
+    grid: bool,
+    /// A subtle fill per kind of element. Off: shape and icon only, every element in the accent.
+    kind_colors: bool,
+    /// Index in `ACCENTS`: selection, handles, and the fill when `kind_colors` is off.
+    accent: usize,
+}
+
+impl Default for Prefs {
+    fn default() -> Self {
+        Prefs { theme: 0, grid: true, kind_colors: true, accent: 0 }
+    }
+}
+
+impl Prefs {
+    fn encode(&self) -> String {
+        format!("theme={} grid={} colors={} accent={}", self.theme, u8::from(self.grid), u8::from(self.kind_colors), self.accent)
+    }
+
+    fn decode(s: &str) -> Prefs {
+        let mut p = Prefs::default();
+        for (k, v) in s.split_whitespace().filter_map(|w| w.split_once('=')) {
+            match (k, v.parse::<usize>()) {
+                ("theme", Ok(n)) if n < 3 => p.theme = n as u8,
+                ("grid", Ok(n)) => p.grid = n == 1,
+                ("colors", Ok(n)) => p.kind_colors = n == 1,
+                ("accent", Ok(n)) if n < ACCENTS.len() => p.accent = n,
+                _ => {}
+            }
+        }
+        p
+    }
+
+    fn accent(&self) -> Color32 {
+        ACCENTS[self.accent].2
+    }
+
+    /// The fill of an element of kind `k` over the canvas fill `base`.
+    fn fill(&self, k: Kind, base: Color32, dark: bool) -> Color32 {
+        let c = if self.kind_colors { kind_color(k) } else { self.accent() };
+        base.lerp_to_gamma(c, if dark { 0.3 } else { 0.16 })
+    }
+}
+
+const ACCENTS: [(&str, &str, Color32); 5] = [
+    ("Azul", "Blue", Color32::from_rgb(37, 99, 235)),
+    ("Naranja", "Orange", Color32::from_rgb(234, 88, 12)),
+    ("Verde", "Green", Color32::from_rgb(22, 163, 74)),
+    ("Violeta", "Violet", Color32::from_rgb(124, 58, 237)),
+    ("Rosa", "Pink", Color32::from_rgb(219, 39, 119)),
+];
+
+/// Colour family of each kind, as many modelers use them: start green, end red, intermediate
+/// amber, tasks blue, subprocesses violet, gateways yellow, data teal.
+fn kind_color(k: Kind) -> Color32 {
+    match k {
+        Kind::StartEvent => Color32::from_rgb(22, 163, 74),
+        Kind::EndEvent => Color32::from_rgb(220, 38, 38),
+        Kind::IntermediateThrowEvent | Kind::IntermediateCatchEvent => Color32::from_rgb(217, 119, 6),
+        Kind::SubProcess | Kind::CallActivity => Color32::from_rgb(124, 58, 237),
+        Kind::DataObject | Kind::DataStore => Color32::from_rgb(13, 148, 136),
+        Kind::TextAnnotation => Color32::from_rgb(120, 113, 108),
+        k if k.is_gateway() => Color32::from_rgb(202, 138, 4),
+        _ => Color32::from_rgb(37, 99, 235),
+    }
+}
+
 fn main() -> eframe::Result {
     let icon = eframe::icon_data::from_png_bytes(include_bytes!("../assets/icon.png")).unwrap_or_default();
     let options = eframe::NativeOptions {
@@ -58,7 +130,8 @@ fn main() -> eframe::Result {
         Box::new(move |cc| {
             let saved = cc.storage.and_then(|s| s.get_string("lang")).and_then(|t| PREF_TAGS.iter().position(|p| *p == t));
             set_lang_pref(saved.unwrap_or(0) as u8);
-            let mut app = Editor::default();
+            let prefs = cc.storage.and_then(|s| s.get_string("prefs")).map(|s| Prefs::decode(&s)).unwrap_or_default();
+            let mut app = Editor { prefs, ..Editor::default() };
             match path {
                 Some(p) => app.open(p),
                 None => app.new_doc(),
@@ -72,6 +145,8 @@ fn main() -> eframe::Result {
 enum Sel {
     None,
     Node(String),
+    /// Two or more nodes.
+    Nodes(Vec<String>),
     Flow(String),
     /// A pool or a lane.
     Container(String),
@@ -96,6 +171,7 @@ const PALETTE: &[(&str, &str, &[Kind])] = &[
         ],
     ),
     ("Compuertas", "Gateways", &[Kind::ExclusiveGateway, Kind::ParallelGateway, Kind::InclusiveGateway, Kind::EventBasedGateway]),
+    ("Datos y notas", "Data and notes", &[Kind::DataObject, Kind::DataStore, Kind::TextAnnotation]),
 ];
 
 fn kind_label(k: Kind) -> &'static str {
@@ -118,6 +194,17 @@ fn kind_label(k: Kind) -> &'static str {
         Kind::ParallelGateway => t("Paralela (AND)", "Parallel (AND)"),
         Kind::InclusiveGateway => t("Inclusiva (OR)", "Inclusive (OR)"),
         Kind::EventBasedGateway => t("Basada en eventos", "Event-based"),
+        Kind::DataObject => t("Objeto de datos", "Data object"),
+        Kind::DataStore => t("Almacén de datos", "Data store"),
+        Kind::TextAnnotation => t("Anotación", "Annotation"),
+    }
+}
+
+fn time_label(k: core::TimeKind) -> &'static str {
+    match k {
+        core::TimeKind::Duration => t("Duración (espera)", "Duration (wait)"),
+        core::TimeKind::Date => t("Fecha y hora", "Date and time"),
+        core::TimeKind::Cycle => t("Ciclo (se repite)", "Cycle (repeats)"),
     }
 }
 
@@ -152,6 +239,12 @@ struct Editor {
     /// Pool and lane bounds when the current drag started: where a drop lands is judged
     /// against these, since the live ones grow to follow the dragged node.
     drag_boxes: Option<core::geom::Containers>,
+    prefs: Prefs,
+    applied_theme: Option<u8>,
+    /// Where a Shift+drag area selection started (screen).
+    band: Option<Pos2>,
+    /// The last copy, and how many times it was pasted (each paste lands a step further).
+    clip: Option<(Diagram, u32)>,
 }
 
 impl Default for Editor {
@@ -172,6 +265,10 @@ impl Default for Editor {
             allow_close: false,
             title: String::new(),
             drag_boxes: None,
+            prefs: Prefs::default(),
+            applied_theme: None,
+            band: None,
+            clip: None,
         }
     }
 }
@@ -241,7 +338,7 @@ impl Editor {
         let mut d = Diagram { name: t("Proceso", "Process").into(), ..Default::default() };
         let _ = d.add_node(Kind::StartEvent, t("Inicio", "Start"), None, None);
         d.layout();
-        *self = Editor { doc: d, ..Editor::default() };
+        *self = Editor { doc: d, prefs: self.prefs, ..Editor::default() };
         self.say(t(
             "Nuevo diagrama: elige un elemento de la paleta para agregarlo después del seleccionado",
             "New diagram: pick an element from the palette to add it after the selected one",
@@ -254,7 +351,7 @@ impl Editor {
                 let warn = (!d.unsupported.is_empty()).then(|| {
                     tf!("Abierto en solo lectura para este archivo: contiene {} que el editor aún no modela. Usa «Guardar como…» para un archivo nuevo.", "Opened read-only for this file: it contains {} that the editor does not model yet. Use “Save as…” to write a new file.", d.unsupported.join(", "))
                 });
-                *self = Editor { doc: d, mtime: mtime(&p), path: Some(p), ..Editor::default() };
+                *self = Editor { doc: d, mtime: mtime(&p), path: Some(p), prefs: self.prefs, ..Editor::default() };
                 match warn {
                     Some(w) => self.fail(w),
                     None => self.say(t("Abierto", "Opened")),
@@ -288,6 +385,10 @@ impl Editor {
                 && self.doc.lane(id).is_none()
             {
                 self.sel = Sel::None;
+            }
+            if let Sel::Nodes(v) = &self.sel {
+                let still: Vec<String> = v.iter().filter(|id| self.doc.node(id).is_some()).cloned().collect();
+                self.set_picked(still);
             }
             self.say(t("Actualizado desde disco (Deshacer vuelve atrás)", "Reloaded from disk (Undo goes back)"));
         }
@@ -361,8 +462,9 @@ impl Editor {
     /// Adds a node after the selected one (connected), or in the middle of the view.
     fn add(&mut self, kind: Kind, view: Rect) {
         self.snapshot();
+        // New elements chain after the selected flow element; data and notes link to one too.
         let after = match &self.sel {
-            Sel::Node(id) => Some(id.clone()),
+            Sel::Node(id) if self.doc.node(id).is_some_and(|n| !n.kind.is_artifact()) => Some(id.clone()),
             _ => None,
         };
         match self.doc.add_node(kind, "", None, after.as_deref().map(|a| (a, ""))) {
@@ -382,6 +484,16 @@ impl Editor {
     fn delete_selection(&mut self) {
         let sel = std::mem::replace(&mut self.sel, Sel::None);
         let r = match &sel {
+            Sel::Nodes(ids) => {
+                self.snapshot();
+                // A node inside an earlier removed subprocess is already gone.
+                for id in ids {
+                    if self.doc.node(id).is_some() {
+                        let _ = self.doc.remove_node(id);
+                    }
+                }
+                Ok(())
+            }
             Sel::Node(id) => {
                 self.snapshot();
                 self.doc.remove_node(id)
@@ -399,6 +511,100 @@ impl Editor {
         if let Err(e) = r {
             self.fail(e);
         }
+    }
+
+    /// The selected nodes, in the order they were picked.
+    fn picked(&self) -> Vec<String> {
+        match &self.sel {
+            Sel::Node(id) => vec![id.clone()],
+            Sel::Nodes(v) => v.clone(),
+            _ => vec![],
+        }
+    }
+
+    fn is_picked(&self, id: &str) -> bool {
+        match &self.sel {
+            Sel::Node(x) => x == id,
+            Sel::Nodes(v) => v.iter().any(|x| x == id),
+            _ => false,
+        }
+    }
+
+    fn set_picked(&mut self, mut v: Vec<String>) {
+        self.sel = match v.len() {
+            0 => Sel::None,
+            1 => Sel::Node(v.remove(0)),
+            _ => Sel::Nodes(v),
+        };
+    }
+
+    /// Selects `id`; with `add` (Shift or ⌘/Ctrl held) toggles it in the current selection.
+    fn pick(&mut self, id: &str, add: bool) {
+        if !add {
+            self.sel = Sel::Node(id.into());
+            return;
+        }
+        let mut v = self.picked();
+        match v.iter().position(|x| x == id) {
+            Some(i) => {
+                v.remove(i);
+            }
+            None => v.push(id.into()),
+        }
+        self.set_picked(v);
+    }
+
+    /// Selected nodes not inside another selected one: moving these moves everything once.
+    fn movers(&self) -> Vec<String> {
+        let picked = self.picked();
+        let inside_picked = |n: &core::Node| {
+            let mut at = n.parent.as_deref();
+            for _ in 0..64 {
+                match at {
+                    Some(p) if picked.iter().any(|x| x == p) => return true,
+                    Some(p) => at = self.doc.node(p).and_then(|q| q.parent.as_deref()),
+                    None => return false,
+                }
+            }
+            false
+        };
+        picked.iter().filter(|id| self.doc.node(id).is_some_and(|n| !inside_picked(n))).cloned().collect()
+    }
+
+    /// Copies the selection, also to the system clipboard as diagram JSON. False if nothing is selected.
+    fn copy(&mut self, ctx: &egui::Context) -> bool {
+        let ids = self.picked();
+        if ids.is_empty() {
+            return false;
+        }
+        let clip = self.doc.copy_of(&ids);
+        if let Ok(text) = serde_json::to_string(&clip) {
+            ctx.copy_text(text);
+        }
+        self.clip = Some((clip, 0));
+        true
+    }
+
+    /// Pastes a copy a step down and right of the last one, and selects it.
+    fn paste(&mut self, clip: Diagram) {
+        if clip.nodes.is_empty() {
+            return;
+        }
+        let n = match &self.clip {
+            Some((c, n)) if *c == clip => *n + 1,
+            _ => 1,
+        };
+        self.snapshot();
+        let step = 40.0 * f64::from(n);
+        let ids = self.doc.paste(&clip, step, step);
+        self.clip = Some((clip, n));
+        self.set_picked(ids);
+    }
+
+    fn align(&mut self, how: core::Align) {
+        self.snapshot();
+        let ids = self.movers();
+        self.doc.align(&ids, how);
     }
 
     fn to_screen(&self, view: Rect, x: f64, y: f64) -> Pos2 {
@@ -455,16 +661,17 @@ impl Editor {
         if let Some(s) = sub {
             return Some(s.id.clone());
         }
-        let hit = |list: &[(String, core::Rect)]| list.iter().find(|(_, r)| r.contains(at.0, at.1)).map(|(i, _)| i.clone());
+        // Only lanes without sublanes hold nodes.
+        let leaf = |id: &String| self.doc.lane(id).is_none() || self.doc.sublanes(id).next().is_none();
+        let hit = |list: &[(String, core::Rect)]| list.iter().find(|(i, r)| leaf(i) && r.contains(at.0, at.1)).map(|(i, _)| i.clone());
         hit(&boxes.lanes).or_else(|| hit(&boxes.pools).filter(|p| !self.doc.lanes.iter().any(|l| &l.pool == p)))
     }
 
     /// After a drag: re-home the node if it was dropped in another lane, pool or subprocess.
-    fn drop_node(&mut self, id: &str) {
-        let Some(boxes) = self.drag_boxes.take() else { return };
+    fn drop_node(&mut self, id: &str, boxes: &core::geom::Containers) {
         let Some(n) = self.doc.node(id) else { return };
         let current = n.parent.clone().or_else(|| n.lane.clone()).or_else(|| n.pool.clone());
-        let target = self.container_at(id, self.doc.center(n), &boxes);
+        let target = self.container_at(id, self.doc.center(n), boxes);
         if target == current || (target.is_none() && self.doc.pools.is_empty() && n.parent.is_none()) {
             return;
         }
@@ -562,7 +769,7 @@ impl Editor {
                 self.fit(view);
             }
             ui.separator();
-            settings_menu(ui);
+            self.settings_menu(ui);
             let (msg, err) = &self.status;
             let color = if *err { ui.visuals().error_fg_color } else { ui.visuals().weak_text_color() };
             ui.label(egui::RichText::new(msg).color(color));
@@ -598,71 +805,12 @@ impl Editor {
             }
             ui.add_space(8.0);
             match self.sel.clone() {
-                Sel::Node(id) => {
-                    ui.label(egui::RichText::new(t("Elemento", "Element")).strong());
-                    ui.label(egui::RichText::new(&id).weak());
-                    let Some(i) = self.doc.nodes.iter().position(|n| n.id == id) else { return };
-                    let r = ui.add(egui::TextEdit::multiline(&mut self.doc.nodes[i].name).desired_rows(2).hint_text(t("Nombre", "Name")));
-                    if r.gained_focus() {
-                        self.snapshot();
-                    }
-                    let current = self.doc.nodes[i].kind;
-                    let mut pick = current;
-                    egui::ComboBox::from_label(t("Tipo", "Type")).selected_text(kind_label(current)).show_ui(ui, |ui| {
-                        for k in Kind::ALL {
-                            ui.selectable_value(&mut pick, k, kind_label(k));
-                        }
-                    });
-                    if pick != current {
-                        self.snapshot();
-                        if let Err(e) = self.doc.update_node(&id, None, Some(pick)) {
-                            self.undo.pop();
-                            self.fail(e);
-                        }
-                    }
-                    self.event_combo(ui, &id);
-                    self.container_combo(ui, &id);
-                    if ui.button(t("Eliminar elemento", "Delete element")).on_hover_text(t("Supr / Retroceso", "Delete / Backspace")).clicked() {
-                        self.delete_selection();
-                    }
-                }
-                Sel::Flow(id) => {
-                    ui.label(egui::RichText::new(t("Flujo", "Flow")).strong());
-                    let Some(i) = self.doc.flows.iter().position(|f| f.id == id) else { return };
-                    let f = &self.doc.flows[i];
-                    ui.label(egui::RichText::new(format!("{} → {}", f.source, f.target)).weak());
-                    let r = ui.add(egui::TextEdit::singleline(&mut self.doc.flows[i].name).hint_text(t("Condición o etiqueta", "Condition or label")));
-                    if r.gained_focus() {
-                        self.snapshot();
-                    }
-                    let mut message = self.doc.flows[i].message;
-                    if ui.checkbox(&mut message, t("Flujo de mensaje", "Message flow")).on_hover_text(t("Entre pools distintos", "Between different pools")).changed() {
-                        self.snapshot();
-                        self.doc.flows[i].message = message;
-                    }
-                    if ui.button(t("Eliminar flujo", "Delete flow")).clicked() {
-                        self.delete_selection();
-                    }
-                }
-                Sel::Container(id) => {
-                    let lane = self.doc.lane(&id).is_some();
-                    ui.label(egui::RichText::new(if lane { t("Carril", "Lane") } else { "Pool" }).strong());
-                    ui.label(egui::RichText::new(&id).weak());
-                    let name = match (self.doc.lanes.iter_mut().find(|l| l.id == id), self.doc.pools.iter_mut().find(|p| p.id == id)) {
-                        (Some(l), _) => &mut l.name,
-                        (_, Some(p)) => &mut p.name,
-                        _ => return,
-                    };
-                    let r = ui.add(egui::TextEdit::singleline(name).hint_text(if lane { t("Rol o área", "Role or team") } else { t("Participante", "Participant") }));
-                    if r.gained_focus() {
-                        self.snapshot();
-                    }
-                    if ui.button(if lane { t("Eliminar carril", "Delete lane") } else { t("Eliminar pool", "Delete pool") }).on_hover_text(t("Los elementos se quedan", "Its elements stay")).clicked() {
-                        self.delete_selection();
-                    }
-                }
+                Sel::Node(id) => self.node_props(ui, &id),
+                Sel::Nodes(ids) => self.multi_props(ui, ids.len()),
+                Sel::Flow(id) => self.flow_props(ui, &id),
+                Sel::Container(id) => self.container_props(ui, &id),
                 Sel::None => {
-                    ui.label(egui::RichText::new(t("Selecciona un elemento para editarlo. Arrastra el punto azul de un elemento hasta otro para conectarlos, o hasta un espacio vacío para crear una tarea conectada.", "Select an element to edit it. Drag the blue dot of an element onto another to connect them, or onto empty space to create a connected task.")).weak());
+                    ui.label(egui::RichText::new(t("Selecciona un elemento para editarlo. Arrastra el punto azul de un elemento hasta otro para conectarlos, o hasta un espacio vacío para crear una tarea conectada. Shift+clic o Shift+arrastre en el fondo seleccionan varios.", "Select an element to edit it. Drag the blue dot of an element onto another to connect them, or onto empty space to create a connected task. Shift+click or Shift+drag on the background select several.")).weak());
                 }
             }
             ui.add_space(8.0);
@@ -675,17 +823,175 @@ impl Editor {
             ui.add_space(8.0);
             ui.separator();
             ui.label(egui::RichText::new(t("Elementos", "Elements")).strong());
+            let add = ui.input(|i| i.modifiers.shift || i.modifiers.command);
+            let mut clicked = None;
             for n in &self.doc.nodes {
                 let label = if n.name.is_empty() { n.id.clone() } else { n.name.clone() };
-                let selected = self.sel == Sel::Node(n.id.clone());
-                if ui.selectable_label(selected, format!("{} · {}", label, kind_label(n.kind))).clicked() {
-                    self.sel = Sel::Node(n.id.clone());
+                if ui.selectable_label(self.is_picked(&n.id), format!("{} · {}", label, kind_label(n.kind))).clicked() {
+                    clicked = Some(n.id.clone());
                 }
+            }
+            if let Some(id) = clicked {
+                self.pick(&id, add);
             }
         });
     }
 
-    /// Lane, pool or subprocess the node sits in.
+    fn node_props(&mut self, ui: &mut egui::Ui, id: &str) {
+        ui.label(egui::RichText::new(t("Elemento", "Element")).strong());
+        ui.label(egui::RichText::new(id).weak());
+        let Some(i) = self.doc.nodes.iter().position(|n| n.id == id) else { return };
+        let r = ui.add(egui::TextEdit::multiline(&mut self.doc.nodes[i].name).desired_rows(2).hint_text(t("Nombre", "Name")));
+        if r.gained_focus() {
+            self.snapshot();
+        }
+        let current = self.doc.nodes[i].kind;
+        let mut pick = current;
+        egui::ComboBox::from_label(t("Tipo", "Type")).selected_text(kind_label(current)).show_ui(ui, |ui| {
+            // Flow elements change among themselves, data and notes among themselves.
+            for k in Kind::ALL.into_iter().filter(|k| k.is_artifact() == current.is_artifact()) {
+                ui.selectable_value(&mut pick, k, kind_label(k));
+            }
+        });
+        if pick != current {
+            self.snapshot();
+            if let Err(e) = self.doc.update_node(id, None, Some(pick)) {
+                self.undo.pop();
+                self.fail(e);
+            }
+        }
+        self.event_combo(ui, id);
+        self.expr_editor(ui, id);
+        self.container_combo(ui, id);
+        if ui.button(t("Eliminar elemento", "Delete element")).on_hover_text(t("Supr / Retroceso", "Delete / Backspace")).clicked() {
+            self.delete_selection();
+        }
+    }
+
+    /// Several nodes: line them up, copy or delete them together.
+    fn multi_props(&mut self, ui: &mut egui::Ui, count: usize) {
+        ui.label(egui::RichText::new(tf!("{} elementos seleccionados", "{} elements selected", count)).strong());
+        use core::Align::*;
+        let rows: [[(&str, core::Align, bool); 2]; 3] = [
+            [(t("Alinear en fila", "Align in a row"), Row, true), (t("Alinear en columna", "Align in a column"), Column, true)],
+            [(t("Alinear a la izquierda", "Align left"), Left, true), (t("Alinear arriba", "Align top"), Top, true)],
+            [(t("Repartir a lo ancho", "Spread across"), SpreadX, count > 2), (t("Repartir a lo alto", "Spread down"), SpreadY, count > 2)],
+        ];
+        for row in rows {
+            ui.horizontal(|ui| {
+                for (label, how, on) in row {
+                    if ui.add_enabled(on, egui::Button::new(label)).clicked() {
+                        self.align(how);
+                    }
+                }
+            });
+        }
+        ui.label(
+            egui::RichText::new(t("Fila y columna siguen al primero que elegiste.", "Row and column follow the first one you picked."))
+                .weak(),
+        );
+        ui.horizontal(|ui| {
+            if ui.button(t("Duplicar", "Duplicate")).on_hover_text("⌘/Ctrl+D").clicked() {
+                self.duplicate();
+            }
+            if ui.button(t("Eliminar", "Delete")).on_hover_text(t("Supr / Retroceso", "Delete / Backspace")).clicked() {
+                self.delete_selection();
+            }
+        });
+    }
+
+    fn duplicate(&mut self) {
+        let clip = self.doc.copy_of(&self.picked());
+        self.clip = None; // a fresh duplicate lands one step away, not after earlier pastes
+        self.paste(clip);
+    }
+
+    fn flow_props(&mut self, ui: &mut egui::Ui, id: &str) {
+        let Some(i) = self.doc.flows.iter().position(|f| f.id == id) else { return };
+        let association = self.doc.flows[i].association;
+        ui.label(egui::RichText::new(if association { t("Asociación", "Association") } else { t("Flujo", "Flow") }).strong());
+        let f = &self.doc.flows[i];
+        ui.label(egui::RichText::new(tf!("de {} a {}", "from {} to {}", f.source, f.target)).weak());
+        let r = ui.add(egui::TextEdit::singleline(&mut self.doc.flows[i].name).hint_text(t("Etiqueta", "Label")));
+        if r.gained_focus() {
+            self.snapshot();
+        }
+        if self.doc.flows[i].is_sequence() {
+            let r = ui
+                .add(
+                    egui::TextEdit::singleline(&mut self.doc.flows[i].condition)
+                        .hint_text(t("Condición, p. ej. ${monto > 1000}", "Condition, e.g. ${amount > 1000}")),
+                )
+                .on_hover_text(t("Se guarda como conditionExpression en BPMN", "Saved as conditionExpression in BPMN"));
+            if r.gained_focus() {
+                self.snapshot();
+            }
+        }
+        if !association {
+            let mut message = self.doc.flows[i].message;
+            if ui
+                .checkbox(&mut message, t("Flujo de mensaje", "Message flow"))
+                .on_hover_text(t("Entre pools distintos", "Between different pools"))
+                .changed()
+            {
+                self.snapshot();
+                self.doc.flows[i].message = message;
+                if message {
+                    self.doc.flows[i].condition.clear();
+                }
+            }
+        }
+        if ui
+            .button(if association { t("Eliminar asociación", "Delete association") } else { t("Eliminar flujo", "Delete flow") })
+            .clicked()
+        {
+            self.delete_selection();
+        }
+    }
+
+    fn container_props(&mut self, ui: &mut egui::Ui, id: &str) {
+        let lane = self.doc.lane(id).is_some();
+        ui.label(egui::RichText::new(if lane { t("Carril", "Lane") } else { "Pool" }).strong());
+        ui.label(egui::RichText::new(id).weak());
+        let name = match (self.doc.lanes.iter_mut().find(|l| l.id == id), self.doc.pools.iter_mut().find(|p| p.id == id)) {
+            (Some(l), _) => &mut l.name,
+            (_, Some(p)) => &mut p.name,
+            _ => return,
+        };
+        let r = ui.add(egui::TextEdit::singleline(name).hint_text(if lane {
+            t("Rol o área", "Role or team")
+        } else {
+            t("Participante", "Participant")
+        }));
+        if r.gained_focus() {
+            self.snapshot();
+        }
+        ui.horizontal(|ui| {
+            if lane
+                && ui
+                    .button(t("➕ Subcarril", "➕ Sublane"))
+                    .on_hover_text(t(
+                        "Divide este carril; el primer subcarril se queda con sus elementos",
+                        "Splits this lane; the first sublane keeps its elements",
+                    ))
+                    .clicked()
+            {
+                self.snapshot();
+                match self.doc.add_sublane("", id) {
+                    Ok(sub) => self.sel = Sel::Container(sub),
+                    Err(e) => self.fail(e),
+                }
+            }
+            if ui
+                .button(if lane { t("Eliminar carril", "Delete lane") } else { t("Eliminar pool", "Delete pool") })
+                .on_hover_text(t("Los elementos se quedan", "Its elements stay"))
+                .clicked()
+            {
+                self.delete_selection();
+            }
+        });
+    }
+
     /// What an event reacts to; only the triggers BPMN allows on this kind of event.
     fn event_combo(&mut self, ui: &mut egui::Ui, id: &str) {
         let Some(n) = self.doc.node(id) else { return };
@@ -709,18 +1015,56 @@ impl Editor {
         }
     }
 
+    /// A timer's time or a conditional event's condition.
+    fn expr_editor(&mut self, ui: &mut egui::Ui, id: &str) {
+        let Some(i) = self.doc.nodes.iter().position(|n| n.id == id) else { return };
+        let hint = match self.doc.nodes[i].event {
+            Some(core::Trigger::Timer) => {
+                let current = self.doc.nodes[i].time_kind();
+                let mut pick = current;
+                egui::ComboBox::from_label(t("Cuándo", "When")).selected_text(time_label(current)).show_ui(ui, |ui| {
+                    for k in core::TimeKind::ALL {
+                        ui.selectable_value(&mut pick, k, time_label(k));
+                    }
+                });
+                if pick != current {
+                    self.snapshot();
+                    self.doc.nodes[i].time = Some(pick);
+                }
+                match pick {
+                    core::TimeKind::Duration => t("p. ej. PT15M, P2D", "e.g. PT15M, P2D"),
+                    core::TimeKind::Date => t("p. ej. 2026-12-31T09:00:00Z", "e.g. 2026-12-31T09:00:00Z"),
+                    core::TimeKind::Cycle => t("p. ej. R/P1D o 0 0 9 * * ?", "e.g. R/P1D or 0 0 9 * * ?"),
+                }
+            }
+            Some(core::Trigger::Conditional) => t("Condición, p. ej. ${saldo > 0}", "Condition, e.g. ${balance > 0}"),
+            _ => return,
+        };
+        let r = ui.add(egui::TextEdit::singleline(&mut self.doc.nodes[i].expr).hint_text(hint));
+        if r.gained_focus() {
+            self.snapshot();
+        }
+    }
+
+    /// Lane, pool or subprocess the node sits in. Only lanes without sublanes hold nodes.
     fn container_combo(&mut self, ui: &mut egui::Ui, id: &str) {
         let Some(n) = self.doc.node(id) else { return };
         let current = n.parent.clone().or_else(|| n.lane.clone()).or_else(|| n.pool.clone());
         let mut options: Vec<(Option<String>, String)> = vec![(None, t("(ninguno)", "(none)").into())];
         let shown = |name: &str, id: &str| if name.is_empty() { id.to_string() } else { name.to_string() };
         for p in &self.doc.pools {
-            let lanes: Vec<_> = self.doc.lanes.iter().filter(|l| l.pool == p.id).collect();
+            let lanes = self.doc.leaf_lanes(&p.id);
             if lanes.is_empty() {
                 options.push((Some(p.id.clone()), format!("Pool: {}", shown(&p.name, &p.id))));
             }
             for l in lanes {
-                options.push((Some(l.id.clone()), tf!("Carril: {} / {}", "Lane: {} / {}", shown(&p.name, &p.id), shown(&l.name, &l.id))));
+                let mut path = vec![shown(&l.name, &l.id)];
+                let mut up = l.parent.as_deref().and_then(|x| self.doc.lane(x));
+                while let Some(u) = up.filter(|_| path.len() < 16) {
+                    path.insert(0, shown(&u.name, &u.id));
+                    up = u.parent.as_deref().and_then(|x| self.doc.lane(x));
+                }
+                options.push((Some(l.id.clone()), tf!("Carril: {} / {}", "Lane: {} / {}", shown(&p.name, &p.id), path.join(" / "))));
             }
         }
         for s in self.doc.nodes.iter().filter(|s| s.kind == Kind::SubProcess && s.id != id) {
@@ -728,11 +1072,19 @@ impl Editor {
         }
         let text = options.iter().find(|(o, _)| *o == current).map(|(_, t)| t.clone()).unwrap_or_default();
         let mut pick = current.clone();
-        egui::ComboBox::from_label(t("Dentro de", "Inside")).selected_text(text).show_ui(ui, |ui| {
-            for (o, t) in options {
-                ui.selectable_value(&mut pick, o, t);
-            }
-        });
+        // Lane paths get long: label above, combo across the panel.
+        let label = ui.label(t("Dentro de", "Inside")).id;
+        egui::ComboBox::from_id_salt("inside")
+            .width(ui.available_width())
+            .truncate()
+            .selected_text(text)
+            .show_ui(ui, |ui| {
+                for (o, t) in options {
+                    ui.selectable_value(&mut pick, o, t);
+                }
+            })
+            .response
+            .labelled_by(label);
         if pick != current {
             self.snapshot();
             if let Err(e) = self.doc.place_in(id, pick.as_deref()) {
@@ -750,6 +1102,12 @@ impl Editor {
             self.fit_pending = false;
         }
         painter.rect_filled(view, 0.0, ui.visuals().extreme_bg_color);
+        if self.prefs.grid {
+            self.draw_grid(&painter, view, ui.visuals().text_color());
+        }
+        if bg.drag_started() && ui.input(|i| i.modifiers.shift) {
+            self.band = bg.interact_pointer_pos();
+        }
         self.pan_and_zoom(ui, &bg, view);
         // Pools and lanes behind everything, then flows, then shapes over the flows' ends.
         let boxes = self.doc.containers();
@@ -759,17 +1117,56 @@ impl Editor {
             self.sel = flow_hit.map(Sel::Flow).unwrap_or(Sel::None);
         }
         let (connect, dropped) = self.draw_nodes(ui, &painter, view, &boxes);
-        if let Some(id) = dropped {
-            self.drop_node(&id);
+        if !dropped.is_empty()
+            && let Some(b) = self.drag_boxes.take()
+        {
+            for id in &dropped {
+                self.drop_node(id, &b);
+            }
         }
         if let Some((src, p)) = connect {
             self.connect_from(&src, p, view);
+        }
+        self.area_selection(ui, &painter, &bg, view);
+    }
+
+    /// Shift+drag on the background: select every node inside the box.
+    fn area_selection(&mut self, ui: &egui::Ui, painter: &egui::Painter, bg: &egui::Response, view: Rect) {
+        let Some(a) = self.band else { return };
+        let b = ui.input(|i| i.pointer.hover_pos()).unwrap_or(a);
+        let area = Rect::from_two_pos(a, b);
+        let accent = self.prefs.accent();
+        painter.rect(area, 0.0, accent.gamma_multiply(0.12), Stroke::new(1.0, accent), StrokeKind::Inside);
+        if bg.drag_stopped() || !ui.input(|i| i.pointer.any_down()) {
+            let ids = self.doc.nodes.iter().filter(|n| area.contains_rect(self.node_rect(view, n))).map(|n| n.id.clone()).collect();
+            self.set_picked(ids);
+            self.band = None;
+        }
+    }
+
+    /// Dots every 20 units, the step dropped elements snap to (every other one).
+    fn draw_grid(&self, painter: &egui::Painter, view: Rect, ink: Color32) {
+        let step = 20.0 * self.zoom;
+        if step < 8.0 {
+            return;
+        }
+        let dot = ink.gamma_multiply(0.18);
+        let origin = view.min + self.pan;
+        let first = |o: f32, lo: f32| lo + (o - lo).rem_euclid(step);
+        let mut y = first(origin.y, view.top());
+        while y < view.bottom() {
+            let mut x = first(origin.x, view.left());
+            while x < view.right() {
+                painter.circle_filled(pos2(x, y), 1.0, dot);
+                x += step;
+            }
+            y += step;
         }
     }
 
     /// Pan with drag on empty canvas or scroll; zoom with Ctrl/⌘+scroll or pinch.
     fn pan_and_zoom(&mut self, ui: &egui::Ui, bg: &egui::Response, view: Rect) {
-        if bg.dragged() {
+        if bg.dragged() && self.band.is_none() {
             self.pan += bg.drag_delta();
         }
         if bg.hovered() {
@@ -788,7 +1185,7 @@ impl Editor {
     /// Pools and lanes; their header strip selects them.
     fn draw_containers(&mut self, ui: &egui::Ui, painter: &egui::Painter, view: Rect, boxes: &core::geom::Containers) {
         let vis = ui.visuals();
-        let (ink, accent, _) = (vis.text_color(), vis.selection.stroke.color, vis.window_fill);
+        let (ink, accent) = (vis.text_color(), self.prefs.accent());
         let header = (core::geom::HEADER as f32) * self.zoom;
         for (id, r) in boxes.pools.iter().chain(&boxes.lanes) {
             let rect = self.screen_rect(view, *r);
@@ -816,7 +1213,7 @@ impl Editor {
     /// Draws every flow; returns the one under the pointer, if any.
     fn draw_flows(&self, ui: &egui::Ui, painter: &egui::Painter, view: Rect, boxes: &core::geom::Containers) -> Option<String> {
         let vis = ui.visuals();
-        let (ink, accent, fill) = (vis.text_color(), vis.selection.stroke.color, vis.window_fill);
+        let (ink, accent, fill) = (vis.text_color(), self.prefs.accent(), vis.window_fill);
         let mut flow_hit: Option<(f32, String)> = None;
         let pointer = ui.input(|i| i.pointer.hover_pos());
         for f in &self.doc.flows {
@@ -824,17 +1221,29 @@ impl Editor {
             let pts: Vec<Pos2> = pts.iter().map(|&(x, y)| self.to_screen(view, x, y)).collect();
             let selected = self.sel == Sel::Flow(f.id.clone());
             let stroke = Stroke::new(if selected { 2.5 } else { 1.5 }, if selected { accent } else { ink });
-            if f.message {
+            if f.association {
+                painter.extend(Shape::dotted_line(&pts, stroke.color, 5.0 * self.zoom, stroke.width * 0.7));
+            } else if f.message {
                 painter.extend(Shape::dashed_line(&pts, stroke, 6.0 * self.zoom, 4.0 * self.zoom));
                 painter.circle(pts[0], 3.5 * self.zoom, fill, stroke);
             } else {
                 painter.add(Shape::line(pts.clone(), stroke));
             }
-            arrow_head(painter, pts[pts.len() - 2], pts[pts.len() - 1], stroke.color, self.zoom);
-            if !f.name.is_empty() {
+            if !f.association {
+                arrow_head(painter, pts[pts.len() - 2], pts[pts.len() - 1], stroke.color, self.zoom);
+            }
+            // A conditional flow out of an activity starts with a small diamond, as BPMN draws it.
+            if !f.condition.is_empty() && self.doc.node(&f.source).is_some_and(|n| !n.kind.is_gateway()) {
+                let dir = (pts[1] - pts[0]).normalized() * 7.0 * self.zoom;
+                let side = vec2(-dir.y, dir.x) * 0.6;
+                let d = vec![pts[0], pts[0] + dir + side, pts[0] + dir * 2.0, pts[0] + dir - side];
+                painter.add(Shape::convex_polygon(d, fill, stroke));
+            }
+            let text = if f.name.is_empty() { &f.condition } else { &f.name };
+            if !text.is_empty() {
                 let m = pts.len() / 2;
                 let at = pts[m - 1] + (pts[m] - pts[m - 1]) / 2.0 + vec2(4.0, -4.0);
-                painter.text(at, Align2::LEFT_BOTTOM, &f.name, FontId::proportional(11.0 * self.zoom), ink);
+                painter.text(at, Align2::LEFT_BOTTOM, text, FontId::proportional(11.0 * self.zoom), ink);
             }
             if let Some(p) = pointer {
                 let d = pts.windows(2).map(|w| seg_dist(p, w[0], w[1])).fold(f32::MAX, f32::min);
@@ -854,11 +1263,12 @@ impl Editor {
         painter: &egui::Painter,
         view: Rect,
         boxes: &core::geom::Containers,
-    ) -> (Option<(String, Pos2)>, Option<String>) {
+    ) -> (Option<(String, Pos2)>, Vec<String>) {
         let vis = ui.visuals();
-        let (ink, accent, fill) = (vis.text_color(), vis.selection.stroke.color, vis.window_fill);
+        // Strong text on the tinted fills keeps labels readable (see the contrast test).
+        let (ink, accent, fill, dark) = (vis.strong_text_color(), self.prefs.accent(), vis.window_fill, vis.dark_mode);
         let mut connect: Option<(String, Pos2)> = None;
-        let mut dropped: Option<String> = None;
+        let mut dropped: Vec<String> = Vec::new();
         // Outer subprocesses first: their children draw, and take clicks, on top.
         let mut order: Vec<usize> = (0..self.doc.nodes.len()).collect();
         order.sort_by_key(|&i| self.doc.depth(&self.doc.nodes[i]));
@@ -866,32 +1276,22 @@ impl Editor {
             let n = self.doc.nodes[i].clone();
             let expanded = self.doc.is_expanded(&n.id);
             let rect = self.node_rect(view, &n);
-            let selected = self.sel == Sel::Node(n.id.clone());
+            let selected = self.is_picked(&n.id);
             let label = if n.name.is_empty() { kind_label(n.kind).to_string() } else { n.name.clone() };
             let r = ui.interact(rect, Id::unique(("node", &n.id)), Sense::click_and_drag());
             r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, selected, format!("{label}, {}", kind_label(n.kind))));
-            if r.clicked() || r.drag_started() {
-                self.sel = Sel::Node(n.id.clone());
+            if !n.expr.is_empty() {
+                r.clone().on_hover_text(&n.expr);
             }
-            if r.drag_started() {
-                self.snapshot();
-                self.drag_boxes = Some(boxes.clone());
-            }
-            if r.dragged() {
-                let d = r.drag_delta() / self.zoom;
-                self.doc.translate(&n.id, d.x as f64, d.y as f64);
-            }
-            if r.drag_stopped() {
-                let m = &self.doc.nodes[i];
-                let (x, y) = (m.x.unwrap_or(0.0), m.y.unwrap_or(0.0));
-                self.doc.translate(&n.id, (x / 10.0).round() * 10.0 - x, (y / 10.0).round() * 10.0 - y);
-                dropped = Some(n.id.clone());
+            if let Some(moved) = self.node_input(ui, &r, &n.id, boxes) {
+                dropped = moved;
             }
             let stroke = Stroke::new(if selected { 2.5 } else { 1.5 } * self.zoom.max(0.6), if selected { accent } else { ink });
-            draw_node(painter, rect, &n, &label, if expanded { Color32::TRANSPARENT } else { fill }, ink, stroke, self.zoom, expanded);
+            let body = if expanded || n.kind == Kind::TextAnnotation { Color32::TRANSPARENT } else { self.prefs.fill(n.kind, fill, dark) };
+            draw_node(painter, rect, &n, &label, body, ink, stroke, self.zoom, expanded);
 
-            // Connection handle on the selected node: drag it to another node.
-            if selected {
+            // Connection handle on the one selected node: drag it to another node.
+            if self.sel == Sel::Node(n.id.clone()) {
                 let h = pos2(rect.right() + 12.0, rect.center().y);
                 let hr = ui.interact(Rect::from_center_size(h, vec2(14.0, 14.0)), Id::unique(("handle", &n.id)), Sense::drag());
                 hr.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, t("Conectar", "Connect")));
@@ -909,6 +1309,35 @@ impl Editor {
             }
         }
         (connect, dropped)
+    }
+
+    /// Click, Shift/⌘-click and drag on a node. Returns the nodes a drag just dropped.
+    fn node_input(&mut self, ui: &egui::Ui, r: &egui::Response, id: &str, boxes: &core::geom::Containers) -> Option<Vec<String>> {
+        let add = ui.input(|i| i.modifiers.shift || i.modifiers.command);
+        if r.clicked() || (r.drag_started() && !self.is_picked(id)) {
+            self.pick(id, add);
+        }
+        if r.drag_started() {
+            self.snapshot();
+            self.drag_boxes = Some(boxes.clone());
+        }
+        if r.dragged() {
+            let d = r.drag_delta() / self.zoom;
+            for m in self.movers() {
+                self.doc.translate(&m, d.x as f64, d.y as f64);
+            }
+        }
+        if !r.drag_stopped() {
+            return None;
+        }
+        let movers = self.movers();
+        if self.prefs.grid {
+            for m in &movers {
+                let r = self.doc.rect(self.doc.node(m).expect("being dragged"));
+                self.doc.translate(m, (r.x / 10.0).round() * 10.0 - r.x, (r.y / 10.0).round() * 10.0 - r.y);
+            }
+        }
+        Some(movers)
     }
 
     /// The connection handle was dropped at `p`: connect to the node there, or create a task.
@@ -978,7 +1407,36 @@ fn draw_node(
     let c = rect.center();
     let k = n.kind;
     let font = FontId::proportional(12.0 * zoom);
-    if k.is_event() {
+    if k == Kind::TextAnnotation {
+        let arm = 12.0 * zoom;
+        painter.add(Shape::line(
+            vec![rect.left_top() + vec2(arm, 0.0), rect.left_top(), rect.left_bottom(), rect.left_bottom() + vec2(arm, 0.0)],
+            stroke,
+        ));
+        let g = painter.layout(label.to_string(), font, ink, rect.width() - 8.0 * zoom);
+        painter.galley(pos2(rect.left() + 6.0 * zoom, c.y - g.size().y / 2.0), g, ink);
+        return;
+    } else if k == Kind::DataObject {
+        let fold = 10.0 * zoom;
+        let corner = pos2(rect.right() - fold, rect.top());
+        let page = vec![rect.left_top(), corner, pos2(rect.right(), rect.top() + fold), rect.right_bottom(), rect.left_bottom()];
+        painter.add(Shape::convex_polygon(page, fill, stroke));
+        painter.add(Shape::line(
+            vec![corner, pos2(corner.x, corner.y + fold), pos2(rect.right(), rect.top() + fold)],
+            Stroke::new(1.0, stroke.color),
+        ));
+    } else if k == Kind::DataStore {
+        let ry = 7.0 * zoom;
+        let rad = vec2(rect.width() / 2.0, ry);
+        let (top, bottom) = (pos2(c.x, rect.top() + ry), pos2(c.x, rect.bottom() - ry));
+        painter.add(Shape::ellipse_filled(bottom, rad, fill));
+        painter.add(Shape::ellipse_stroke(bottom, rad, stroke));
+        painter.rect_filled(Rect::from_min_max(pos2(rect.left(), top.y), pos2(rect.right(), bottom.y)), 0.0, fill);
+        painter.line_segment([pos2(rect.left(), top.y), pos2(rect.left(), bottom.y)], stroke);
+        painter.line_segment([pos2(rect.right(), top.y), pos2(rect.right(), bottom.y)], stroke);
+        painter.add(Shape::ellipse_filled(top, rad, fill));
+        painter.add(Shape::ellipse_stroke(top, rad, stroke));
+    } else if k.is_event() {
         let r = rect.width() / 2.0;
         let w = if k == Kind::EndEvent { stroke.width * 2.2 } else { stroke.width };
         painter.circle(c, r, fill, Stroke::new(w, stroke.color));
@@ -1031,7 +1489,7 @@ fn draw_node(
         painter.galley(c - g.size() / 2.0, g, ink);
         return;
     }
-    // Events and gateways carry their label underneath.
+    // Events, gateways and data carry their label underneath.
     if !n.name.is_empty() {
         let g = painter.layout(label.to_string(), font, ink, 140.0 * zoom);
         painter.galley(pos2(c.x - g.size().x / 2.0, rect.bottom() + 4.0 * zoom), g, ink);
@@ -1045,25 +1503,98 @@ impl eframe::App for Editor {
 
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
         storage.set_string("lang", PREF_TAGS[LANG_PREF.load(Ordering::Relaxed) as usize].into());
+        storage.set_string("prefs", self.prefs.encode());
     }
 }
 
-/// Settings menu: for now, the interface language.
-fn settings_menu(ui: &mut egui::Ui) {
-    ui.menu_button(t("⚙ Configuración", "⚙ Settings"), |ui| {
-        ui.label(egui::RichText::new(t("Idioma", "Language")).strong());
-        let mut pref = LANG_PREF.load(Ordering::Relaxed);
-        for (i, label) in [t("Según el sistema", "Same as the system"), "Español", "English"].into_iter().enumerate() {
-            ui.radio_value(&mut pref, i as u8, label);
-        }
-        if pref != LANG_PREF.load(Ordering::Relaxed) {
-            set_lang_pref(pref);
-            ui.ctx().request_repaint();
-        }
-    });
-}
-
 impl Editor {
+    /// Settings: language, theme, grid, and how elements are coloured.
+    fn settings_menu(&mut self, ui: &mut egui::Ui) {
+        ui.menu_button(t("⚙ Configuración", "⚙ Settings"), |ui| {
+            ui.label(egui::RichText::new(t("Idioma", "Language")).strong());
+            let mut pref = LANG_PREF.load(Ordering::Relaxed);
+            for (i, label) in [t("Según el sistema", "Same as the system"), "Español", "English"].into_iter().enumerate() {
+                ui.radio_value(&mut pref, i as u8, label);
+            }
+            if pref != LANG_PREF.load(Ordering::Relaxed) {
+                set_lang_pref(pref);
+                ui.ctx().request_repaint();
+            }
+            ui.separator();
+            ui.label(egui::RichText::new(t("Tema", "Theme")).strong());
+            for (i, label) in [t("Como el sistema", "Like the system"), t("Claro", "Light"), t("Oscuro", "Dark")].into_iter().enumerate() {
+                ui.radio_value(&mut self.prefs.theme, i as u8, label);
+            }
+            ui.separator();
+            ui.label(egui::RichText::new(t("Lienzo", "Canvas")).strong());
+            ui.checkbox(&mut self.prefs.grid, t("Grilla y ajuste a ella", "Grid, and snap to it"));
+            ui.checkbox(&mut self.prefs.kind_colors, t("Un color suave por tipo de elemento", "A soft colour per kind of element")).on_hover_text(t(
+                "Inicio verde, fin rojo, intermedios ámbar, tareas azul, subprocesos violeta, compuertas amarillo, datos verde azulado. Apagado: solo forma e ícono, todo en el color principal.",
+                "Start green, end red, intermediate amber, tasks blue, subprocesses violet, gateways yellow, data teal. Off: shape and icon only, everything in the main colour.",
+            ));
+            ui.label(egui::RichText::new(t("Color principal", "Main colour")).strong());
+            for (i, (es, en_, c)) in ACCENTS.iter().enumerate() {
+                ui.horizontal(|ui| {
+                    let (dot, _) = ui.allocate_exact_size(vec2(12.0, 12.0), Sense::hover());
+                    ui.painter().circle_filled(dot.center(), 6.0, *c);
+                    ui.radio_value(&mut self.prefs.accent, i, t(es, en_));
+                });
+            }
+        });
+    }
+
+    /// Applies the theme setting when it changes.
+    fn apply_theme(&mut self, ctx: &egui::Context) {
+        if self.applied_theme != Some(self.prefs.theme) {
+            ctx.set_theme(match self.prefs.theme {
+                1 => egui::ThemePreference::Light,
+                2 => egui::ThemePreference::Dark,
+                _ => egui::ThemePreference::System,
+            });
+            self.applied_theme = Some(self.prefs.theme);
+        }
+    }
+
+    /// Copy, cut, paste, duplicate, select all and Escape, unless a text field has the keyboard.
+    fn selection_keys(&mut self, ctx: &egui::Context) {
+        let (events, all, dup, esc) = ctx.input_mut(|i| {
+            (
+                i.events.clone(),
+                i.consume_key(Modifiers::COMMAND, Key::A),
+                i.consume_key(Modifiers::COMMAND, Key::D),
+                i.key_pressed(Key::Escape),
+            )
+        });
+        for e in events {
+            match e {
+                egui::Event::Copy => {
+                    self.copy(ctx);
+                }
+                egui::Event::Cut => {
+                    if self.copy(ctx) {
+                        self.delete_selection();
+                    }
+                }
+                // Only diagram JSON (what Copy puts there); other text is not ours to paste.
+                egui::Event::Paste(text) => {
+                    if let Ok(clip) = serde_json::from_str::<Diagram>(&text) {
+                        self.paste(clip);
+                    }
+                }
+                _ => {}
+            }
+        }
+        if all {
+            self.set_picked(self.doc.nodes.iter().map(|n| n.id.clone()).collect());
+        }
+        if dup && !self.picked().is_empty() {
+            self.duplicate();
+        }
+        if esc {
+            self.sel = Sel::None;
+        }
+    }
+
     fn draw(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
 
@@ -1096,6 +1627,10 @@ impl Editor {
         if del {
             self.delete_selection();
         }
+        if !typing {
+            self.selection_keys(&ctx);
+        }
+        self.apply_theme(&ctx);
 
         // Ask before closing with unsaved changes.
         if ctx.input(|i| i.viewport().close_requested()) && !self.allow_close {
@@ -1207,6 +1742,118 @@ mod tests {
     }
 
     #[test]
+    fn multi_select_aligns_duplicates_and_deletes_together() {
+        let mut h = Harness::builder().with_size(vec2(1280.0, 800.0)).build_ui_state(|ui, e: &mut Editor| e.draw(ui), editor());
+        h.run_steps(3);
+        let ids: Vec<String> = h.state().doc.nodes.iter().take(3).map(|n| n.id.clone()).collect();
+        let n = h.state().doc.nodes.len();
+        for id in &ids {
+            h.state_mut().pick(id, true);
+        }
+        h.run_steps(3);
+        assert!(h.state().sel == Sel::Nodes(ids.clone()));
+        h.get_by_label("Alinear en fila").click();
+        h.run_steps(3);
+        let d = &h.state().doc;
+        let cy: Vec<f64> = ids.iter().map(|i| d.center(d.node(i).unwrap()).1).collect();
+        assert!(cy.iter().all(|y| (y - cy[0]).abs() < 1e-6), "{cy:?}");
+
+        h.get_by_label("Duplicar").click();
+        h.run_steps(3);
+        assert_eq!(h.state().doc.nodes.len(), n + 3);
+        assert!(matches!(&h.state().sel, Sel::Nodes(v) if v.len() == 3 && v.iter().all(|i| !ids.contains(i))));
+        h.get_by_label("Eliminar").click();
+        h.run_steps(3);
+        assert_eq!(h.state().doc.nodes.len(), n);
+        h.get_by_label("Deshacer").click();
+        h.run_steps(3);
+        assert_eq!(h.state().doc.nodes.len(), n + 3);
+    }
+
+    #[test]
+    fn paste_takes_only_diagram_json_and_lands_a_step_away() {
+        let mut e = editor();
+        let ctx = egui::Context::default();
+        e.sel = Sel::Node("a".into());
+        assert!(e.copy(&ctx));
+        let clip = e.clip.clone().unwrap().0;
+        let text = serde_json::to_string(&clip).unwrap();
+        let back: Diagram = serde_json::from_str(&text).unwrap();
+        let n = e.doc.nodes.len();
+        e.paste(back.clone());
+        e.paste(back);
+        assert_eq!(e.doc.nodes.len(), n + 2);
+        let x = |i: usize| e.doc.nodes[i].x.unwrap();
+        assert_eq!((x(n) - e.doc.node("a").unwrap().x.unwrap(), x(n + 1) - x(n)), (40.0, 40.0));
+        assert!(serde_json::from_str::<Diagram>("hola").is_err(), "plain text is not pasted as a diagram");
+    }
+
+    #[test]
+    fn prefs_survive_a_round_trip_and_bad_values_fall_back() {
+        let p = Prefs { theme: 2, grid: false, kind_colors: false, accent: 1 };
+        assert_eq!(Prefs::decode(&p.encode()), p);
+        assert_eq!(Prefs::decode("theme=9 accent=99 junk"), Prefs::default());
+    }
+
+    #[test]
+    fn kind_fills_keep_text_readable_in_both_themes() {
+        // WCAG contrast of the text colour over each fill: at least 4.5:1 (AA, normal text).
+        fn lum(c: Color32) -> f64 {
+            let ch = |v: u8| {
+                let v = f64::from(v) / 255.0;
+                if v <= 0.03928 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
+            };
+            0.2126 * ch(c.r()) + 0.7152 * ch(c.g()) + 0.0722 * ch(c.b())
+        }
+        let ratio = |a: Color32, b: Color32| {
+            let (x, y) = (lum(a), lum(b));
+            (x.max(y) + 0.05) / (x.min(y) + 0.05)
+        };
+        for (vis, dark) in [(egui::Visuals::light(), false), (egui::Visuals::dark(), true)] {
+            for accent in 0..ACCENTS.len() {
+                for colors in [true, false] {
+                    let p = Prefs { kind_colors: colors, accent, ..Prefs::default() };
+                    for k in Kind::ALL {
+                        let fill = p.fill(k, vis.window_fill, dark);
+                        let r = ratio(vis.strong_text_color(), fill);
+                        assert!(r >= 4.5, "{k:?} dark={dark} accent={accent} colors={colors}: {r:.2}");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn timer_expression_condition_and_sublane_from_the_panel() {
+        let mut h = Harness::builder().with_size(vec2(1280.0, 800.0)).build_ui_state(|ui, e: &mut Editor| e.draw(ui), editor());
+        h.run_steps(3);
+        let e = h.state_mut();
+        let t = e.doc.add_node(Kind::IntermediateCatchEvent, "Espera", None, Some(("a", ""))).unwrap();
+        e.doc.set_event(&t, Some(core::Trigger::Timer)).unwrap();
+        e.sel = Sel::Node(t.clone());
+        h.run_steps(3);
+        h.get_by_label("Cuándo");
+        let f = h.state().doc.flows.iter().find(|f| f.is_sequence()).unwrap().id.clone();
+        h.state_mut().sel = Sel::Flow(f);
+        h.run_steps(3);
+        assert!(h.query_by_label("Flujo de mensaje").is_some());
+
+        h.get_by_label("➕ Pool").click();
+        h.run_steps(3);
+        h.get_by_label("➕ Carril").click();
+        h.run_steps(3);
+        let lane = h.state().doc.lanes[0].id.clone();
+        h.state_mut().sel = Sel::Container(lane.clone());
+        h.run_steps(3);
+        h.get_by_label("➕ Subcarril").click();
+        h.run_steps(3);
+        let d = &h.state().doc;
+        assert_eq!(d.sublanes(&lane).count(), 1);
+        // The added timer has no outgoing flow yet; nothing else, and nothing about lanes.
+        assert_eq!(d.validate().len(), 1, "{:?}", d.validate());
+    }
+
+    #[test]
     fn pool_and_lane_buttons_then_drop_into_the_other_lane() {
         let mut h = Harness::builder().with_size(vec2(1280.0, 800.0)).build_ui_state(|ui, e: &mut Editor| e.draw(ui), editor());
         h.run_steps(3);
@@ -1228,9 +1875,8 @@ mod tests {
         let boxes = e.doc.containers();
         let band = boxes.get(&l2).unwrap();
         let a = e.doc.rect(e.doc.node("a").unwrap());
-        e.drag_boxes = Some(boxes);
         e.doc.translate("a", 0.0, band.center().1 - a.center().1);
-        e.drop_node("a");
+        e.drop_node("a", &boxes);
         assert_eq!(e.doc.node("a").unwrap().lane.as_deref(), Some(l2.as_str()));
         let lane = e.doc.containers().get(&l2).unwrap();
         let a = e.doc.rect(e.doc.node("a").unwrap());
@@ -1292,6 +1938,30 @@ mod demo {
         });
         h.run_steps(2);
         h.render().unwrap().save(out("cards").join(format!("{name}.png"))).unwrap();
+    }
+
+    /// Theme, colour and selection variants of one diagram, to check them by eye:
+    /// `cargo test -p bpmn-craft-desktop -- --ignored look_and_feel` (images in target/demo/looks).
+    #[test]
+    #[ignore = "renders with wgpu"]
+    fn look_and_feel() {
+        let doc = core::load(Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/reclamo.bpmn"))).unwrap();
+        let picked: Vec<String> = ["revisar", "analizar", "reembolso"].map(String::from).to_vec();
+        let looks = [
+            ("light", Prefs { theme: 1, ..Prefs::default() }, Sel::None),
+            ("dark", Prefs { theme: 2, ..Prefs::default() }, Sel::Node("espera".into())),
+            ("plain-orange", Prefs { theme: 1, kind_colors: false, accent: 1, ..Prefs::default() }, Sel::Nodes(picked.clone())),
+            ("plain-violet-dark", Prefs { theme: 2, kind_colors: false, accent: 3, grid: false }, Sel::Flow("f3".into())),
+        ];
+        for (name, prefs, sel) in looks {
+            let mut h = Harness::builder()
+                .with_size(vec2(1280.0, 800.0))
+                .with_pixels_per_point(2.0)
+                .wgpu()
+                .build_ui_state(|ui, e: &mut Editor| e.draw(ui), Editor { doc: doc.clone(), prefs, sel, ..Editor::default() });
+            h.run_steps(4);
+            h.render().unwrap().save(out("looks").join(format!("{name}.png"))).unwrap();
+        }
     }
 
     #[test]

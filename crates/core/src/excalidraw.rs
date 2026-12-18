@@ -51,7 +51,7 @@ pub fn write(d: &Diagram) -> String {
         let lane = d.lane(id);
         let mut c = base(id, "rectangle", r.x, r.y, r.w, r.h, 40_000 + j);
         c["customData"] = match lane {
-            Some(l) => json!({"bpmn": "lane", "pool": l.pool}),
+            Some(l) => json!({"bpmn": "lane", "pool": l.pool, "parent": l.parent}),
             None => json!({"bpmn": "participant"}),
         };
         let name = lane.map(|l| l.name.as_str()).or_else(|| d.pool(id).map(|p| p.name.as_str())).unwrap_or_default();
@@ -91,6 +91,10 @@ pub fn write(d: &Diagram) -> String {
         if let Some(t) = n.event {
             cd["event"] = json!(t.tag());
         }
+        if !n.expr.is_empty() {
+            cd["expr"] = json!(n.expr);
+            cd["time"] = json!(n.time);
+        }
         for (k, v) in [("pool", &n.pool), ("lane", &n.lane), ("parent", &n.parent)] {
             if let Some(v) = v {
                 cd[k] = json!(v);
@@ -100,7 +104,7 @@ pub fn write(d: &Diagram) -> String {
         if !n.name.is_empty() {
             let tid = format!("{}_label", n.id);
             b.push(json!({"id": tid, "type": "text"}));
-            if typ == "rectangle" && !expanded {
+            if typ == "rectangle" && !expanded && w >= 100.0 {
                 els.push(text(&tid, &n.id, &n.name, (x, y + h / 2.0 - 10.0, w, 20.0), 10_000 + i));
             } else {
                 // Events and gateways are small: label below. An open subprocess: label on top.
@@ -122,17 +126,24 @@ pub fn write(d: &Diagram) -> String {
         let mut a = base(&f.id, "arrow", sx, sy, maxx - minx, maxy - miny, 20_000 + i);
         let m = a.as_object_mut().expect("object");
         let rel: Vec<Value> = pts.iter().map(|(x, y)| json!([x - sx, y - sy])).collect();
+        let style = if f.association {
+            "dotted"
+        } else if f.message {
+            "dashed"
+        } else {
+            "solid"
+        };
         for (k, v) in [
             ("points", json!(rel)),
             ("lastCommittedPoint", Value::Null),
             ("startBinding", json!({"elementId": f.source, "focus": 0, "gap": 1})),
             ("endBinding", json!({"elementId": f.target, "focus": 0, "gap": 1})),
             ("startArrowhead", if f.message { json!("dot") } else { Value::Null }),
-            ("endArrowhead", json!("arrow")),
+            ("endArrowhead", if f.association { Value::Null } else { json!("arrow") }),
             ("roundness", Value::Null),
-            ("elbowed", json!(true)),
-            ("strokeStyle", json!(if f.message { "dashed" } else { "solid" })),
-            ("customData", json!({"message": f.message})),
+            ("elbowed", json!(!f.association)),
+            ("strokeStyle", json!(style)),
+            ("customData", json!({"message": f.message, "association": f.association, "condition": f.condition})),
         ] {
             m.insert(k.into(), v);
         }
@@ -175,7 +186,8 @@ pub fn parse(text: &str) -> Result<Diagram> {
                 continue;
             }
             Some("lane") => {
-                d.lanes.push(crate::Lane { id, name, pool: s(&e["customData"], "pool") });
+                let parent = e["customData"]["parent"].as_str().map(String::from);
+                d.lanes.push(crate::Lane { id, name, pool: s(&e["customData"], "pool"), parent });
                 continue;
             }
             _ => {}
@@ -192,11 +204,14 @@ pub fn parse(text: &str) -> Result<Diagram> {
         let member = |k: &str| e["customData"][k].as_str().map(String::from);
         (n.pool, n.lane, n.parent) = (member("pool"), member("lane"), member("parent"));
         n.event = e["customData"]["event"].as_str().and_then(crate::Trigger::from_tag);
+        n.expr = s(&e["customData"], "expr");
+        n.time = serde_json::from_value(e["customData"]["time"].clone()).ok().flatten();
         d.nodes.push(n);
     }
     for e in els.iter().filter(live).filter(|e| e["type"] == "arrow") {
         let (Some(a), Some(b)) = (e["startBinding"]["elementId"].as_str(), e["endBinding"]["elementId"].as_str()) else { continue };
         let message = e["customData"]["message"].as_bool().unwrap_or(e["strokeStyle"] == "dashed");
+        let association = e["customData"]["association"].as_bool().unwrap_or(e["strokeStyle"] == "dotted");
         let end_ok = |x: &str| d.node(x).is_some() || (message && d.pool(x).is_some());
         if end_ok(a) && end_ok(b) {
             let id = s(e, "id");
@@ -206,6 +221,8 @@ pub fn parse(text: &str) -> Result<Diagram> {
                 source: a.into(),
                 target: b.into(),
                 message,
+                association,
+                condition: s(&e["customData"], "condition"),
             });
         }
     }

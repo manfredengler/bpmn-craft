@@ -16,13 +16,13 @@ Lista viva. Cada punto puede convertirse en un issue; si te interesa uno, coment
 
 Objetivo: que la mayoría de los `.bpmn` reales de Bizagi o Camunda se abran **y se guarden** sin perder nada, y que editar a mano sea tan ágil como dibujar con un agente.
 
-- [ ] Conservar las expresiones de temporizadores y condiciones (`timeDuration`, `timeCycle`, `conditionExpression`), editables en el panel y por MCP.
-- [ ] Data objects, data stores y anotaciones de texto, para que más archivos de Bizagi o Camunda se editen en el lugar.
-- [ ] Carriles anidados (`childLaneSet`).
-- [ ] Selección múltiple, copiar y pegar, y alinear en el editor.
-- [ ] Configuración: tema claro u oscuro y ajuste a la grilla, junto al idioma.
-- [ ] Accesibilidad visual: colores sutiles que distingan cada familia de elementos (eventos, tareas, compuertas, subprocesos), con contraste suficiente en tema claro y oscuro.
-- [ ] Modo sin colores diferenciales: solo forma e ícono, con un color de acento elegido en Configuración (por ejemplo azul o naranja) que se aplica sobre el tema claro u oscuro.
+- [x] Conservar las expresiones de temporizadores y condiciones (`timeDuration`, `timeCycle`, `conditionExpression`), editables en el panel y por MCP.
+- [x] Data objects, data stores y anotaciones de texto, para que más archivos de Bizagi o Camunda se editen en el lugar.
+- [x] Carriles anidados (`childLaneSet`).
+- [x] Selección múltiple, copiar y pegar, y alinear en el editor.
+- [x] Configuración: tema claro u oscuro y ajuste a la grilla, junto al idioma.
+- [x] Accesibilidad visual: colores sutiles que distingan cada familia de elementos (eventos, tareas, compuertas, subprocesos), con contraste suficiente en tema claro y oscuro.
+- [x] Modo sin colores diferenciales: solo forma e ícono, con un color de acento elegido en Configuración (por ejemplo azul o naranja) que se aplica sobre el tema claro u oscuro.
 
 ### Después
 

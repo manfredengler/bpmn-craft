@@ -1,0 +1,191 @@
+{
+  "connections": {
+    "48 h": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Reembolsar",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Analizar caso": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "48 h",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Llega un reclamo": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Revisar reclamo",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Reembolsar": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Responder",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Responder": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Cerrado",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Revisar reclamo": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "¿Simple?",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "¿Simple?": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Responder",
+            "type": "main"
+          }
+        ],
+        [
+          {
+            "index": 0,
+            "node": "Analizar caso",
+            "type": "main"
+          }
+        ]
+      ]
+    }
+  },
+  "name": "Reclamo de cliente",
+  "nodes": [
+    {
+      "id": "bpmn-inicio",
+      "name": "Llega un reclamo",
+      "notes": "bpmn:startEvent:inicio pool=empresa lane=nivel1 event=message",
+      "parameters": {},
+      "position": [
+        190.0,
+        122.0
+      ],
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1.0
+    },
+    {
+      "id": "bpmn-revisar",
+      "name": "Revisar reclamo",
+      "notes": "bpmn:userTask:revisar pool=empresa lane=nivel1",
+      "parameters": {},
+      "position": [
+        276.0,
+        100.0
+      ],
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1.0
+    },
+    {
+      "id": "bpmn-simple",
+      "name": "¿Simple?",
+      "notes": "bpmn:exclusiveGateway:simple pool=empresa lane=nivel1",
+      "parameters": {},
+      "position": [
+        426.0,
+        115.0
+      ],
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.0
+    },
+    {
+      "id": "bpmn-responder",
+      "name": "Responder",
+      "notes": "bpmn:sendTask:responder pool=empresa lane=nivel1",
+      "parameters": {},
+      "position": [
+        1162.0,
+        100.0
+      ],
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1.0
+    },
+    {
+      "id": "bpmn-analizar",
+      "name": "Analizar caso",
+      "notes": "bpmn:userTask:analizar pool=empresa lane=nivel2",
+      "parameters": {},
+      "position": [
+        651.0,
+        330.0
+      ],
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1.0
+    },
+    {
+      "id": "bpmn-espera",
+      "name": "48 h",
+      "notes": "bpmn:intermediateCatchEvent:espera pool=empresa lane=nivel2 event=timer time=timeDuration expr=PT48H",
+      "parameters": {},
+      "position": [
+        926.0,
+        352.0
+      ],
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1.0
+    },
+    {
+      "id": "bpmn-reembolso",
+      "name": "Reembolsar",
+      "notes": "bpmn:serviceTask:reembolso pool=empresa lane=finanzas",
+      "parameters": {},
+      "position": [
+        1012.0,
+        560.0
+      ],
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1.0
+    },
+    {
+      "id": "bpmn-fin",
+      "name": "Cerrado",
+      "notes": "bpmn:endEvent:fin pool=empresa lane=nivel1",
+      "parameters": {},
+      "position": [
+        1312.0,
+        122.0
+      ],
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1.0
+    }
+  ],
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

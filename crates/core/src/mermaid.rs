@@ -1,7 +1,9 @@
 //! Mermaid `flowchart`. Mermaid has no BPMN shapes, so kinds map to shapes:
 //! start `((…))`, end `(((…)))`, gateway `{…}`, intermediate event `>…]`, collapsed
 //! subprocess `[[…]]`, task `[…]`. Pools, lanes and expanded subprocesses are `subgraph`s;
-//! message flows are dotted `-.->`. The exact kind of everything is kept in `%% bpmn:` comment
+//! message flows are dotted `-.->`, associations `-.-`. Data objects are `[/…/]`, data stores
+//! `[(…)]`. Timer and condition expressions ride in `%% bpmn-expr:` and `%% bpmn-cond:` lines,
+//! sublanes are subgraphs inside lanes. The exact kind of everything is kept in `%% bpmn:` comment
 //! lines so a round trip keeps it; other tools ignore comments.
 //!
 //! Hand-written subgraphs without those comments read as: a top-level subgraph is a lane of
@@ -18,6 +20,8 @@ fn shape(k: Kind) -> (&'static str, &'static str) {
         Kind::EndEvent => ("(((", ")))"),
         Kind::IntermediateThrowEvent | Kind::IntermediateCatchEvent => (">", "]"),
         Kind::SubProcess | Kind::CallActivity => ("[[", "]]"),
+        Kind::DataObject => ("[/", "/]"),
+        Kind::DataStore => ("[(", ")]"),
         k if k.is_gateway() => ("{", "}"),
         _ => ("[", "]"),
     }
@@ -41,13 +45,7 @@ pub fn write(d: &Diagram) -> String {
     for p in &d.pools {
         out += &format!("  subgraph {}[{}]\n  %% bpmn: {} participant\n", p.id, shown(&p.name, &p.id), p.id);
         let lanes: Vec<&Lane> = d.lanes.iter().filter(|l| l.pool == p.id).collect();
-        for l in &lanes {
-            out += &format!("    subgraph {}[{}]\n    %% bpmn: {} lane\n", l.id, shown(&l.name, &l.id), l.id);
-            for n in roots(&|n| n.lane.as_deref() == Some(&l.id)) {
-                node(d, n, 3, &mut out);
-            }
-            out += "    end\n";
-        }
+        lane_graphs(d, &p.id, None, 2, &mut out);
         for n in roots(&|n| d.pool_of(n) == Some(&p.id) && (lanes.is_empty() || d.lane_of(n).is_none())) {
             node(d, n, 2, &mut out);
         }
@@ -57,14 +55,38 @@ pub fn write(d: &Diagram) -> String {
         node(d, n, 1, &mut out);
     }
     for f in &d.flows {
-        let arrow = if f.message { "-.->" } else { "-->" };
+        let arrow = if f.association {
+            "-.-"
+        } else if f.message {
+            "-.->"
+        } else {
+            "-->"
+        };
         if f.name.is_empty() {
             out += &format!("  {} {arrow} {}\n", f.source, f.target);
         } else {
             out += &format!("  {} {arrow}|{}| {}\n", f.source, label(&f.name), f.target);
         }
+        if !f.condition.is_empty() {
+            out += &format!("  %% bpmn-cond: {} {} {}\n", f.source, f.target, f.condition);
+        }
     }
     out
+}
+
+/// The lanes of `pool` nested in `parent`, as subgraphs holding their nodes and sublanes.
+fn lane_graphs(d: &Diagram, pool: &str, parent: Option<&str>, depth: usize, out: &mut String) {
+    let ind = "  ".repeat(depth);
+    for l in d.lanes.iter().filter(|l| l.pool == pool && l.parent.as_deref() == parent) {
+        *out += &format!("{ind}subgraph {}[{}]\n{ind}%% bpmn: {} lane\n", l.id, shown(&l.name, &l.id), l.id);
+        for n in d.nodes.iter().filter(|n| n.parent.is_none() && n.lane.as_deref() == Some(&l.id)) {
+            node(d, n, depth + 1, out);
+        }
+        if depth < 16 {
+            lane_graphs(d, pool, Some(&l.id), depth + 1, out);
+        }
+        *out += &format!("{ind}end\n");
+    }
 }
 
 fn node(d: &Diagram, n: &Node, depth: usize, out: &mut String) {
@@ -80,6 +102,9 @@ fn node(d: &Diagram, n: &Node, depth: usize, out: &mut String) {
     let (o, c) = shape(n.kind);
     let trigger = n.event.map(|t| format!(":{}", t.tag())).unwrap_or_default();
     *out += &format!("{ind}{}{o}{}{c}\n{ind}%% bpmn: {} {}{trigger}\n", n.id, shown(&n.name, &n.id), n.id, n.kind.tag());
+    if !n.expr.is_empty() {
+        *out += &format!("{ind}%% bpmn-expr: {} {} {}\n", n.id, n.time_kind().tag(), n.expr);
+    }
 }
 
 /// Splits `id<shape>` into id, kind (if a shape was given), and label.
@@ -88,7 +113,11 @@ fn node_ref(s: &str) -> (String, Option<Kind>, String) {
     let end = s.find(|c: char| !(c.is_alphanumeric() || c == '_' || c == '-')).unwrap_or(s.len());
     let (id, rest) = s.split_at(end);
     let rest = rest.trim();
-    let kind = if rest.starts_with("(((") {
+    let kind = if rest.starts_with("[/") {
+        Some(Kind::DataObject)
+    } else if rest.starts_with("[(") {
+        Some(Kind::DataStore)
+    } else if rest.starts_with("(((") {
         Some(Kind::EndEvent)
     } else if rest.starts_with("((") {
         Some(Kind::StartEvent)
@@ -103,7 +132,7 @@ fn node_ref(s: &str) -> (String, Option<Kind>, String) {
     } else {
         None
     };
-    let text = rest.trim_matches(|c| "([{>}])".contains(c)).trim().trim_matches('"').replace("#quot;", "\"");
+    let text = rest.trim_matches(|c| "([{>}])/".contains(c)).trim().trim_matches('"').replace("#quot;", "\"");
     (id.to_string(), kind, text)
 }
 
@@ -120,13 +149,29 @@ fn is_noise(line: &str) -> bool {
     line.is_empty() || ["%%", "flowchart", "graph", "classDef", "class ", "style ", "direction"].iter().any(|p| line.starts_with(p))
 }
 
-/// Splits `a --> b -->|x| c`, `a -- x --> b` and dotted `a -.-> b` into node references and
-/// one (label, dotted) per arrow.
-fn split_chain(line: &str) -> (Vec<String>, Vec<(String, bool)>) {
+/// An arrow as read: plain, dotted with a head (message flow), or dotted without (association).
+#[derive(Clone, Copy, PartialEq)]
+enum Arrow {
+    Plain,
+    Dotted,
+    Link,
+}
+
+/// Splits `a --> b -->|x| c`, `a -- x --> b`, dotted `a -.-> b` and `a -.- b` into node
+/// references and one (label, arrow) per arrow.
+fn split_chain(line: &str) -> (Vec<String>, Vec<(String, Arrow)>) {
     let mut parts = Vec::new();
     let mut labels = Vec::new();
     let mut rest = line;
-    while let Some((i, arrow)) = ["-.->", "-->", "---"].iter().filter_map(|a| rest.find(a).map(|i| (i, *a))).min() {
+    // Leftmost arrow; at the same spot the longer one (`-.->` over `-.-`).
+    let next = |r: &str| {
+        ["-.->", "-->", "---", "-.-"]
+            .iter()
+            .filter_map(|a| r.find(a).map(|i| (i, std::cmp::Reverse(a.len()), *a)))
+            .min()
+            .map(|(i, _, a)| (i, a))
+    };
+    while let Some((i, arrow)) = next(rest) {
         let (left, right) = rest.split_at(i);
         let right = right[arrow.len()..].trim_start();
         let (left, pre) = match left.find(" -- ") {
@@ -134,7 +179,11 @@ fn split_chain(line: &str) -> (Vec<String>, Vec<(String, bool)>) {
             None => (left, String::new()),
         };
         parts.push(left.trim().to_string());
-        let dotted = arrow == "-.->";
+        let dotted = match arrow {
+            "-.->" => Arrow::Dotted,
+            "-.-" => Arrow::Link,
+            _ => Arrow::Plain,
+        };
         if let Some(r) = right.strip_prefix('|') {
             let j = r.find('|').unwrap_or(r.len());
             labels.push((r[..j].trim().trim_matches('"').replace("#quot;", "\""), dotted));
@@ -184,7 +233,12 @@ fn assign_subgraphs(d: &mut Diagram, subs: &[Sub], kinds: &HashMap<String, Strin
                         })
                         .clone(),
                 };
-                d.lanes.push(Lane { id: s.id.clone(), name: s.name.clone(), pool });
+                let parent = s.outer.filter(|&o| roles[o] == "lane").map(|o| subs[o].id.clone());
+                let pool = match &parent {
+                    Some(p) => d.lanes.iter().find(|l| l.id == *p).map_or(pool, |l| l.pool.clone()),
+                    None => pool,
+                };
+                d.lanes.push(Lane { id: s.id.clone(), name: s.name.clone(), pool, parent });
             }
             _ => {
                 // The subgraph decides where it sits, even if an edge mentioned it first.
@@ -219,14 +273,28 @@ fn assign_subgraphs(d: &mut Diagram, subs: &[Sub], kinds: &HashMap<String, Strin
     }
 }
 
+/// `%% <prefix> a b rest of line` comments: three fields, the last one free text.
+fn meta_line(line: &str, prefix: &str, into: &mut Vec<(String, String, String)>) {
+    if let Some(rest) = line.strip_prefix(prefix) {
+        let mut it = rest.trim().splitn(3, ' ');
+        if let (Some(a), Some(b), Some(c)) = (it.next(), it.next(), it.next()) {
+            into.push((a.into(), b.into(), c.trim().into()));
+        }
+    }
+}
+
 pub fn parse(text: &str) -> Result<Diagram> {
     let mut d = Diagram::default();
     let mut kinds: HashMap<String, String> = HashMap::new();
     let mut subs: Vec<Sub> = Vec::new();
     let mut open: Vec<usize> = Vec::new();
     let mut home: HashMap<String, usize> = HashMap::new(); // node id -> subgraph it was first seen in
-    let mut edges: Vec<(String, String, String, bool)> = Vec::new();
+    let mut edges: Vec<(String, String, String, Arrow)> = Vec::new();
+    let mut exprs: Vec<(String, String, String)> = Vec::new(); // node, time element, expression
+    let mut conds: Vec<(String, String, String)> = Vec::new(); // source, target, condition
     for line in text.lines().map(str::trim) {
+        meta_line(line, "%% bpmn-expr:", &mut exprs);
+        meta_line(line, "%% bpmn-cond:", &mut conds);
         if let Some(rest) = line.strip_prefix("%% bpmn:") {
             let mut it = rest.split_whitespace();
             if let (Some(id), Some(tag)) = (it.next(), it.next()) {
@@ -283,8 +351,23 @@ pub fn parse(text: &str) -> Result<Diagram> {
     }
 
     assign_subgraphs(&mut d, &subs, &kinds, &mut home);
-    for (a, b, name, dotted) in edges {
-        d.connect(&a, &b, &name, dotted)?;
+    for (a, b, name, arrow) in edges {
+        let id = d.connect(&a, &b, &name, arrow == Arrow::Dotted)?;
+        if arrow == Arrow::Link
+            && let Some(f) = d.flows.iter_mut().find(|f| f.id == id)
+        {
+            (f.association, f.message) = (true, false);
+        }
+    }
+    for (id, time, expr) in exprs {
+        if let Some(n) = d.nodes.iter_mut().find(|n| n.id == id) {
+            (n.expr, n.time) = (expr, crate::TimeKind::from_tag(&time));
+        }
+    }
+    for (s, t, cond) in conds {
+        if let Some(f) = d.flows.iter_mut().find(|f| f.source == s && f.target == t && f.condition.is_empty()) {
+            f.condition = cond;
+        }
     }
     Ok(d)
 }

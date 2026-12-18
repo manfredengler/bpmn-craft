@@ -23,6 +23,9 @@ Las tools de bpmn-craft (`diagram_put`, `node_add`, `flow_add`, `diagram_validat
 - Compuertas: `exclusiveGateway` con preguntas (“¿Aprobada?”) y flujos nombrados (“sí”/“no”); `parallelGateway` para trabajo simultáneo, que se vuelve a unir con otra paralela.
 - Un **pool** por organización o participante; un **carril** por rol o área dentro del pool. La comunicación entre pools va con message flows (`flow_add` con `message: true`), nunca con flujos de secuencia.
 - Agrupa pasos internos de una etapa en un **subproceso** cuando superen ~5 tareas.
+- Si el usuario da un plazo o una condición, guárdalos: `expr` con `time` (`duration` `PT48H`, `date`, `cycle` `R/P1D`) en temporizadores, `expr` en eventos condicionales y `condition` en los flujos que salen de una compuerta (`flow_update`).
+- Documentos y sistemas que se leen o escriben van como `dataObjectReference` o `dataStoreReference`, y las aclaraciones como `textAnnotation`, agregados con `after` del paso al que pertenecen (quedan unidos por una asociación).
+- Para dividir un carril por subequipos, `container_add` con `parent` (subcarriles).
 - Prefiere `.bpmn` como archivo fuente; los demás formatos se generan desde él.
 
 ## Si las tools no están disponibles

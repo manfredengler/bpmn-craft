@@ -14,6 +14,8 @@ path = "src/main.rs"
 [dependencies]
 bpmn-craft-core.workspace = true
 anyhow.workspace = true
+# Copy and paste carry the selection as diagram JSON through the system clipboard.
+serde_json.workspace = true
 # `persistence` keeps settings (language) and the window size between runs.
 eframe = { version = "0.38", features = ["persistence"] }
 # Task markers are emoji; bundle a monochrome emoji font so they draw on every OS.
