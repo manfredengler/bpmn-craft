@@ -26,11 +26,11 @@ Principles: **minimal** (one model, one tool registry, one module per format), *
 
 ## Scope
 
-**Included (v0.6.0)**
+**Included (v0.7.0)**
 
 - The process and collaboration elements of BPMN 2.0.2, one by one ([inventory, in Spanish](docs/bpmn-cobertura.md)): start, intermediate, boundary (interrupting or not) and end events with every trigger (message, timer, signal, conditional, error, escalation, compensation, link, cancel, terminate, multiple and parallel multiple); every kind of task (a receive task can start the process) and call activity; subprocesses, event subprocesses, transactions and ad hoc subprocesses; loop, multi-instance and compensation markers, with their conditions; exclusive, parallel, inclusive, complex and event-based gateways; sequence flows (with conditions or default) and message flows; data objects (and collections) and data stores with a state, annotations and groups; pools, lanes and sublanes.
-- Import and export: BPMN 2.0 (Bizagi, Camunda, Flowable, Signavio, bpmn.io), Mermaid, Excalidraw and n8n. Export to SVG.
-- Automatic lane-by-lane layout, structural validation, a CLI and an MCP server over stdio.
+- Import and export: BPMN 2.0 (Bizagi, Camunda, Flowable, Signavio, bpmn.io), Mermaid, Excalidraw and n8n (round trip without loss, [tested against real n8n](docs/compatibilidad.md#n8n)). Export to SVG.
+- Automatic lane-by-lane layout, validation with errors and warnings apart (a broken file opens up to where it was well written), a CLI and an MCP server over stdio.
 - Native desktop editor with undo, zoom, drag-to-connect, rename in place (double click), pool and lane sizes by hand, z-order, line jumps where flows cross, earlier versions on save (optional), multi-select, copy and paste, align, light or dark theme, colours per kind of element and reload from disk, in Spanish or English following the system language (or `BPMN_CRAFT_LANG=es|en`).
 - Installers for macOS (`.dmg`), Windows (`.msi` and `.exe`) and Linux (`.deb` and `.AppImage`), with the CLI included.
 

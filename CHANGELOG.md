@@ -4,6 +4,8 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.7.0] - 2026-12-18
+
 n8n de ida y vuelta, probado contra n8n real en Docker y 148 plantillas públicas, y una validación que separa errores de advertencias sin dejar de mostrar el diagrama.
 
 ### Agregado
@@ -191,6 +193,7 @@ Primera versión pública.
 - n8n pierde los message flows y los nombres de los pools; las uniones paralelas pasan como `No Op`, no como `Merge`.
 - Los emoji de los marcadores de tarea están probados en macOS; en Windows y Linux falta verificarlos.
 
+[0.7.0]: https://github.com/manfredengler/bpmn-craft/releases/tag/v0.7.0
 [0.6.0]: https://github.com/manfredengler/bpmn-craft/releases/tag/v0.6.0
 [0.5.0]: https://github.com/manfredengler/bpmn-craft/releases/tag/v0.5.0
 [0.3.0]: https://github.com/manfredengler/bpmn-craft/releases/tag/v0.3.0
