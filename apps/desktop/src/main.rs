@@ -56,17 +56,26 @@ struct Prefs {
     kind_colors: bool,
     /// Index in `ACCENTS`: selection, handles, and the fill when `kind_colors` is off.
     accent: usize,
+    /// Keep the file being replaced as a dated version on every save. Off: saving replaces it.
+    history: bool,
 }
 
 impl Default for Prefs {
     fn default() -> Self {
-        Prefs { theme: 0, grid: true, kind_colors: true, accent: 0 }
+        Prefs { theme: 0, grid: true, kind_colors: true, accent: 0, history: false }
     }
 }
 
 impl Prefs {
     fn encode(&self) -> String {
-        format!("theme={} grid={} colors={} accent={}", self.theme, u8::from(self.grid), u8::from(self.kind_colors), self.accent)
+        format!(
+            "theme={} grid={} colors={} accent={} history={}",
+            self.theme,
+            u8::from(self.grid),
+            u8::from(self.kind_colors),
+            self.accent,
+            u8::from(self.history)
+        )
     }
 
     fn decode(s: &str) -> Prefs {
@@ -77,6 +86,7 @@ impl Prefs {
                 ("grid", Ok(n)) => p.grid = n == 1,
                 ("colors", Ok(n)) => p.kind_colors = n == 1,
                 ("accent", Ok(n)) if n < ACCENTS.len() => p.accent = n,
+                ("history", Ok(n)) => p.history = n == 1,
                 _ => {}
             }
         }
@@ -275,6 +285,8 @@ struct Editor {
     applied_theme: Option<u8>,
     /// Where a Shift+drag area selection started (screen).
     band: Option<Pos2>,
+    /// The name being typed on the canvas: element id and the text so far.
+    editing: Option<(String, String)>,
     /// The last copy, and how many times it was pasted (each paste lands a step further).
     clip: Option<(Diagram, u32)>,
 }
@@ -300,6 +312,7 @@ impl Default for Editor {
             prefs: Prefs::default(),
             applied_theme: None,
             band: None,
+            editing: None,
             clip: None,
         }
     }
@@ -444,6 +457,14 @@ impl Editor {
             }
             _ => p,
         };
+        // The file about to be replaced becomes a version, when asked for.
+        if same
+            && self.prefs.history
+            && let Err(e) = core::history::keep(&p)
+        {
+            self.fail(tf!("No se pudo guardar la versión anterior: {e}", "Could not keep the previous version: {e}"));
+            return false;
+        }
         match core::save(&p, &self.doc) {
             Ok(()) => {
                 let svg = p.extension().is_some_and(|e| e.eq_ignore_ascii_case("svg"));
@@ -511,10 +532,24 @@ impl Editor {
         match self.doc.add_node(kind, "", None, after.as_deref().map(|a| (a, ""))) {
             Ok(id) => {
                 if after.is_none() {
+                    // Middle of the view, moved down past anything already there.
                     let c = self.to_world(view, view.center());
                     let (w, h) = kind.size();
+                    let (x, mut y) = (c.0 - w / 2.0, c.1 - h / 2.0);
+                    let taken = |y: f64| {
+                        self.doc.nodes.iter().filter(|n| n.id != id && !self.doc.is_expanded(&n.id) && n.kind != Kind::Group).any(|n| {
+                            let r = self.doc.rect(n);
+                            x < r.right() + 10.0 && r.x < x + w + 10.0 && y < r.bottom() + 10.0 && r.y < y + h + 10.0
+                        })
+                    };
+                    for _ in 0..50 {
+                        if !taken(y) {
+                            break;
+                        }
+                        y += 30.0;
+                    }
                     let n = self.doc.nodes.iter_mut().find(|n| n.id == id).expect("just added");
-                    (n.x, n.y) = (Some(c.0 - w / 2.0), Some(c.1 - h / 2.0));
+                    (n.x, n.y) = (Some(x), Some(y));
                 }
                 self.sel = Sel::Node(id);
             }
@@ -855,6 +890,7 @@ impl Editor {
             }
             ui.separator();
             self.settings_menu(ui);
+            self.versions_menu(ui);
             let (msg, err) = &self.status;
             let color = if *err { ui.visuals().error_fg_color } else { ui.visuals().weak_text_color() };
             ui.label(egui::RichText::new(msg).color(color));
@@ -1295,7 +1331,8 @@ impl Editor {
             self.draw_grid(&painter, view, ui.visuals().text_color());
         }
         if bg.drag_started() && ui.input(|i| i.modifiers.shift) {
-            self.band = bg.interact_pointer_pos();
+            // From where the button went down, not where the drag was first noticed.
+            self.band = ui.input(|i| i.pointer.press_origin()).or(bg.interact_pointer_pos());
         }
         self.pan_and_zoom(ui, &bg, view);
         // Pools and lanes behind everything, then flows, then shapes over the flows' ends.
@@ -1303,7 +1340,12 @@ impl Editor {
         self.draw_containers(ui, &painter, view, &boxes);
         let flow_hit = self.draw_flows(ui, &painter, view, &boxes);
         if bg.clicked() {
-            self.sel = flow_hit.map(Sel::Flow).unwrap_or(Sel::None);
+            self.sel = flow_hit.clone().map(Sel::Flow).unwrap_or(Sel::None);
+        }
+        if bg.double_clicked()
+            && let Some(f) = flow_hit
+        {
+            self.start_editing(&f);
         }
         let (connect, dropped) = self.draw_nodes(ui, &painter, view, &boxes);
         if !dropped.is_empty()
@@ -1317,6 +1359,79 @@ impl Editor {
             self.connect_from(&src, p, view);
         }
         self.area_selection(ui, &painter, &bg, view);
+        self.inline_editor(ui, view, &boxes);
+    }
+
+    /// Starts typing the name of a node, flow, pool or lane right on the canvas.
+    fn start_editing(&mut self, id: &str) {
+        let d = &self.doc;
+        let name = d
+            .node(id)
+            .map(|n| n.name.clone())
+            .or_else(|| d.flows.iter().find(|f| f.id == id).map(|f| f.name.clone()))
+            .or_else(|| d.lane(id).map(|l| l.name.clone()))
+            .or_else(|| d.pool(id).map(|p| p.name.clone()));
+        if let Some(name) = name {
+            self.editing = Some((id.to_string(), name));
+        }
+    }
+
+    /// Where the name of `id` is typed: over a task, under an event, gateway or data, at a flow's
+    /// middle, across a pool or lane's header.
+    fn edit_box(&self, view: Rect, boxes: &core::geom::Containers, id: &str) -> Option<Rect> {
+        let z = self.zoom;
+        if let Some(n) = self.doc.node(id) {
+            let r = self.node_rect(view, n);
+            let corner = n.kind == Kind::Group || self.doc.is_expanded(id);
+            let inside = n.kind.is_activity() || n.kind == Kind::TextAnnotation;
+            return Some(if corner {
+                Rect::from_min_size(r.min + vec2(4.0, 4.0) * z, vec2(180.0, 24.0))
+            } else if inside {
+                Rect::from_center_size(r.center(), vec2(r.width().max(140.0), 24.0))
+            } else {
+                Rect::from_center_size(pos2(r.center().x, r.bottom() + 16.0), vec2(160.0, 24.0))
+            });
+        }
+        if let Some(f) = self.doc.flows.iter().find(|f| f.id == id) {
+            let pts = self.doc.route_with(f, boxes)?;
+            let m = pts.len() / 2;
+            let (a, b) = (self.to_screen(view, pts[m - 1].0, pts[m - 1].1), self.to_screen(view, pts[m].0, pts[m].1));
+            return Some(Rect::from_center_size(a + (b - a) / 2.0 - vec2(0.0, 14.0), vec2(160.0, 24.0)));
+        }
+        let r = self.screen_rect(view, boxes.get(id)?);
+        let header = core::geom::HEADER as f32 * z;
+        Some(Rect::from_min_size(pos2(r.left() + header + 4.0, r.center().y - 12.0), vec2(200.0, 24.0)))
+    }
+
+    /// The text field of an inline rename: Enter or clicking away keeps it, Esc drops it.
+    fn inline_editor(&mut self, ui: &mut egui::Ui, view: Rect, boxes: &core::geom::Containers) {
+        let Some((id, mut text)) = self.editing.take() else { return };
+        let Some(at) = self.edit_box(view, boxes, &id) else { return };
+        let field =
+            egui::TextEdit::multiline(&mut text).desired_rows(1).desired_width(at.width()).hint_text(t("Nombre", "Name")).return_key(None);
+        let r = ui.put(at, field);
+        if !r.has_focus() && !r.lost_focus() {
+            r.request_focus();
+        }
+        let (enter, esc) = ui.input(|i| (i.key_pressed(Key::Enter) && !i.modifiers.shift, i.key_pressed(Key::Escape)));
+        if esc {
+            return;
+        }
+        // Clicking away takes the keyboard from the field: that keeps the name too.
+        if enter || r.lost_focus() {
+            let before = self.doc.clone();
+            match self.doc.rename(&id, text.trim()) {
+                Ok(()) if self.doc != before => {
+                    let after = std::mem::replace(&mut self.doc, before);
+                    self.snapshot();
+                    self.doc = after;
+                }
+                Ok(()) => {}
+                Err(e) => self.oops(e),
+            }
+            return;
+        }
+        self.editing = Some((id, text));
     }
 
     /// Shift+drag on the background: select every node inside the box.
@@ -1388,6 +1503,9 @@ impl Editor {
             });
             if hr.clicked() {
                 self.sel = Sel::Container(id.clone());
+            }
+            if hr.double_clicked() {
+                self.start_editing(id);
             }
             let selected = self.sel == Sel::Container(id.clone());
             let stroke = Stroke::new(if selected { 2.5 } else { 1.0 }, if selected { accent } else { ink });
@@ -1481,6 +1599,9 @@ impl Editor {
             r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, selected, format!("{label}, {}", kind_label(n.kind))));
             if !n.expr.is_empty() {
                 r.clone().on_hover_text(&n.expr);
+            }
+            if r.double_clicked() {
+                self.start_editing(&n.id);
             }
             if let Some(moved) = self.node_input(ui, &r, &n.id, boxes) {
                 dropped = moved;
@@ -1887,6 +2008,12 @@ impl Editor {
                 ui.radio_value(&mut self.prefs.theme, i as u8, label);
             }
             ui.separator();
+            ui.label(egui::RichText::new(t("Archivo", "File")).strong());
+            ui.checkbox(&mut self.prefs.history, t("Guardar versiones anteriores", "Keep earlier versions")).on_hover_text(t(
+                "Cada vez que guardas, la versión que se reemplaza queda en .bpmn-craft-history junto al archivo. Apagado: guardar reemplaza el archivo.",
+                "Each save keeps the version it replaces in .bpmn-craft-history next to the file. Off: saving replaces the file.",
+            ));
+            ui.separator();
             ui.label(egui::RichText::new(t("Lienzo", "Canvas")).strong());
             ui.checkbox(&mut self.prefs.grid, t("Grilla y ajuste a ella", "Grid, and snap to it"));
             ui.checkbox(&mut self.prefs.kind_colors, t("Un color suave por tipo de elemento", "A soft colour per kind of element")).on_hover_text(t(
@@ -1900,6 +2027,35 @@ impl Editor {
                     ui.painter().circle_filled(dot.center(), 6.0, *c);
                     ui.radio_value(&mut self.prefs.accent, i, t(es, en_));
                 });
+            }
+        });
+    }
+
+    /// Earlier versions of the open file, newest first: picking one brings it back as unsaved
+    /// changes, so it can be undone or saved over the current one.
+    fn versions_menu(&mut self, ui: &mut egui::Ui) {
+        let Some(path) = self.path.clone() else { return };
+        let versions = core::history::list(&path);
+        if versions.is_empty() {
+            return;
+        }
+        ui.menu_button(tf!("Versiones ({})", "Versions ({})", versions.len()), |ui| {
+            ui.label(egui::RichText::new(t("Restaurar una versión anterior", "Restore an earlier version")).strong());
+            for v in versions.iter().take(30) {
+                let name = v.file_name().unwrap_or_default().to_string_lossy();
+                let when = name.split(' ').take(2).collect::<Vec<_>>().join(" ");
+                if ui.button(format!("{when} (UTC)")).clicked() {
+                    match core::load(v) {
+                        Ok(d) => {
+                            self.snapshot();
+                            self.doc = d;
+                            self.sel = Sel::None;
+                            self.say(t("Versión restaurada: guarda para quedarte con ella", "Version restored: save to keep it"));
+                        }
+                        Err(e) => self.oops(e),
+                    }
+                    ui.close();
+                }
             }
         });
     }
@@ -1926,6 +2082,13 @@ impl Editor {
                 i.key_pressed(Key::Escape),
             )
         });
+        // Consumed, so the field this opens does not take the same Enter as "done".
+        if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::F2) | i.consume_key(Modifiers::NONE, Key::Enter)) {
+            match self.sel.clone() {
+                Sel::Node(id) | Sel::Flow(id) | Sel::Container(id) => self.start_editing(&id),
+                _ => {}
+            }
+        }
         for e in events {
             match e {
                 egui::Event::Copy => {
@@ -2126,6 +2289,373 @@ mod tests {
         assert_eq!(h.state().doc.nodes.len(), before);
     }
 
+    type H = Harness<'static, Editor>;
+
+    fn h_new(e: Editor) -> H {
+        // Frames a sixtieth of a second apart, as on screen: double clicks need it.
+        let mut h =
+            Harness::builder().with_size(vec2(1280.0, 800.0)).with_step_dt(1.0 / 60.0).build_ui_state(|ui, e: &mut Editor| e.draw(ui), e);
+        h.run_steps(3);
+        h
+    }
+
+    fn pointer(h: &H, p: Pos2, pressed: bool) {
+        pointer_with(h, p, pressed, Modifiers::NONE);
+    }
+
+    fn pointer_with(h: &H, p: Pos2, pressed: bool, m: Modifiers) {
+        h.event_modifiers(egui::Event::PointerButton { pos: p, button: egui::PointerButton::Primary, pressed, modifiers: m }, m);
+    }
+
+    /// Press at `from`, move there in steps, release at `to`, as a hand would.
+    fn drag(h: &mut H, from: Pos2, to: Pos2) {
+        drag_with(h, from, to, Modifiers::NONE);
+    }
+
+    fn drag_with(h: &mut H, from: Pos2, to: Pos2, m: Modifiers) {
+        h.event_modifiers(egui::Event::PointerMoved(from), m);
+        h.run();
+        pointer_with(h, from, true, m);
+        h.run();
+        for i in 1..=6 {
+            h.event_modifiers(egui::Event::PointerMoved(from + (to - from) * i as f32 / 6.0), m);
+            h.run();
+        }
+        pointer_with(h, to, false, m);
+        h.run_steps(3);
+    }
+
+    fn double_click(h: &mut H, p: Pos2) {
+        // Half a second after any earlier click, or egui counts a triple click.
+        h.run_steps(30);
+        h.event(egui::Event::PointerMoved(p));
+        h.step();
+        for _ in 0..2 {
+            pointer(h, p, true);
+            h.step();
+            pointer(h, p, false);
+            h.step();
+        }
+        h.run_steps(2);
+    }
+
+    /// Types into the field that has the keyboard, then Enter.
+    fn type_and_enter(h: &mut H, text: &str) {
+        h.event(egui::Event::Key { key: Key::A, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::COMMAND });
+        h.event(egui::Event::Text(text.into()));
+        h.run();
+        h.key_press(Key::Enter);
+        h.run_steps(3);
+    }
+
+    fn node_at(h: &H, label: &str) -> Rect {
+        h.get_by_label(label).rect()
+    }
+
+    /// What a user can do by hand, start to finish, through the real widgets: new diagram,
+    /// palette, rename on the canvas, drag, connect by the handle, delete, undo and redo,
+    /// pools and lanes, renaming a lane and a flow in place.
+    #[test]
+    fn a_whole_session_by_hand() {
+        let mut h = h_new(Editor::default());
+        h.get_by_label("Nuevo").click();
+        h.run_steps(3);
+        assert_eq!(h.state().doc.nodes.len(), 1);
+
+        // Palette after a selected element: connected.
+        h.get_by_label("Inicio, Inicio").click();
+        h.run_steps(3);
+        h.get_by_label("Tarea").click();
+        h.run_steps(3);
+        let task = h.state().doc.nodes.last().unwrap().id.clone();
+        h.get_by_label("Fin").click();
+        h.run_steps(3);
+        assert_eq!(h.state().doc.flows.len(), 2);
+        assert!(h.state().doc.validate().is_empty(), "{:?}", h.state().doc.validate());
+
+        // Rename the task right on the canvas.
+        let r = node_at(&h, "Tarea, Tarea");
+        double_click(&mut h, r.center());
+        assert!(h.state().editing.is_some(), "double click opens the name field");
+        type_and_enter(&mut h, "Revisar pedido");
+        assert_eq!(h.state().doc.node(&task).unwrap().name, "Revisar pedido");
+        assert!(h.state().editing.is_none());
+
+        // Esc drops what was typed.
+        h.state_mut().sel = Sel::Node(task.clone());
+        h.key_press(Key::F2);
+        h.run_steps(2);
+        h.event(egui::Event::Text("xyz".into()));
+        h.key_press(Key::Escape);
+        h.run_steps(3);
+        assert_eq!(h.state().doc.node(&task).unwrap().name, "Revisar pedido");
+
+        // Drag it down.
+        let (x0, y0) = (h.state().doc.node(&task).unwrap().x.unwrap(), h.state().doc.node(&task).unwrap().y.unwrap());
+        let r = node_at(&h, "Revisar pedido, Tarea");
+        drag(&mut h, r.center(), r.center() + vec2(0.0, 90.0));
+        let n = h.state().doc.node(&task).unwrap();
+        let want = 90.0 / f64::from(h.state().zoom);
+        // Follows the pointer the whole way (to within the grid snap).
+        assert!(
+            (n.y.unwrap() - y0 - want).abs() <= 10.0 && (n.x.unwrap() - x0).abs() <= 10.0,
+            "moved {want} down: {:?} -> {:?}",
+            (x0, y0),
+            (n.x, n.y)
+        );
+
+        // An unconnected element, then connect the start to it with the handle.
+        h.state_mut().sel = Sel::None;
+        h.run_steps(2);
+        h.get_by_label("Tarea de usuario").click();
+        h.run_steps(3);
+        let user = h.state().doc.nodes.last().unwrap().id.clone();
+        h.get_by_label("Inicio, Inicio").click();
+        h.run_steps(3);
+        let handle = h.get_by_label("Conectar").rect().center();
+        let target = node_at(&h, "Tarea de usuario, Tarea de usuario").center();
+        drag(&mut h, handle, target);
+        assert!(h.state().doc.flows.iter().any(|f| f.source != task && f.target == user), "connected by the handle");
+
+        // Delete it with the keyboard, undo, redo.
+        h.get_by_label("Tarea de usuario, Tarea de usuario").click();
+        h.run_steps(2);
+        h.key_press(Key::Delete);
+        h.run_steps(3);
+        assert!(h.state().doc.node(&user).is_none());
+        h.get_by_label("Deshacer").click();
+        h.run_steps(3);
+        assert!(h.state().doc.node(&user).is_some());
+        h.get_by_label("Rehacer").click();
+        h.run_steps(3);
+        assert!(h.state().doc.node(&user).is_none());
+
+        // A pool with a lane, renamed in place.
+        h.get_by_label("➕ Pool").click();
+        h.run_steps(3);
+        h.get_by_label("➕ Carril").click();
+        h.run_steps(3);
+        let lane = h.state().doc.lanes[0].id.clone();
+        let strip = h.get_by_label(&format!("Carril {lane}")).rect();
+        double_click(&mut h, strip.center());
+        type_and_enter(&mut h, "Ventas");
+        assert_eq!(h.state().doc.lane(&lane).unwrap().name, "Ventas");
+
+        // A flow, renamed with Enter after selecting it.
+        let f = h.state().doc.flows[0].id.clone();
+        h.state_mut().sel = Sel::Flow(f.clone());
+        h.run_steps(2);
+        h.key_press(Key::Enter);
+        h.run_steps(2);
+        type_and_enter(&mut h, "pedido válido");
+        assert_eq!(h.state().doc.flows.iter().find(|x| x.id == f).unwrap().name, "pedido válido");
+        assert!(h.state().doc.validate().is_empty(), "{:?}", h.state().doc.validate());
+    }
+
+    /// The rest of what hands do on the canvas and the panel: zoom and pan, area selection,
+    /// a new task by dropping the handle on empty space, change type and trigger from the panel,
+    /// Ordenar and Ajustar vista, delete a flow.
+    #[test]
+    fn canvas_and_panel_by_hand() {
+        let mut h = h_new(editor());
+        let canvas = h.ctx.memory(|m| m.data.get_temp::<Rect>(Id::unique("view"))).unwrap();
+
+        // Zoom with a pinch (or Ctrl/⌘+wheel), pan with the wheel.
+        let z0 = h.state().zoom;
+        h.event(egui::Event::PointerMoved(canvas.center()));
+        h.event(egui::Event::Zoom(1.5));
+        h.run_steps(3);
+        assert!(h.state().zoom > z0 * 1.3, "zoomed in");
+        let pan0 = h.state().pan;
+        h.event(egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta: vec2(0.0, -120.0),
+            modifiers: Modifiers::NONE,
+            phase: egui::TouchPhase::Move,
+            source: egui::MouseWheelSource::Wheel,
+        });
+        h.run_steps(10);
+        assert!(h.state().pan.y < pan0.y - 50.0, "panned");
+        h.get_by_label("Ajustar vista").click();
+        h.run_steps(3);
+        let all = h.state().doc.nodes.iter().all(|n| canvas.contains_rect(h.state().node_rect(canvas, n)));
+        assert!(all, "Ajustar vista shows every element");
+
+        // Shift+drag on empty canvas picks what is inside the box.
+        let band = canvas.shrink(4.0);
+        let inside: Vec<String> =
+            h.state().doc.nodes.iter().filter(|n| band.contains_rect(h.state().node_rect(canvas, n))).map(|n| n.id.clone()).collect();
+        drag_with(&mut h, band.left_top(), band.right_bottom(), Modifiers::SHIFT);
+        h.run_steps(2);
+        match &h.state().sel {
+            Sel::Nodes(ids) => assert_eq!((ids.len(), ids.iter().all(|i| inside.contains(i))), (inside.len(), true)),
+            s => panic!("area selection gave {s:?}"),
+        }
+        assert!(inside.len() >= 4, "{inside:?}");
+
+        // The handle dropped on empty space makes a connected task there.
+        h.state_mut().sel = Sel::Node("a".into());
+        h.run_steps(2);
+        let before = h.state().doc.nodes.len();
+        let handle = h.get_by_label("Conectar").rect().center();
+        drag(&mut h, handle, pos2(canvas.right() - 60.0, canvas.top() + 60.0));
+        let d = &h.state().doc;
+        assert_eq!(d.nodes.len(), before + 1);
+        let new = d.nodes.last().unwrap().id.clone();
+        assert!(d.flows.iter().any(|f| f.source == "a" && f.target == new));
+
+        // Type and trigger from the panel's combo boxes.
+        h.state_mut().sel = Sel::Node(new.clone());
+        h.run_steps(2);
+        h.get_by_label("Tipo").click();
+        h.run_steps(2);
+        h.get_all_by_label("Tarea de servicio").last().unwrap().click();
+        h.run_steps(3);
+        assert_eq!(h.state().doc.node(&new).unwrap().kind, Kind::ServiceTask);
+        let end = h.state().doc.nodes.iter().find(|n| n.kind == Kind::EndEvent).unwrap().id.clone();
+        h.state_mut().sel = Sel::Node(end.clone());
+        h.run_steps(2);
+        h.get_by_label("Disparador").click();
+        h.run_steps(2);
+        h.get_all_by_label("Señal").last().unwrap().click();
+        h.run_steps(3);
+        assert_eq!(h.state().doc.node(&end).unwrap().event, Some(core::Trigger::Signal));
+
+        // Ordenar lays the new task out with the rest, then delete a flow from the panel.
+        h.get_by_label("Ordenar").click();
+        h.run_steps(3);
+        let f = h.state().doc.flows.iter().find(|f| f.target == new).unwrap().id.clone();
+        h.state_mut().sel = Sel::Flow(f.clone());
+        h.run_steps(2);
+        h.get_by_label("Eliminar flujo").click();
+        h.run_steps(3);
+        assert!(h.state().doc.flows.iter().all(|x| x.id != f));
+    }
+
+    fn scratch(name: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("bpmn-craft-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    /// Saving from the editor and opening again gives back the same diagram, in every format,
+    /// and through a chain of all of them.
+    #[test]
+    fn save_and_open_every_format_without_changes() {
+        let doc = core::load(Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/catalogo.bpmn"))).unwrap();
+        let meaning = |d: &Diagram| {
+            let mut v: Vec<String> = d
+                .nodes
+                .iter()
+                .map(|n| format!("{} {} {:?} {:?} {} {}", n.id, n.kind.tag(), n.event, n.parent, n.expr, n.extras().join(" ")))
+                .collect();
+            v.extend(d.flows.iter().map(|f| format!("{} {} {} {} {}", f.source, f.target, f.message, f.condition, f.default)));
+            v.sort();
+            v
+        };
+        let dir = scratch("formats");
+        let mut e = Editor { doc: doc.clone(), ..Editor::default() };
+        for ext in ["bpmn", "mmd", "excalidraw", "json"] {
+            let before = e.doc.clone();
+            let p = dir.join(format!("p.{ext}"));
+            assert!(e.save_to(p.clone()), "{ext}: {}", e.status.0);
+            let saved = e.path.clone().unwrap();
+            e.open(saved.clone());
+            assert!(!e.status.1, "{ext}: {}", e.status.0);
+            let back = &e.doc;
+            if ext == "json" {
+                // n8n holds the flow, not the data, notes and groups.
+                let flow = |d: &Diagram| {
+                    meaning(&Diagram {
+                        nodes: d.nodes.iter().filter(|n| !n.kind.is_artifact()).cloned().collect(),
+                        flows: vec![],
+                        ..Default::default()
+                    })
+                };
+                assert_eq!(flow(back), flow(&doc), "{ext}");
+            } else {
+                assert_eq!(meaning(back), meaning(&doc), "{ext} (through every format before it)");
+                let group = |d: &Diagram| d.node("grupo").map(|g| (g.x, g.y, g.w, g.h));
+                assert_eq!(group(back), group(&doc), "{ext}: the group stays around what it groups");
+                assert_eq!(back.validate(), Vec::<String>::new(), "{ext}");
+            }
+            if ext == "bpmn" || ext == "excalidraw" {
+                for n in &before.nodes {
+                    let (was, now) = (before.rect(n), back.rect(back.node(&n.id).unwrap()));
+                    assert_eq!((now.x, now.y, now.w, now.h), (was.x, was.y, was.w, was.h), "{ext} keeps where {} is drawn", n.id);
+                }
+            }
+            // Keep chaining from the full model, not from n8n's reduced one.
+            if ext == "json" {
+                e.doc = doc.clone();
+            }
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// Every example, in every format, opens in the editor without warnings and as a valid
+    /// diagram, and shows the same elements whichever format it came from.
+    #[test]
+    fn every_example_opens_cleanly_in_every_format() {
+        let dir = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples"));
+        let mut names: Vec<PathBuf> =
+            std::fs::read_dir(dir).unwrap().flatten().map(|e| e.path()).filter(|p| !p.to_string_lossy().ends_with(".svg")).collect();
+        names.sort();
+        assert!(names.len() >= 20, "{names:?}");
+        let mut by_stem: std::collections::BTreeMap<String, Vec<usize>> = Default::default();
+        for p in names {
+            let mut e = Editor::default();
+            e.open(p.clone());
+            assert!(!e.status.1, "{}: {}", p.display(), e.status.0);
+            assert_eq!(e.doc.validate(), Vec::<String>::new(), "{}", p.display());
+            let stem = p.file_name().unwrap().to_string_lossy().split('.').next().unwrap().to_string();
+            by_stem.entry(stem).or_default().push(e.doc.nodes.iter().filter(|n| !n.kind.is_artifact()).count());
+        }
+        for (stem, counts) in by_stem {
+            assert!(counts.windows(2).all(|w| w[0] == w[1]), "{stem}: {counts:?}");
+        }
+    }
+
+    /// With "Keep earlier versions" on, each save keeps the replaced file; the Versions menu
+    /// brings one back as an undoable change. Off (the default), saving just replaces.
+    #[test]
+    fn earlier_versions_are_kept_and_restored() {
+        let dir = scratch("versions");
+        let p = dir.join("v.bpmn");
+        let mut h = h_new(editor());
+        assert!(h.state_mut().save_to(p.clone()));
+        h.state_mut().doc.name = "dos".into();
+        assert!(h.state_mut().save_to(p.clone()));
+        assert!(core::history::list(&p).is_empty(), "off by default: saving replaces");
+
+        h.get_by_label("⚙ Configuración").click();
+        h.run_steps(2);
+        h.get_by_label("Guardar versiones anteriores").click();
+        h.run_steps(2);
+        h.key_press(Key::Escape);
+        h.run_steps(2);
+        assert!(h.state().prefs.history);
+        h.state_mut().doc.name = "tres".into();
+        assert!(h.state_mut().save_to(p.clone()));
+        h.state_mut().doc.name = "cuatro".into();
+        assert!(h.state_mut().save_to(p.clone()));
+        assert_eq!(core::history::list(&p).len(), 2);
+        assert_eq!(core::load(&core::history::list(&p)[1]).unwrap().name, "dos", "the oldest kept is what the first kept save replaced");
+
+        h.run_steps(2);
+        h.get_by_label("Versiones (2)").click();
+        h.run_steps(2);
+        h.get_all_by_label_contains("(UTC)").next().unwrap().click();
+        h.run_steps(3);
+        assert_eq!(h.state().doc.name, "tres", "newest kept version");
+        assert!(h.state().dirty);
+        h.get_by_label("Deshacer").click();
+        h.run_steps(2);
+        assert_eq!(h.state().doc.name, "cuatro");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
     #[test]
     fn reloads_agent_edits_but_never_over_unsaved_work() {
         let p = std::env::temp_dir().join(format!("bpmn-craft-reload-{}.bpmn", std::process::id()));
@@ -2204,7 +2734,7 @@ mod tests {
 
     #[test]
     fn prefs_survive_a_round_trip_and_bad_values_fall_back() {
-        let p = Prefs { theme: 2, grid: false, kind_colors: false, accent: 1 };
+        let p = Prefs { theme: 2, grid: false, kind_colors: false, accent: 1, history: true };
         assert_eq!(Prefs::decode(&p.encode()), p);
         assert_eq!(Prefs::decode("theme=9 accent=99 junk"), Prefs::default());
     }
@@ -2404,7 +2934,7 @@ mod demo {
             ("light", Prefs { theme: 1, ..Prefs::default() }, Sel::None),
             ("dark", Prefs { theme: 2, ..Prefs::default() }, Sel::Node("espera".into())),
             ("plain-orange", Prefs { theme: 1, kind_colors: false, accent: 1, ..Prefs::default() }, Sel::Nodes(picked.clone())),
-            ("plain-violet-dark", Prefs { theme: 2, kind_colors: false, accent: 3, grid: false }, Sel::Flow("f3".into())),
+            ("plain-violet-dark", Prefs { theme: 2, kind_colors: false, accent: 3, grid: false, history: false }, Sel::Flow("f3".into())),
         ];
         for (name, prefs, sel) in looks {
             let mut h = Harness::builder()

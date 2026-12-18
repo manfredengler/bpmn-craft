@@ -17,6 +17,18 @@ Todo el estándar BPMN 2.0.2 de proceso y colaboración, elemento por elemento (
 - Tools: `attached`, `interrupting`, `parts`, `repeat`, `compensation`, `collection` y la posición y tamaño de los grupos en `node_add` y `node_update`; `default` en `flow_add` y `flow_update`.
 - Nuevo ejemplo `examples/catalogo.*` con todos los elementos.
 
+### Agregado en 0.5: edición a mano
+
+- **Renombrar en el lugar**: doble clic sobre un elemento, flujo, carril o pool (o F2 o Enter con uno seleccionado) abre un campo sobre el lienzo. Enter o hacer clic afuera confirma, Esc cancela; se deshace como cualquier cambio.
+- **Versiones anteriores**, opcional en Configuración → Archivo: cada vez que guardas, el archivo que se reemplaza queda en `.bpmn-craft-history/` junto a él, con la fecha UTC. El menú **Versiones** restaura una como cambio sin guardar. Apagado (por defecto), guardar reemplaza el archivo.
+- Pruebas que usan el editor como una persona: una sesión completa con mouse y teclado, guardar y abrir en cada formato sin perder nada, y cada ejemplo abierto en cada formato.
+
+### Corregido en 0.5
+
+- Un elemento nuevo sin conexión ya no aparece encima de otro: baja hasta encontrar lugar.
+- La selección por área parte donde se presionó el botón, no unos píxeles después.
+- Los grupos conservan su posición en Mermaid y n8n.
+
 ### Cambiado
 
 - Un `.bpmn` con escalamiento, compensación o enlace ya se guarda en el lugar.

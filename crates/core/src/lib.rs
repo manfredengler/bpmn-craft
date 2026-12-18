@@ -4,6 +4,7 @@
 pub mod bpmn;
 pub mod excalidraw;
 pub mod geom;
+pub mod history;
 pub use geom::Rect;
 pub mod mermaid;
 pub mod n8n;
@@ -497,6 +498,10 @@ impl Node {
         if let (Some(w), Some(h)) = (self.w, self.h) {
             out.push(format!("size={w}x{h}"));
         }
+        // A group is drawn around nodes by hand: formats without positions still keep where.
+        if let (Kind::Group, Some(x), Some(y)) = (self.kind, self.x, self.y) {
+            out.push(format!("at={x},{y}"));
+        }
         out
     }
 
@@ -509,6 +514,11 @@ impl Node {
             ("repeat", v) => self.repeat = Repeat::from_tag(v),
             ("compensation", _) => self.compensation = true,
             ("collection", _) => self.collection = true,
+            ("at", v) => {
+                if let Some((x, y)) = v.split_once(',') {
+                    (self.x, self.y) = (x.parse().ok(), y.parse().ok());
+                }
+            }
             ("size", v) => {
                 if let Some((w, h)) = v.split_once('x') {
                     (self.w, self.h) = (w.parse().ok(), h.parse().ok());

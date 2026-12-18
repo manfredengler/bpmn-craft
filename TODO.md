@@ -38,6 +38,13 @@ Inventario completo y estado de cada elemento en [docs/bpmn-cobertura.md](docs/b
 - [x] Marcadores de bucle, multiinstancia (paralela y secuencial) y compensación.
 - [x] Compuerta compleja y flujo por defecto.
 - [x] Colección de datos y grupos.
+
+### 0.5: todo lo que se hace a mano, probado
+
+- [x] Renombrar en el lugar: doble clic (o F2 o Enter) sobre un elemento, un flujo, un carril o un pool; Enter confirma, Esc cancela, se deshace.
+- [x] Versiones anteriores al guardar, como opción en Configuración (apagado: guardar reemplaza). Menú **Versiones** para restaurar una.
+- [x] Prueba de una sesión completa con mouse y teclado reales (paleta, arrastrar, conectar con la manija, borrar, deshacer y rehacer, pools y carriles, zoom, desplazamiento, selección por área, cambiar tipo y disparador, Ordenar).
+- [x] Guardar y abrir en cada formato, encadenados, sin cambiar el diagrama; cada ejemplo abre limpio en cada formato.
 - [x] Ejemplo `examples/catalogo.*` con todos los elementos, y pruebas que lo recorren en cada formato.
 
 ### Pendiente del estándar (más adelante o buscando ayuda)
