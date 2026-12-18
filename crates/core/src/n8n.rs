@@ -8,7 +8,7 @@
 //! shortcut: parallel joins are plain No Op nodes, not `Merge`; flow labels are dropped. Upgrade
 //! when someone executes generated workflows with real parallel branches.
 
-use crate::{Diagram, Kind, Node};
+use crate::{Diagram, Kind, Node, Trigger};
 use anyhow::{Result, bail};
 use serde_json::{Map, Value, json};
 use std::collections::{HashMap, HashSet};
@@ -45,7 +45,11 @@ pub fn write(d: &Diagram) -> String {
     let mut conns = Map::new();
     for n in &d.nodes {
         let outs: Vec<_> = d.flows.iter().filter(|f| !f.message && f.source == n.id && d.node(&f.target).is_some()).collect();
-        let (typ, ver, params) = node_type(n.kind, outs.len());
+        let (typ, ver, params) = if n.kind == Kind::StartEvent && n.event == Some(Trigger::Timer) {
+            ("n8n-nodes-base.scheduleTrigger", 1.2, json!({}))
+        } else {
+            node_type(n.kind, outs.len())
+        };
         nodes.push(json!({
             "parameters": params, "id": format!("bpmn-{}", n.id), "name": names[n.id.as_str()],
             "type": typ, "typeVersion": ver, "position": [n.x.unwrap_or(0.0), n.y.unwrap_or(0.0)],
@@ -54,7 +58,7 @@ pub fn write(d: &Diagram) -> String {
         if outs.is_empty() {
             continue;
         }
-        let branching = typ != "n8n-nodes-base.noOp" && typ != "n8n-nodes-base.manualTrigger";
+        let branching = typ != "n8n-nodes-base.noOp" && !typ.ends_with("Trigger");
         let link = |t: &str| json!({"node": names[t], "type": "main", "index": 0});
         let main: Vec<Value> = if branching {
             outs.iter().map(|f| json!([link(&f.target)])).collect()
@@ -77,6 +81,9 @@ fn note(n: &Node) -> String {
             s += &format!(" {k}={v}");
         }
     }
+    if let Some(t) = n.event {
+        s += &format!(" event={}", t.tag());
+    }
     s
 }
 
@@ -90,6 +97,7 @@ fn read_note(s: &str) -> Option<Node> {
             Some(("pool", v)) => n.pool = Some(v.into()),
             Some(("lane", v)) => n.lane = Some(v.into()),
             Some(("parent", v)) => n.parent = Some(v.into()),
+            Some(("event", v)) => n.event = Trigger::from_tag(v),
             _ => {}
         }
     }
@@ -129,7 +137,9 @@ pub fn parse(text: &str) -> Result<Diagram> {
         }
         let mut node = n["notes"].as_str().and_then(read_note).unwrap_or_else(|| {
             foreign = true;
-            Node::new(format!("Node_{}", i + 1), kind_of_foreign(typ), "")
+            let mut n = Node::new(format!("Node_{}", i + 1), kind_of_foreign(typ), "");
+            n.event = typ.to_ascii_lowercase().ends_with(".scheduletrigger").then_some(Trigger::Timer);
+            n
         });
         node.name = name.clone();
         (node.x, node.y) = (n["position"][0].as_f64(), n["position"][1].as_f64());

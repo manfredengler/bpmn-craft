@@ -62,6 +62,14 @@ pub fn write(d: &Diagram) -> String {
             if matches!(k, Kind::IntermediateThrowEvent | Kind::IntermediateCatchEvent) {
                 body += &format!("<circle cx=\"{cx}\" cy=\"{cy}\" r=\"15\" fill=\"none\" stroke=\"#222\" stroke-width=\"1.5\"/>\n");
             }
+            if n.event == Some(crate::Trigger::Terminate) {
+                body += &format!("<circle cx=\"{cx}\" cy=\"{cy}\" r=\"11\" fill=\"#222\"/>\n");
+            } else if let Some(t) = n.event {
+                body += &format!(
+                    "<text x=\"{cx}\" y=\"{cy}\" font-size=\"15\" text-anchor=\"middle\" dominant-baseline=\"central\">{}</text>\n",
+                    t.marker()
+                );
+            }
         } else if k.is_gateway() {
             body += &format!(
                 "<polygon points=\"{cx},{y} {},{cy} {cx},{} {x},{cy}\" fill=\"#fff\" stroke=\"#222\" stroke-width=\"2\"/>\n",

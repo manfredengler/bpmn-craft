@@ -78,7 +78,8 @@ fn node(d: &Diagram, n: &Node, depth: usize, out: &mut String) {
         return;
     }
     let (o, c) = shape(n.kind);
-    *out += &format!("{ind}{}{o}{}{c}\n{ind}%% bpmn: {} {}\n", n.id, shown(&n.name, &n.id), n.id, n.kind.tag());
+    let trigger = n.event.map(|t| format!(":{}", t.tag())).unwrap_or_default();
+    *out += &format!("{ind}{}{o}{}{c}\n{ind}%% bpmn: {} {}{trigger}\n", n.id, shown(&n.name, &n.id), n.id, n.kind.tag());
 }
 
 /// Splits `id<shape>` into id, kind (if a shape was given), and label.
@@ -201,8 +202,10 @@ fn assign_subgraphs(d: &mut Diagram, subs: &[Sub], kinds: &HashMap<String, Strin
     let containers: Vec<String> = d.pools.iter().map(|p| p.id.clone()).chain(d.lanes.iter().map(|l| l.id.clone())).collect();
     d.nodes.retain(|n| !containers.contains(&n.id));
     for n in &mut d.nodes {
-        if let Some(k) = kinds.get(&n.id).and_then(|t| Kind::from_tag(t)) {
-            n.kind = k;
+        // `startEvent` or `startEvent:timer`
+        if let Some((k, t)) = kinds.get(&n.id).map(|t| t.split_once(':').unwrap_or((t, ""))) {
+            n.kind = Kind::from_tag(k).unwrap_or(n.kind);
+            n.event = crate::Trigger::from_tag(t);
         }
         let Some(&s) = home.get(&n.id) else { continue };
         match roles[s] {

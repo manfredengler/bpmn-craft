@@ -2,7 +2,7 @@
 //! The MCP server lists `specs()` and dispatches `call`; the CLI does the same by name.
 //! To add a tool: one entry in `specs()` and one arm in `call`.
 
-use crate::{Diagram, Kind};
+use crate::{Diagram, Kind, Lang, Trigger};
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
@@ -26,6 +26,16 @@ fn kind_prop() -> Value {
     json!({"type": "string", "enum": Kind::ALL.iter().map(|k| k.tag()).collect::<Vec<_>>()})
 }
 
+fn event_prop() -> Value {
+    let mut tags: Vec<&str> = Trigger::ALL.iter().map(|t| t.tag()).collect();
+    tags.push("");
+    json!({"type": "string", "enum": tags, "description": "events only: start/catch take message, timer, signal, conditional; throw takes message, signal; end takes message, signal, error, terminate. Empty string clears it."})
+}
+
+fn lang_prop() -> Value {
+    json!({"type": "string", "enum": ["es", "en"], "description": "language of the messages (default es)"})
+}
+
 pub fn specs() -> Vec<Spec> {
     vec![
         Spec {
@@ -46,7 +56,7 @@ pub fn specs() -> Vec<Spec> {
             read_only: false,
             schema: || {
                 obj(
-                    json!({"path": path_prop(), "diagram": {"type": "object", "description": "{name, pools?:[{id, name}], lanes?:[{id, name, pool}], nodes:[{id, kind, name, x?, y?, lane?, pool?, parent?}], flows:[{id, source, target, name?, message?}]}. `parent` is the id of the subProcess a node sits in; a lane implies its pool."}}),
+                    json!({"path": path_prop(), "diagram": {"type": "object", "description": "{name, pools?:[{id, name}], lanes?:[{id, name, pool}], nodes:[{id, kind, name, event?, x?, y?, lane?, pool?, parent?}], flows:[{id, source, target, name?, message?}]}. `parent` is the id of the subProcess a node sits in; a lane implies its pool. `event` (timer, message, signal, error, conditional, terminate) refines an event."}, "lang": lang_prop()}),
                     &["path", "diagram"],
                 )
             },
@@ -57,18 +67,18 @@ pub fn specs() -> Vec<Spec> {
             read_only: false,
             schema: || {
                 obj(
-                    json!({"path": path_prop(), "kind": kind_prop(), "name": {"type": "string"}, "id": {"type": "string"}, "after": {"type": "string", "description": "id of the node to connect from"}, "label": {"type": "string", "description": "name of the flow from `after`"}, "container": container_prop()}),
+                    json!({"path": path_prop(), "kind": kind_prop(), "name": {"type": "string"}, "id": {"type": "string"}, "after": {"type": "string", "description": "id of the node to connect from"}, "label": {"type": "string", "description": "name of the flow from `after`"}, "container": container_prop(), "event": event_prop()}),
                     &["path", "kind"],
                 )
             },
         },
         Spec {
             name: "node_update",
-            description: "Rename a node, change its kind, or move it into a lane, pool or subprocess (`container`; empty string takes it out of all).",
+            description: "Rename a node, change its kind or event trigger, or move it into a lane, pool or subprocess (`container`; empty string takes it out of all).",
             read_only: false,
             schema: || {
                 obj(
-                    json!({"path": path_prop(), "id": {"type": "string"}, "name": {"type": "string"}, "kind": kind_prop(), "container": container_prop()}),
+                    json!({"path": path_prop(), "id": {"type": "string"}, "name": {"type": "string"}, "kind": kind_prop(), "container": container_prop(), "event": event_prop()}),
                     &["path", "id"],
                 )
             },
@@ -129,7 +139,7 @@ pub fn specs() -> Vec<Spec> {
             name: "diagram_validate",
             description: "List structural problems (missing start/end, dangling nodes, useless gateways).",
             read_only: true,
-            schema: || obj(json!({"path": path_prop()}), &["path"]),
+            schema: || obj(json!({"path": path_prop(), "lang": lang_prop()}), &["path"]),
         },
         Spec {
             name: "diagram_convert",
@@ -176,6 +186,18 @@ fn kind(a: &Value) -> Result<Option<Kind>> {
     }
 }
 
+fn event(a: &Value) -> Result<Option<Option<Trigger>>> {
+    match s(a, "event") {
+        None => Ok(None),
+        Some("") => Ok(Some(None)),
+        Some(t) => Trigger::from_tag(t).map(|t| Some(Some(t))).with_context(|| format!("unknown event `{t}`")),
+    }
+}
+
+fn lang(a: &Value) -> Lang {
+    if s(a, "lang") == Some("en") { Lang::En } else { Lang::Es }
+}
+
 /// Loads, applies `f`, saves; refuses files whose unmodeled elements a save would drop.
 fn edit(path: &Path, f: impl FnOnce(&mut Diagram) -> Result<Value>) -> Result<Value> {
     let mut d = crate::load(path)?;
@@ -197,7 +219,7 @@ pub fn call(root: &Root, name: &str, a: &Value) -> Result<Value> {
             }
             let d: Diagram = serde_json::from_value(a["diagram"].clone()).context("`diagram` is not {name, nodes, flows}")?;
             crate::save(&p, &d)?;
-            Ok(json!({"saved": p, "issues": d.validate()}))
+            Ok(json!({"saved": p, "issues": d.validate_in(lang(a))}))
         }
         "node_add" => {
             let p = path()?;
@@ -208,6 +230,9 @@ pub fn call(root: &Root, name: &str, a: &Value) -> Result<Value> {
                 let k = kind(a)?.context("missing `kind`")?;
                 let after = s(a, "after").map(|prev| (prev, s(a, "label").unwrap_or_default()));
                 let id = d.add_node(k, s(a, "name").unwrap_or_default(), s(a, "id"), after)?;
+                if let Some(t) = event(a)? {
+                    d.set_event(&id, t)?;
+                }
                 if let Some(c) = a["container"].as_str() {
                     d.place_in(&id, Some(c).filter(|c| !c.is_empty()))?;
                 }
@@ -217,6 +242,9 @@ pub fn call(root: &Root, name: &str, a: &Value) -> Result<Value> {
         "node_update" => edit(&path()?, |d| {
             let id = need(a, "id")?;
             d.update_node(id, a["name"].as_str(), kind(a)?)?;
+            if let Some(t) = event(a)? {
+                d.set_event(id, t)?;
+            }
             if let Some(c) = a["container"].as_str() {
                 d.place_in(id, Some(c).filter(|c| !c.is_empty()))?;
             }
@@ -259,7 +287,7 @@ pub fn call(root: &Root, name: &str, a: &Value) -> Result<Value> {
             d.relayout();
             Ok(json!({"nodes": d.nodes.len()}))
         }),
-        "diagram_validate" => Ok(json!(crate::load(&path()?)?.validate())),
+        "diagram_validate" => Ok(json!(crate::load(&path()?)?.validate_in(lang(a)))),
         "diagram_convert" => {
             let (inp, out) = (root.resolve(need(a, "input")?)?, root.resolve(need(a, "output")?)?);
             if inp == out {

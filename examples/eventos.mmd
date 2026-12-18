@@ -1,0 +1,34 @@
+flowchart LR
+%% title: Cobro mensual
+  s(("Inicio de mes"))
+  %% bpmn: s startEvent:timer
+  c>"Hay saldo"]
+  %% bpmn: c intermediateCatchEvent:conditional
+  f["Generar factura"]
+  %% bpmn: f serviceTask
+  m>"Factura enviada"]
+  %% bpmn: m intermediateThrowEvent:message
+  g{"¿Qué pasa?"}
+  %% bpmn: g eventBasedGateway
+  p>"Pago recibido"]
+  %% bpmn: p intermediateCatchEvent:message
+  ok((("Recibo enviado")))
+  %% bpmn: ok endEvent:message
+  t>"15 días"]
+  %% bpmn: t intermediateCatchEvent:timer
+  a>"Aviso a cobranza"]
+  %% bpmn: a intermediateThrowEvent:signal
+  x["Suspender cuenta"]
+  %% bpmn: x serviceTask
+  e((("Suspendida")))
+  %% bpmn: e endEvent:terminate
+  s --> c
+  c --> f
+  f --> m
+  m --> g
+  g --> p
+  g --> t
+  p --> ok
+  t --> a
+  a --> x
+  x --> e

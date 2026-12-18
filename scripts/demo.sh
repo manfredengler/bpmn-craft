@@ -76,4 +76,5 @@ img2webp -loop 0 -lossy -q 55 -m 6 -d 125 "$tmp"/webp/*.png -o docs/media/demo.w
 cwebp -quiet -q 80 -resize 1600 0 $src/shots/select.png -o docs/media/editor.webp
 cwebp -quiet -q 80 -resize 1600 0 $src/shots/subprocess.png -o docs/media/subproceso.webp
 cwebp -quiet -q 80 -resize 1600 0 $src/shots/build_04.png -o docs/media/agente.webp
+cwebp -quiet -q 80 -resize 1600 0 $src/shots/events.png -o docs/media/eventos.webp
 ls -lh docs/media local/demo-mobile.mp4

@@ -80,6 +80,19 @@ fn kind_label(k: Kind) -> &'static str {
     }
 }
 
+fn trigger_label(t: Option<core::Trigger>) -> &'static str {
+    use core::Trigger::*;
+    match t {
+        None => "Ninguno",
+        Some(Message) => "✉ Mensaje",
+        Some(Timer) => "🕓 Temporizador",
+        Some(Signal) => "🔺 Señal",
+        Some(Error) => "⚡ Error",
+        Some(Conditional) => "📄 Condicional",
+        Some(Terminate) => "⚫ Terminación",
+    }
+}
+
 struct Editor {
     doc: Diagram,
     path: Option<PathBuf>,
@@ -535,6 +548,7 @@ impl Editor {
                             self.fail(e);
                         }
                     }
+                    self.event_combo(ui, &id);
                     self.container_combo(ui, &id);
                     if ui.button("Eliminar elemento").on_hover_text("Supr / Retroceso").clicked() {
                         self.delete_selection();
@@ -600,6 +614,29 @@ impl Editor {
     }
 
     /// Lane, pool or subprocess the node sits in.
+    /// What an event reacts to; only the triggers BPMN allows on this kind of event.
+    fn event_combo(&mut self, ui: &mut egui::Ui, id: &str) {
+        let Some(n) = self.doc.node(id) else { return };
+        if !n.kind.is_event() {
+            return;
+        }
+        let (kind, current) = (n.kind, n.event);
+        let mut pick = current;
+        egui::ComboBox::from_label("Disparador").selected_text(trigger_label(current)).show_ui(ui, |ui| {
+            ui.selectable_value(&mut pick, None, trigger_label(None));
+            for t in core::Trigger::ALL.into_iter().filter(|t| t.fits(kind)) {
+                ui.selectable_value(&mut pick, Some(t), trigger_label(Some(t)));
+            }
+        });
+        if pick != current {
+            self.snapshot();
+            if let Err(e) = self.doc.set_event(id, pick) {
+                self.undo.pop();
+                self.fail(e);
+            }
+        }
+    }
+
     fn container_combo(&mut self, ui: &mut egui::Ui, id: &str) {
         let Some(n) = self.doc.node(id) else { return };
         let current = n.parent.clone().or_else(|| n.lane.clone()).or_else(|| n.pool.clone());
@@ -875,6 +912,13 @@ fn draw_node(
         painter.circle(c, r, fill, Stroke::new(w, stroke.color));
         if matches!(k, Kind::IntermediateThrowEvent | Kind::IntermediateCatchEvent) {
             painter.circle_stroke(c, r - 3.0 * zoom, Stroke::new(1.0, stroke.color));
+        }
+        if let Some(t) = n.event {
+            if t == core::Trigger::Terminate {
+                painter.circle_filled(c, r * 0.6, ink);
+            } else {
+                painter.text(c, Align2::CENTER_CENTER, t.marker(), FontId::proportional(15.0 * zoom), ink);
+            }
         }
     } else if k.is_gateway() {
         let pts = vec![rect.center_top(), rect.right_center(), rect.center_bottom(), rect.left_center()];
@@ -1185,6 +1229,8 @@ mod demo {
         let mut sub = at(full.clone());
         sub.sel = Sel::Node("reg".into());
         shot(sub, "subprocess");
+        let events = core::load(Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/eventos.bpmn"))).unwrap();
+        shot(Editor { doc: events, ..Editor::default() }, "events");
 
         let desk = vec2(1920.0, 1080.0);
         let strip = vec2(1920.0, 170.0);

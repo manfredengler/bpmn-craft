@@ -3,7 +3,7 @@
 //! Pools come from `collaboration/participant`, lanes from `laneSet/lane/flowNodeRef`,
 //! nesting from `subProcess`; pool and lane bounds are recomputed from their content.
 
-use crate::{Diagram, Flow, Kind, Lane, Node, Pool};
+use crate::{Diagram, Flow, Kind, Lane, Node, Pool, Trigger};
 use anyhow::{Context, Result};
 use quick_xml::Reader;
 use quick_xml::events::{BytesStart, Event};
@@ -29,16 +29,8 @@ const IGNORED: &[&str] = &[
     "waypoint",
     "BPMNLabelStyle",
     "Font",
-    // Event definitions refine an event we already model; they are not kept on export.
-    "messageEventDefinition",
-    "timerEventDefinition",
-    "signalEventDefinition",
-    "errorEventDefinition",
-    "terminateEventDefinition",
-    "conditionalEventDefinition",
-    "escalationEventDefinition",
-    "compensateEventDefinition",
-    "linkEventDefinition",
+    // shortcut: timer and condition expressions are dropped (the trigger type is kept);
+    // keep them as `Node` data once someone edits executable models here.
     "timeDuration",
     "timeDate",
     "timeCycle",
@@ -154,6 +146,16 @@ impl Reading {
                 if let Some(id) = self.shape.take() {
                     let num = |k| attr(e, k).and_then(|v| v.parse::<f64>().ok()).unwrap_or(0.0);
                     self.bounds.entry(id).or_insert((num("x"), num("y")));
+                }
+            }
+            t if t.ends_with("EventDefinition") => {
+                let trigger = t.strip_suffix("EventDefinition").and_then(Trigger::from_tag);
+                match (trigger, self.d.nodes.last_mut().filter(|n| n.kind.is_event())) {
+                    (Some(tr), Some(n)) => n.event = Some(tr),
+                    // escalation, compensation, link: not modeled, so the file is not overwritten.
+                    _ => {
+                        self.unsupported.insert(t.to_string());
+                    }
                 }
             }
             t => match Kind::from_tag(t) {
@@ -337,6 +339,9 @@ fn scope(d: &Diagram, parent: Option<&str>, keep: &dyn Fn(&Node) -> bool, depth:
         for f in d.flows.iter().filter(|f| !f.message && f.source == n.id) {
             x.push_str(&format!("{ind}  <bpmn:outgoing>{}</bpmn:outgoing>\n", esc(&f.id)));
         }
+        if let Some(t) = n.event {
+            x.push_str(&format!("{ind}  <bpmn:{} />\n", t.definition()));
+        }
         if n.kind == Kind::SubProcess && depth < 34 {
             scope(d, Some(&n.id), &|_| true, depth + 1, x);
         }
@@ -392,6 +397,13 @@ pub(crate) mod tests {
         assert_eq!(d.node("inner").unwrap().parent.as_deref(), Some("sp"));
         assert!(d.flows.iter().any(|f| f.message && f.source == "pc"));
         assert_eq!(d.node("t").unwrap().x, Some(300.0));
+        assert_eq!(d.node("s").unwrap().event, Some(Trigger::Message));
+    }
+
+    #[test]
+    fn unmodeled_event_definitions_block_overwriting() {
+        let d = parse(&BIZAGI_LIKE.replace("<messageEventDefinition/>", "<escalationEventDefinition/>")).unwrap();
+        assert_eq!(d.unsupported, ["escalationEventDefinition"]);
     }
 
     #[test]
@@ -405,7 +417,7 @@ pub(crate) mod tests {
         assert_eq!(back.lanes, d.lanes);
         for n in &d.nodes {
             let b = back.node(&n.id).unwrap();
-            assert_eq!((&b.pool, &b.lane, &b.parent, b.kind), (&n.pool, &n.lane, &n.parent, n.kind), "{}", n.id);
+            assert_eq!((&b.pool, &b.lane, &b.parent, b.kind, b.event), (&n.pool, &n.lane, &n.parent, n.kind, n.event), "{}", n.id);
         }
         assert_eq!(back.flows.len(), d.flows.len());
         assert!(back.validate().is_empty(), "{:?}", back.validate());

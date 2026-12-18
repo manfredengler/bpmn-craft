@@ -26,7 +26,7 @@ Principios: **minimalista** (un modelo, un registro de tools, un módulo por for
 
 **Incluye (v0.1.1)**
 
-- Elementos BPMN: eventos de inicio, intermedios y de fin; tareas (usuario, servicio, script, manual, envío, recepción, regla de negocio); llamada a proceso; subprocesos (cerrados o abiertos con contenido); compuertas exclusiva, paralela, inclusiva y basada en eventos; flujos de secuencia y de mensaje; pools y carriles.
+- Elementos BPMN: eventos de inicio, intermedios y de fin, con disparador de mensaje, temporizador, señal, error, condición o terminación (en `main`, para la 0.2); tareas (usuario, servicio, script, manual, envío, recepción, regla de negocio); llamada a proceso; subprocesos (cerrados o abiertos con contenido); compuertas exclusiva, paralela, inclusiva y basada en eventos; flujos de secuencia y de mensaje; pools y carriles.
 - Import y export: BPMN 2.0 (Bizagi, Camunda, Flowable, Signavio, bpmn.io), Mermaid, Excalidraw y n8n. Export a SVG.
 - Ordenamiento automático por carriles, validación estructural, CLI y servidor MCP por stdio.
 - Editor de escritorio nativo con deshacer, zoom, conexión por arrastre y recarga desde disco.
@@ -35,7 +35,7 @@ Principios: **minimalista** (un modelo, un registro de tools, un módulo por for
 **No incluye (por ahora)**
 
 - Ejecutar procesos: bpmn-craft modela, no es un motor. Para ejecutar BPMN están Flowable u Operaton; para automatizar, el export a n8n.
-- Data objects, anotaciones, carriles anidados, tipos de evento (timer, mensaje, error…) y propiedades de ejecución. Si un `.bpmn` los trae, se puede abrir, pero no se sobrescribe para no perder datos.
+- Data objects, anotaciones, carriles anidados, eventos de escalamiento, compensación y enlace, y propiedades de ejecución. Si un `.bpmn` los trae, se puede abrir, pero no se sobrescribe para no perder datos. Las expresiones de temporizadores y condiciones (por ejemplo `PT15D`) todavía no se conservan: se guarda el tipo de disparador.
 - Lucidchart, Miro y Appian (en evaluación, ver [TODO](TODO.md)), colaboración en tiempo real y versión web (en evaluación, [#8](https://github.com/manfredengler/bpmn-craft/issues/8)).
 
 ## Inicio rápido
@@ -82,7 +82,7 @@ El plugin necesita el comando `bpmn-craft` en el `PATH`:
 |---|---|
 | macOS (desde el `.dmg`) | `sudo ln -sf /Applications/bpmn-craft.app/Contents/MacOS/bpmn-craft /usr/local/bin/bpmn-craft` |
 | Linux (`.deb`) | Ya queda en `/usr/bin` |
-| Windows | Agrega la carpeta donde se instaló bpmn-craft al `PATH` |
+| Windows (`.msi`) | Agrega `C:\Program Files\bpmn-craft` al `PATH` |
 | Cualquiera, con Rust | `cargo install --locked --git https://github.com/manfredengler/bpmn-craft bpmn-craft` |
 
 ### Sin plugin: un prompt
@@ -119,7 +119,7 @@ Agrega a la configuración MCP del cliente (en Claude Desktop: Configuración �
 | `.bpmn` / `.xml` | BPMN 2.0: **Bizagi**, Camunda, Flowable, Signavio, bpmn.io | ✅ | ✅ | Formato pivote. Pools, carriles, subprocesos y message flows. |
 | `.mmd` | **Mermaid** `flowchart` | ✅ | ✅ | El tipo exacto viaja en comentarios `%% bpmn:`. Pools, carriles y subprocesos son `subgraph`; los message flows, `-.->`. |
 | `.excalidraw` | **Excalidraw** | ✅ | ✅ | El tipo viaja en `customData`; también lee escenas dibujadas a mano. |
-| `.n8n.json` | **n8n** | ✅ | ✅ | Esqueleto ejecutable: trigger manual, `If`/`Switch` y `No Op` en cada paso. n8n no tiene message flows ni nombres de pool. |
+| `.n8n.json` | **n8n** | ✅ | ✅ | Esqueleto ejecutable: trigger manual (o `Schedule Trigger` si el inicio es un temporizador), `If`/`Switch` y `No Op` en cada paso. n8n no tiene message flows ni nombres de pool. |
 | `.svg` | imagen | — | ✅ | |
 | `.json` | modelo interno | ✅ | ✅ | |
 
@@ -131,10 +131,10 @@ Agrega a la configuración MCP del cliente (en Claude Desktop: Configuración �
 |---|---|
 | `diagram_put` | Crea o reemplaza un diagrama completo en una llamada (la forma más rápida de hacer un borrador). |
 | `diagram_get` | Devuelve el diagrama como JSON. |
-| `node_add`, `node_update`, `node_remove` | Agrega, modifica (nombre, tipo, carril, pool o subproceso) o elimina elementos. |
+| `node_add`, `node_update`, `node_remove` | Agrega, modifica (nombre, tipo, disparador de evento, carril, pool o subproceso) o elimina elementos. |
 | `flow_add`, `flow_remove` | Conecta o desconecta (con `message: true`, un message flow). |
 | `container_add`, `container_remove`, `rename` | Pools y carriles. |
-| `diagram_layout`, `diagram_validate`, `diagram_convert`, `formats` | Ordena, valida, convierte y lista formatos. |
+| `diagram_layout`, `diagram_validate`, `diagram_convert`, `formats` | Ordena, valida (mensajes en español, o en inglés con `lang: "en"`), convierte y lista formatos. |
 
 Las mismas tools funcionan desde la terminal: `bpmn-craft tools` las lista y `bpmn-craft call <tool> '<json>' --root <carpeta>` ejecuta cualquiera.
 
@@ -145,6 +145,8 @@ Editor nativo en Rust ([egui](https://github.com/emilk/egui)), sin webview ni No
 | Un agente construye el proceso | Selección y propiedades | Subprocesos y message flows |
 |---|---|---|
 | ![Proceso a medio construir](docs/media/agente.webp) | ![Tarea seleccionada con su panel de propiedades](docs/media/editor.webp) | ![Subproceso seleccionado](docs/media/subproceso.webp) |
+
+![Tipos de evento: temporizador, condición, mensaje, señal y terminación](docs/media/eventos.webp)
 
 - **Agregar**: elige un tipo en la paleta. Si hay algo seleccionado, el nuevo elemento queda conectado después.
 - **Conectar**: arrastra el punto azul del elemento seleccionado hasta otro, o hasta un espacio vacío para crear una tarea conectada. Entre pools distintos se crea un message flow.

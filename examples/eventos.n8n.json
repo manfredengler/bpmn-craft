@@ -1,0 +1,247 @@
+{
+  "connections": {
+    "15 días": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Aviso a cobranza",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Aviso a cobranza": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Suspender cuenta",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Factura enviada": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "¿Qué pasa?",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Generar factura": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Factura enviada",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Hay saldo": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Generar factura",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Inicio de mes": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Hay saldo",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Pago recibido": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Recibo enviado",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Suspender cuenta": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Suspendida",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "¿Qué pasa?": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Pago recibido",
+            "type": "main"
+          },
+          {
+            "index": 0,
+            "node": "15 días",
+            "type": "main"
+          }
+        ]
+      ]
+    }
+  },
+  "name": "Cobro mensual",
+  "nodes": [
+    {
+      "id": "bpmn-s",
+      "name": "Inicio de mes",
+      "notes": "bpmn:startEvent:s event=timer",
+      "parameters": {},
+      "position": [
+        100.0,
+        122.0
+      ],
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2
+    },
+    {
+      "id": "bpmn-c",
+      "name": "Hay saldo",
+      "notes": "bpmn:intermediateCatchEvent:c event=conditional",
+      "parameters": {},
+      "position": [
+        186.0,
+        122.0
+      ],
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1.0
+    },
+    {
+      "id": "bpmn-f",
+      "name": "Generar factura",
+      "notes": "bpmn:serviceTask:f",
+      "parameters": {},
+      "position": [
+        272.0,
+        100.0
+      ],
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1.0
+    },
+    {
+      "id": "bpmn-m",
+      "name": "Factura enviada",
+      "notes": "bpmn:intermediateThrowEvent:m event=message",
+      "parameters": {},
+      "position": [
+        422.0,
+        122.0
+      ],
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1.0
+    },
+    {
+      "id": "bpmn-g",
+      "name": "¿Qué pasa?",
+      "notes": "bpmn:eventBasedGateway:g",
+      "parameters": {},
+      "position": [
+        508.0,
+        115.0
+      ],
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1.0
+    },
+    {
+      "id": "bpmn-p",
+      "name": "Pago recibido",
+      "notes": "bpmn:intermediateCatchEvent:p event=message",
+      "parameters": {},
+      "position": [
+        608.0,
+        122.0
+      ],
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1.0
+    },
+    {
+      "id": "bpmn-ok",
+      "name": "Recibo enviado",
+      "notes": "bpmn:endEvent:ok event=message",
+      "parameters": {},
+      "position": [
+        694.0,
+        122.0
+      ],
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1.0
+    },
+    {
+      "id": "bpmn-t",
+      "name": "15 días",
+      "notes": "bpmn:intermediateCatchEvent:t event=timer",
+      "parameters": {},
+      "position": [
+        608.0,
+        220.0
+      ],
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1.0
+    },
+    {
+      "id": "bpmn-a",
+      "name": "Aviso a cobranza",
+      "notes": "bpmn:intermediateThrowEvent:a event=signal",
+      "parameters": {},
+      "position": [
+        694.0,
+        220.0
+      ],
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1.0
+    },
+    {
+      "id": "bpmn-x",
+      "name": "Suspender cuenta",
+      "notes": "bpmn:serviceTask:x",
+      "parameters": {},
+      "position": [
+        780.0,
+        100.0
+      ],
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1.0
+    },
+    {
+      "id": "bpmn-e",
+      "name": "Suspendida",
+      "notes": "bpmn:endEvent:e event=terminate",
+      "parameters": {},
+      "position": [
+        930.0,
+        122.0
+      ],
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1.0
+    }
+  ],
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

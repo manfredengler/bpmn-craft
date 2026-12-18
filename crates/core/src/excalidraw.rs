@@ -88,6 +88,9 @@ pub fn write(d: &Diagram) -> String {
             s["strokeWidth"] = json!(4);
         }
         let mut cd = json!({"bpmn": n.kind.tag()});
+        if let Some(t) = n.event {
+            cd["event"] = json!(t.tag());
+        }
         for (k, v) in [("pool", &n.pool), ("lane", &n.lane), ("parent", &n.parent)] {
             if let Some(v) = v {
                 cd[k] = json!(v);
@@ -188,6 +191,7 @@ pub fn parse(text: &str) -> Result<Diagram> {
         (n.x, n.y) = (e["x"].as_f64(), e["y"].as_f64());
         let member = |k: &str| e["customData"][k].as_str().map(String::from);
         (n.pool, n.lane, n.parent) = (member("pool"), member("lane"), member("parent"));
+        n.event = e["customData"]["event"].as_str().and_then(crate::Trigger::from_tag);
         d.nodes.push(n);
     }
     for e in els.iter().filter(live).filter(|e| e["type"] == "arrow") {

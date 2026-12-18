@@ -121,6 +121,74 @@ impl Kind {
     }
 }
 
+/// What an event reacts to or causes (its BPMN `*EventDefinition`). No trigger: a plain event.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Trigger {
+    Message,
+    Timer,
+    Signal,
+    Error,
+    Conditional,
+    Terminate,
+}
+
+impl Trigger {
+    pub const ALL: [Trigger; 6] =
+        [Trigger::Message, Trigger::Timer, Trigger::Signal, Trigger::Error, Trigger::Conditional, Trigger::Terminate];
+
+    pub fn tag(self) -> &'static str {
+        match self {
+            Trigger::Message => "message",
+            Trigger::Timer => "timer",
+            Trigger::Signal => "signal",
+            Trigger::Error => "error",
+            Trigger::Conditional => "conditional",
+            Trigger::Terminate => "terminate",
+        }
+    }
+
+    pub fn from_tag(tag: &str) -> Option<Trigger> {
+        Trigger::ALL.into_iter().find(|t| t.tag() == tag)
+    }
+
+    /// The BPMN 2.0 element, e.g. `timerEventDefinition`.
+    pub fn definition(self) -> String {
+        format!("{}EventDefinition", self.tag())
+    }
+
+    /// The symbol drawn inside the event circle.
+    pub fn marker(self) -> &'static str {
+        match self {
+            Trigger::Message => "✉",
+            Trigger::Timer => "🕓",
+            Trigger::Signal => "🔺",
+            Trigger::Error => "⚡",
+            Trigger::Conditional => "📄",
+            Trigger::Terminate => "⚫",
+        }
+    }
+
+    /// Whether BPMN 2.0 allows this trigger on that kind of event (event subprocesses aside).
+    pub fn fits(self, kind: Kind) -> bool {
+        use Trigger::*;
+        match kind {
+            Kind::StartEvent | Kind::IntermediateCatchEvent => matches!(self, Message | Timer | Signal | Conditional),
+            Kind::IntermediateThrowEvent => matches!(self, Message | Signal),
+            Kind::EndEvent => matches!(self, Message | Signal | Error | Terminate),
+            _ => false,
+        }
+    }
+}
+
+/// Language of user-facing messages (validation). Spanish by default.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Lang {
+    #[default]
+    Es,
+    En,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Node {
     pub id: String,
@@ -143,11 +211,14 @@ pub struct Node {
     /// The subprocess this node is drawn inside.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parent: Option<String>,
+    /// Events only: timer, message… (`Trigger::fits` says which go on which event).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub event: Option<Trigger>,
 }
 
 impl Node {
     pub fn new(id: impl Into<String>, kind: Kind, name: impl Into<String>) -> Self {
-        Node { id: id.into(), kind, name: name.into(), x: None, y: None, pool: None, lane: None, parent: None }
+        Node { id: id.into(), kind, name: name.into(), x: None, y: None, pool: None, lane: None, parent: None, event: None }
     }
 }
 
@@ -283,10 +354,23 @@ impl Diagram {
                 bail!("`{id}` has nodes inside; move or remove them before changing its type");
             }
             n.kind = k;
+            n.event = n.event.filter(|t| t.fits(k));
         }
         if let Some(name) = name {
             n.name = name.into();
         }
+        Ok(())
+    }
+
+    /// Sets or clears what an event reacts to.
+    pub fn set_event(&mut self, id: &str, event: Option<Trigger>) -> Result<()> {
+        let n = self.node_mut(id)?;
+        if let Some(t) = event
+            && !t.fits(n.kind)
+        {
+            bail!("a {} cannot have a `{}` trigger", n.kind.tag(), t.tag());
+        }
+        n.event = event;
         Ok(())
     }
 
@@ -445,73 +529,107 @@ impl Diagram {
     }
 
     /// Structural problems a modeler would flag. Empty means clean.
+    /// Structural problems, in Spanish. See `validate_in` for other languages.
     pub fn validate(&self) -> Vec<String> {
+        self.validate_in(Lang::Es)
+    }
+
+    pub fn validate_in(&self, lang: Lang) -> Vec<String> {
         let mut issues = Vec::new();
+        let mut say = |es: String, en: String| issues.push(if lang == Lang::Es { es } else { en });
         let mut seen = std::collections::HashSet::new();
         for id in self.nodes.iter().map(|n| &n.id).chain(self.pools.iter().map(|p| &p.id)).chain(self.lanes.iter().map(|l| &l.id)) {
             if !seen.insert(id) {
-                issues.push(format!("duplicate id `{id}`"));
+                say(format!("id `{id}` repetido"), format!("duplicate id `{id}`"));
             }
         }
         if !self.nodes.iter().any(|n| n.kind == Kind::StartEvent) {
-            issues.push("no start event".into());
+            say("falta un evento de inicio".into(), "no start event".into());
         }
         if !self.nodes.iter().any(|n| n.kind == Kind::EndEvent) {
-            issues.push("no end event".into());
+            say("falta un evento de fin".into(), "no end event".into());
         }
         for l in &self.lanes {
             if self.pool(&l.pool).is_none() {
-                issues.push(format!("lane `{}` is in missing pool `{}`", l.id, l.pool));
+                say(
+                    format!("el carril `{}` está en el pool `{}`, que no existe", l.id, l.pool),
+                    format!("lane `{}` is in missing pool `{}`", l.id, l.pool),
+                );
             }
         }
         for f in &self.flows {
             let ends: Vec<Option<&Node>> = [&f.source, &f.target].iter().map(|e| self.node(e)).collect();
             for (end, n) in [&f.source, &f.target].iter().zip(&ends) {
                 if n.is_none() && !(f.message && self.pool(end).is_some()) {
-                    issues.push(format!("flow `{}` points at missing node `{end}`", f.id));
+                    say(
+                        format!("el flujo `{}` apunta a `{end}`, que no existe", f.id),
+                        format!("flow `{}` points at missing node `{end}`", f.id),
+                    );
                 }
             }
             let pool = |e: &str| -> Option<String> { self.node(e).map_or(Some(e), |n| self.pool_of(n)).map(String::from) };
             if f.message {
                 if !self.pools.is_empty() && pool(&f.source) == pool(&f.target) {
-                    issues.push(format!("message flow `{}` stays inside one pool; use a sequence flow", f.id));
+                    say(
+                        format!("el message flow `{}` queda dentro de un mismo pool; usa un flujo de secuencia", f.id),
+                        format!("message flow `{}` stays inside one pool; use a sequence flow", f.id),
+                    );
                 }
             } else if let (Some(s), Some(t)) = (ends[0], ends[1]) {
                 if self.pool_of(s) != self.pool_of(t) {
-                    issues.push(format!("sequence flow `{}` crosses pools; use a message flow", f.id));
+                    say(
+                        format!("el flujo de secuencia `{}` cruza pools; usa un message flow", f.id),
+                        format!("sequence flow `{}` crosses pools; use a message flow", f.id),
+                    );
                 }
                 if s.parent != t.parent {
-                    issues.push(format!("sequence flow `{}` crosses a subprocess border", f.id));
+                    say(
+                        format!("el flujo de secuencia `{}` cruza el borde de un subproceso", f.id),
+                        format!("sequence flow `{}` crosses a subprocess border", f.id),
+                    );
                 }
             }
         }
         for n in &self.nodes {
+            let id = &n.id;
             if let Some(p) = &n.parent
                 && self.node(p).is_none_or(|p| p.kind != Kind::SubProcess)
             {
-                issues.push(format!("`{}` is inside `{p}`, which is not a subprocess", n.id));
+                say(
+                    format!("`{id}` está dentro de `{p}`, que no es un subproceso"),
+                    format!("`{id}` is inside `{p}`, which is not a subprocess"),
+                );
             }
             if n.parent.is_none() && !self.pools.is_empty() {
                 match self.pool_of(n) {
-                    None => issues.push(format!("`{}` is outside every pool", n.id)),
-                    Some(p) if self.lane_of(n).is_none() && self.lanes.iter().any(|l| l.pool == p) => {
-                        issues.push(format!("`{}` is in pool `{p}` but in none of its lanes", n.id))
-                    }
+                    None => say(format!("`{id}` está fuera de todos los pools"), format!("`{id}` is outside every pool")),
+                    Some(p) if self.lane_of(n).is_none() && self.lanes.iter().any(|l| l.pool == p) => say(
+                        format!("`{id}` está en el pool `{p}` pero en ninguno de sus carriles"),
+                        format!("`{id}` is in pool `{p}` but in none of its lanes"),
+                    ),
                     _ => {}
                 }
+            }
+            if let Some(t) = n.event
+                && !t.fits(n.kind)
+            {
+                say(
+                    format!("`{id}` es un {} y no admite el disparador `{}`", n.kind.tag(), t.tag()),
+                    format!("`{id}` is a {} and cannot have a `{}` trigger", n.kind.tag(), t.tag()),
+                );
             }
             let seq = |f: &&Flow| !f.message;
             let ins = self.flows.iter().filter(seq).filter(|f| f.target == n.id).count();
             let outs = self.flows.iter().filter(seq).filter(|f| f.source == n.id).count();
             // Inside a subprocess, flow starts and ends at its own start/end events.
             if n.kind != Kind::StartEvent && ins == 0 {
-                issues.push(format!("`{}` has no incoming flow", n.id));
+                say(format!("`{id}` no tiene flujo de entrada"), format!("`{id}` has no incoming flow"));
             }
             if n.kind != Kind::EndEvent && outs == 0 {
-                issues.push(format!("`{}` has no outgoing flow", n.id));
+                say(format!("`{id}` no tiene flujo de salida"), format!("`{id}` has no outgoing flow"));
             }
             if n.kind.is_gateway() && ins < 2 && outs < 2 {
-                issues.push(format!("gateway `{}` neither splits nor joins", n.id));
+                say(format!("la compuerta `{id}` no bifurca ni une"), format!("gateway `{id}` neither splits nor joins"));
             }
         }
         issues
@@ -643,6 +761,32 @@ mod tests {
         assert!(d.validate().is_empty(), "{:?}", d.validate());
         d.nodes.push(Node::new("lost", Kind::Task, ""));
         assert!(d.validate().iter().any(|i| i.contains("lost")));
+    }
+
+    #[test]
+    fn every_format_keeps_event_triggers() {
+        let mut d = sample();
+        let start = d.nodes.iter().find(|n| n.kind == Kind::StartEvent).unwrap().id.clone();
+        let end = d.nodes.iter().find(|n| n.kind == Kind::EndEvent).unwrap().id.clone();
+        d.set_event(&start, Some(Trigger::Timer)).unwrap();
+        d.set_event(&end, Some(Trigger::Terminate)).unwrap();
+        assert!(d.set_event(&start, Some(Trigger::Terminate)).is_err());
+        for (ext, _) in FORMATS.iter().filter(|f| f.0 != "svg") {
+            let p = Path::new("x").with_extension(ext);
+            let back = parse(&p, &render(&p, &d).unwrap()).unwrap();
+            assert_eq!(back.node(&start).map(|n| n.event), Some(Some(Trigger::Timer)), "{ext}");
+            assert_eq!(back.node(&end).map(|n| n.event), Some(Some(Trigger::Terminate)), "{ext}");
+        }
+        d.update_node(&end, None, Some(Kind::IntermediateThrowEvent)).unwrap();
+        assert_eq!(d.node(&end).unwrap().event, None, "a kind change drops triggers it does not allow");
+    }
+
+    #[test]
+    fn validation_speaks_spanish_by_default_and_english_on_request() {
+        let mut d = sample();
+        d.nodes.push(Node::new("lost", Kind::Task, ""));
+        assert!(d.validate().contains(&"`lost` no tiene flujo de entrada".to_string()), "{:?}", d.validate());
+        assert!(d.validate_in(Lang::En).contains(&"`lost` has no incoming flow".to_string()));
     }
 
     #[test]
