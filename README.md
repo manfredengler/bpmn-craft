@@ -162,3 +162,7 @@ Editor nativo en Rust ([egui](https://github.com/emilk/egui)), sin webview ni No
 ## Licencia
 
 MIT OR Apache-2.0, a tu elección. Las dependencias directas (egui, eframe, rfd, quick-xml, serde, anyhow) también son MIT o Apache-2.0. Algunas dependencias transitivas del stack gráfico usan otras licencias permisivas aprobadas por la OSI (BSD, ISC, Zlib, BSL-1.0, Unicode-3.0) y las fuentes que egui incluye usan licencias libres de fuentes (Ubuntu Font Licence y SIL OFL); la lista exacta está en [deny.toml](deny.toml).
+
+### Marcas
+
+Bizagi, Camunda, Flowable, Signavio, bpmn.io, Mermaid, Excalidraw, n8n, Lucidchart, Miro, Appian, Claude y los demás nombres de productos son marcas de sus respectivos dueños. Se mencionan solo para describir compatibilidad de formatos; bpmn-craft no está afiliado a ninguno de ellos ni cuenta con su respaldo.

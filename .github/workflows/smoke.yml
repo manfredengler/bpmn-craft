@@ -1,0 +1,75 @@
+name: Prueba de instaladores
+
+# Installs a published release on clean Linux and Windows machines, runs the CLI and
+# opens the editor, and keeps a screenshot of it as an artifact.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag de la release a probar
+        default: latest
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Descargar e instalar el .deb
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="${{ inputs.tag }}"; [ "$tag" = latest ] && tag=$(gh release view --json tagName -q .tagName)
+          gh release download "$tag" -p '*.deb' -D pkg
+          sudo apt-get update && sudo apt-get install -y ./pkg/*.deb xvfb imagemagick
+      - name: CLI
+        run: |
+          which bpmn-craft bpmn-craft-desktop
+          bpmn-craft convert examples/alta-cliente.bpmn alta.mmd && head -3 alta.mmd
+      - name: Editor
+        run: |
+          Xvfb :1 -screen 0 1280x800x24 & sleep 2
+          DISPLAY=:1 bpmn-craft-desktop examples/alta-cliente.bpmn & sleep 15
+          DISPLAY=:1 import -window root linux.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: captura-linux
+          path: linux.png
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Descargar e instalar el .msi
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          $tag = "${{ inputs.tag }}"; if ($tag -eq "latest") { $tag = gh release view --json tagName -q .tagName }
+          gh release download $tag -p '*.msi' -D pkg
+          $msi = (Get-ChildItem pkg/*.msi).FullName
+          Start-Process msiexec.exe -Wait -ArgumentList "/i `"$msi`" /qn /l*v install.log"
+          $exe = Get-ChildItem -Recurse -ErrorAction SilentlyContinue "$env:ProgramFiles", "$env:LOCALAPPDATA" -Filter bpmn-craft.exe | Select-Object -First 1
+          if (-not $exe) { Get-Content install.log -Tail 40; throw "bpmn-craft.exe not installed" }
+          "Instalado en: $($exe.DirectoryName)"
+          "BIN=$($exe.DirectoryName)" | Out-File -Append $env:GITHUB_ENV
+      - name: CLI
+        shell: pwsh
+        run: |
+          & "$env:BIN\bpmn-craft.exe" convert examples/alta-cliente.bpmn alta.mmd
+          Get-Content alta.mmd -TotalCount 3
+      - name: Editor
+        shell: pwsh
+        run: |
+          $p = Start-Process "$env:BIN\bpmn-craft-desktop.exe" -ArgumentList "examples/alta-cliente.bpmn" -PassThru
+          Start-Sleep 20
+          if ($p.HasExited) { throw "el editor se cerró con código $($p.ExitCode)" }
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $img = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          [System.Drawing.Graphics]::FromImage($img).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+          $img.Save("windows.png")
+          Stop-Process $p
+      - uses: actions/upload-artifact@v4
+        with:
+          name: captura-windows
+          path: windows.png
