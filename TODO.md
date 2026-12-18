@@ -47,7 +47,7 @@ Inventario completo y estado de cada elemento en [docs/bpmn-cobertura.md](docs/b
 - [x] Guardar y abrir en cada formato, encadenados, sin cambiar el diagrama; cada ejemplo abre limpio en cada formato.
 - [x] Ejemplo `examples/catalogo.*` con todos los elementos, y pruebas que lo recorren en cada formato.
 
-### Propuesta 0.6: archivos reales sin pérdida, e imagen a BPMN
+### Propuesta 0.6: archivos reales sin pérdida
 
 Base: la medición contra la suite del OMG en [docs/compatibilidad.md](docs/compatibilidad.md).
 
@@ -55,9 +55,7 @@ Base: la medición contra la suite del OMG en [docs/compatibilidad.md](docs/comp
 - [ ] Entradas y salidas de datos (`ioSpecification`, `dataInput`, `dataOutput`) y definiciones globales (`message`, `itemDefinition`, `dataStore`, `error`, `signal`, `escalation`).
 - [ ] Deducir el carril por la posición cuando el archivo no trae `flowNodeRef`.
 - [ ] La medición de la suite en la CI, con un piso que no puede bajar.
-- [ ] **Imagen a BPMN con el agente**: un skill que guía al agente (que ya ve imágenes) a leer una foto, captura o PDF de un diagrama, armarlo con `diagram_put`, renderizarlo a SVG, compararlo con el original y corregirlo hasta que coincida. Sin modelos ni dependencias nuevas en bpmn-craft.
-- [ ] Tool `diagram_compare`: compara dos diagramas por tipo, nombre y conexiones (sin depender de los ids) y da precisión y exhaustividad. Sirve para el agente y para medir.
-- [ ] Banco de prueba de imagen a BPMN con los pares imagen y `.bpmn` de referencia de la suite del OMG, para medir lo que logra cada modelo y cada versión del skill.
+- [ ] Skill de imagen a BPMN, **separado de la app**: guía al agente a leer una foto, captura o PDF de un diagrama, armarlo con las tools, renderizarlo y corregirlo hasta que coincida. El editor y la CLI no interpretan imágenes.
 
 ### Pendiente del estándar (más adelante o buscando ayuda)
 
@@ -95,4 +93,4 @@ Todavía no hay decisión. Cada idea lista las preguntas abiertas; la discusión
 | **Ejecutar el BPMN** ([#7](https://github.com/manfredengler/bpmn-craft/issues/7)) | Integración con Flowable u Operaton (open source) para desplegar desde la CLI. ¿Está dentro del alcance de un modelador? |
 | **Versión web** ([#8](https://github.com/manfredengler/bpmn-craft/issues/8)) | El mismo editor egui compilado a WebAssembly (`eframe` lo soporta) y publicado en GitHub Pages: abrir, editar y exportar sin instalar nada. ¿Cómo se abren y guardan archivos (File System Access API o descarga)? ¿El MCP queda solo en escritorio, o se expone por WebSocket? ¿Vale la pena una vista de solo lectura para incrustar diagramas en documentación? |
 | **Diff visual** ([#9](https://github.com/manfredengler/bpmn-craft/issues/9)) | Mostrar qué cambió entre dos versiones de un diagrama (útil con git y con agentes). |
-| **Generar desde texto o imagen** ([#10](https://github.com/manfredengler/bpmn-craft/issues/10)) | Tool MCP que reciba una descripción o una foto de una pizarra y proponga el diagrama. ¿Se deja al agente o se agrega una tool? |
+| **Generar desde texto o imagen** ([#10](https://github.com/manfredengler/bpmn-craft/issues/10)) | Decidido: se deja al agente, con un skill aparte (ver 0.6); la app no interpreta imágenes. Queda abierto si sumar una tool de comparación y un banco de prueba con las imágenes de la suite del OMG. |
