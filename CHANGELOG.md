@@ -2,6 +2,27 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versiones según [SemVer](https://semver.org/lang/es/). Mientras la versión sea 0.x, el formato JSON interno y las tools MCP pueden cambiar entre versiones menores.
 
+## [Sin publicar]
+
+Todo el estándar BPMN 2.0.2 de proceso y colaboración, elemento por elemento (0.4). Inventario en [docs/bpmn-cobertura.md](docs/bpmn-cobertura.md).
+
+### Agregado
+
+- **Eventos de borde** sobre tareas, llamadas y subprocesos, que interrumpen o no (borde punteado). Se mueven y se borran con su actividad; en el editor, **Evento de borde** en la paleta se pega a la actividad seleccionada y al soltarlo vuelve a su borde.
+- **Disparadores** de escalamiento, compensación, enlace, cancelación, múltiple y múltiple paralelo (con los disparadores que los componen). Solo se ofrecen donde el estándar los permite; error, escalamiento y compensación también en el inicio de un subproceso de evento.
+- **Subproceso de evento**, **transacción** y **subproceso ad hoc**; **compuerta compleja**.
+- **Marcadores** de bucle, multiinstancia paralela y secuencial, y compensación en actividades; **colección** en objetos de datos; **grupos** con nombre.
+- **Flujo por defecto**, con su marca diagonal.
+- Reglas nuevas en la validación: borde sin actividad, cancelación fuera de una transacción, eventos que no pueden dejar de interrumpir, subprocesos de evento mal formados, múltiples con un solo disparador, más de un flujo por defecto, enlaces sin receptor.
+- Tools: `attached`, `interrupting`, `parts`, `repeat`, `compensation`, `collection` y la posición y tamaño de los grupos en `node_add` y `node_update`; `default` en `flow_add` y `flow_update`.
+- Nuevo ejemplo `examples/catalogo.*` con todos los elementos.
+
+### Cambiado
+
+- Un `.bpmn` con escalamiento, compensación o enlace ya se guarda en el lugar.
+- n8n conserva el nombre real de los elementos sin nombre o con nombres repetidos (n8n exige nombres únicos).
+- Mermaid ya no convierte en nombre el id de un elemento sin nombre.
+
 ## [0.3.0] - 2026-12-18
 
 Fidelidad BPMN, edición más rápida y accesibilidad visual (0.3).

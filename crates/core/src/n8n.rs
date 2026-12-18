@@ -16,10 +16,10 @@ use std::collections::{HashMap, HashSet};
 fn node_type(k: Kind, outs: usize) -> (&'static str, f64, Value) {
     match k {
         Kind::StartEvent => ("n8n-nodes-base.manualTrigger", 1.0, json!({})),
-        Kind::ExclusiveGateway | Kind::InclusiveGateway if outs > 2 => {
+        Kind::ExclusiveGateway | Kind::InclusiveGateway | Kind::ComplexGateway if outs > 2 => {
             ("n8n-nodes-base.switch", 3.0, json!({"mode": "expression", "numberOutputs": outs, "output": "={{ 0 }}"}))
         }
-        Kind::ExclusiveGateway | Kind::InclusiveGateway => ("n8n-nodes-base.if", 2.0, json!({})),
+        Kind::ExclusiveGateway | Kind::InclusiveGateway | Kind::ComplexGateway => ("n8n-nodes-base.if", 2.0, json!({})),
         _ => ("n8n-nodes-base.noOp", 1.0, json!({})),
     }
 }
@@ -54,7 +54,7 @@ pub fn write(d: &Diagram) -> String {
         nodes.push(json!({
             "parameters": params, "id": format!("bpmn-{}", n.id), "name": names[n.id.as_str()],
             "type": typ, "typeVersion": ver, "position": [n.x.unwrap_or(0.0), n.y.unwrap_or(0.0)],
-            "notes": note(n),
+            "notes": note(n, &names[n.id.as_str()]),
         }));
         if outs.is_empty() {
             continue;
@@ -75,8 +75,12 @@ pub fn write(d: &Diagram) -> String {
     .expect("serializable")
 }
 
-fn note(n: &Node) -> String {
+fn note(n: &Node, shown: &str) -> String {
     let mut s = format!("bpmn:{}:{}", n.kind.tag(), n.id);
+    if shown != n.name {
+        // The n8n name had to be filled in or made unique: the real one is its first characters.
+        s += &format!(" named={}", n.name.chars().count());
+    }
     for (k, v) in [("pool", &n.pool), ("lane", &n.lane), ("parent", &n.parent)] {
         if let Some(v) = v {
             s += &format!(" {k}={v}");
@@ -84,6 +88,9 @@ fn note(n: &Node) -> String {
     }
     if let Some(t) = n.event {
         s += &format!(" event={}", t.tag());
+    }
+    for w in n.extras() {
+        s += &format!(" {w}");
     }
     if !n.expr.is_empty() {
         // Last, since an expression may hold spaces (a cron line).
@@ -93,24 +100,26 @@ fn note(n: &Node) -> String {
 }
 
 /// Reads a `note` back: kind, id, and the pool, lane and parent it names.
-fn read_note(s: &str) -> Option<Node> {
+fn read_note(s: &str) -> Option<(Node, Option<usize>)> {
     let s = s.strip_prefix("bpmn:")?;
     let (s, expr) = s.split_once(" expr=").unwrap_or((s, ""));
     let mut words = s.split_whitespace();
     let (k, id) = words.next()?.split_once(':')?;
     let mut n = Node::new(id, Kind::from_tag(k)?, "");
     n.expr = expr.trim().into();
+    let mut named = None;
     for w in words {
         match w.split_once('=') {
+            Some(("named", v)) => named = v.parse().ok(),
             Some(("pool", v)) => n.pool = Some(v.into()),
             Some(("lane", v)) => n.lane = Some(v.into()),
             Some(("parent", v)) => n.parent = Some(v.into()),
             Some(("event", v)) => n.event = Trigger::from_tag(v),
             Some(("time", v)) => n.time = crate::TimeKind::from_tag(v),
-            _ => {}
+            _ => n.apply_extra(w),
         }
     }
-    Some(n)
+    Some((n, named))
 }
 
 fn kind_of_foreign(typ: &str) -> Kind {
@@ -144,13 +153,16 @@ pub fn parse(text: &str) -> Result<Diagram> {
         if typ == "n8n-nodes-base.stickyNote" {
             continue;
         }
-        let mut node = n["notes"].as_str().and_then(read_note).unwrap_or_else(|| {
+        let (mut node, named) = n["notes"].as_str().and_then(read_note).unwrap_or_else(|| {
             foreign = true;
             let mut n = Node::new(format!("Node_{}", i + 1), kind_of_foreign(typ), "");
             n.event = typ.to_ascii_lowercase().ends_with(".scheduletrigger").then_some(Trigger::Timer);
-            n
+            (n, None)
         });
-        node.name = name.clone();
+        node.name = match named {
+            Some(len) => name.chars().take(len).collect(),
+            None => name.clone(),
+        };
         (node.x, node.y) = (n["position"][0].as_f64(), n["position"][1].as_f64());
         // Recreate the pools and lanes the notes name; their names did not travel.
         if let Some(l) = &node.lane

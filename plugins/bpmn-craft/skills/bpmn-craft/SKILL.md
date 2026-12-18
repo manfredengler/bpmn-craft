@@ -18,7 +18,9 @@ Las tools de bpmn-craft (`diagram_put`, `node_add`, `flow_add`, `diagram_validat
 ## Criterios de modelado
 
 - Un evento de inicio por proceso y al menos un fin. Nombra los eventos como estados (“Solicitud recibida”) y las tareas como verbo + objeto (“Revisar solicitud”).
-- Precisa los eventos con `event`: `timer` (plazos, fechas), `message` (llega o sale una comunicación), `signal` (aviso a muchos), `conditional` (cuando se cumple una condición), `error` y `terminate` (solo en fin; terminate corta todo el proceso).
+- Precisa los eventos con `event`: `timer` (plazos, fechas), `message` (llega o sale una comunicación), `signal` (aviso a muchos), `conditional` (cuando se cumple una condición), `error`, `escalation` (avisar a un nivel superior), `compensate` (deshacer), `link` (saltar a otro punto del diagrama con el mismo nombre), `cancel` (solo en transacciones), `multiple` o `parallelMultiple` (con `parts`) y `terminate` (solo en fin; corta todo el proceso).
+- Excepciones sobre una tarea: un `boundaryEvent` con `attached` (la tarea) y un `event`; `interrupting: false` si la tarea sigue. Une su camino con `flow_add` desde el evento.
+- Repeticiones: `repeat` (`loop`, `parallel`, `sequential`) en actividades. Camino “si no”: `default: true` en el flujo de salida de la compuerta, sin condición.
 - Usa el tipo de tarea correcto: `userTask` (persona), `serviceTask` (sistema), `sendTask`/`receiveTask` (mensajes), `businessRuleTask`, `scriptTask`, `manualTask`.
 - Compuertas: `exclusiveGateway` con preguntas (“¿Aprobada?”) y flujos nombrados (“sí”/“no”); `parallelGateway` para trabajo simultáneo, que se vuelve a unir con otra paralela.
 - Un **pool** por organización o participante; un **carril** por rol o área dentro del pool. La comunicación entre pools va con message flows (`flow_add` con `message: true`), nunca con flujos de secuencia.

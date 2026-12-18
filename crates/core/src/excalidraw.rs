@@ -38,6 +38,22 @@ fn text(id: &str, container: &str, s: &str, (x, y, w, h): (f64, f64, f64, f64), 
     t
 }
 
+/// What BPMN says about a node, for `customData`.
+fn node_data(n: &crate::Node) -> Value {
+    let mut cd = json!({"bpmn": n.kind.tag()});
+    if let Some(t) = n.event {
+        cd["event"] = json!(t.tag());
+    }
+    if !n.expr.is_empty() {
+        cd["expr"] = json!(n.expr);
+        cd["time"] = json!(n.time);
+    }
+    if !n.extras().is_empty() {
+        cd["extra"] = json!(n.extras().join(" "));
+    }
+    cd
+}
+
 pub fn write(d: &Diagram) -> String {
     let mut els = Vec::new();
     let mut bound: HashMap<&str, Vec<Value>> = HashMap::new();
@@ -87,14 +103,10 @@ pub fn write(d: &Diagram) -> String {
         if n.kind == Kind::EndEvent {
             s["strokeWidth"] = json!(4);
         }
-        let mut cd = json!({"bpmn": n.kind.tag()});
-        if let Some(t) = n.event {
-            cd["event"] = json!(t.tag());
+        if n.kind == Kind::Group || !n.interrupting {
+            s["strokeStyle"] = json!("dashed");
         }
-        if !n.expr.is_empty() {
-            cd["expr"] = json!(n.expr);
-            cd["time"] = json!(n.time);
-        }
+        let mut cd = node_data(n);
         for (k, v) in [("pool", &n.pool), ("lane", &n.lane), ("parent", &n.parent)] {
             if let Some(v) = v {
                 cd[k] = json!(v);
@@ -143,7 +155,7 @@ pub fn write(d: &Diagram) -> String {
             ("roundness", Value::Null),
             ("elbowed", json!(!f.association)),
             ("strokeStyle", json!(style)),
-            ("customData", json!({"message": f.message, "association": f.association, "condition": f.condition})),
+            ("customData", json!({"message": f.message, "association": f.association, "condition": f.condition, "default": f.default})),
         ] {
             m.insert(k.into(), v);
         }
@@ -206,6 +218,7 @@ pub fn parse(text: &str) -> Result<Diagram> {
         n.event = e["customData"]["event"].as_str().and_then(crate::Trigger::from_tag);
         n.expr = s(&e["customData"], "expr");
         n.time = serde_json::from_value(e["customData"]["time"].clone()).ok().flatten();
+        s(&e["customData"], "extra").split_whitespace().for_each(|w| n.apply_extra(w));
         d.nodes.push(n);
     }
     for e in els.iter().filter(live).filter(|e| e["type"] == "arrow") {
@@ -223,6 +236,7 @@ pub fn parse(text: &str) -> Result<Diagram> {
                 message,
                 association,
                 condition: s(&e["customData"], "condition"),
+                default: e["customData"]["default"].as_bool().unwrap_or(false),
             });
         }
     }

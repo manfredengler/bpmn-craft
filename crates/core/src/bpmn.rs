@@ -3,7 +3,7 @@
 //! Pools come from `collaboration/participant`, lanes from `laneSet/lane/flowNodeRef`,
 //! nesting from `subProcess`; pool and lane bounds are recomputed from their content.
 
-use crate::{Diagram, Flow, Kind, Lane, Node, Pool, TimeKind, Trigger};
+use crate::{Diagram, Flow, Kind, Lane, Node, Pool, Repeat, TimeKind, Trigger};
 use anyhow::{Context, Result};
 use quick_xml::Reader;
 use quick_xml::events::{BytesStart, Event};
@@ -30,8 +30,11 @@ const IGNORED: &[&str] = &[
     "sourceRef",
     "targetRef",
     "childLaneSet",
-    // The object behind a data object reference: only its id, which is regenerated.
+    // The object behind a data object reference: read for `isCollection`, its id is regenerated.
     "dataObject",
+    // A group's name lives in a category value, read by id.
+    "category",
+    "categoryValue",
     "BPMNDiagram",
     "BPMNPlane",
     "BPMNShape",
@@ -82,7 +85,12 @@ struct Reading {
     assoc: Option<(usize, bool)>, // the data association being read: index in flows, input?
     lane_of: HashMap<String, String>,
     shape: Option<String>,
-    bounds: HashMap<String, (f64, f64)>,
+    bounds: HashMap<String, (f64, f64, f64, f64)>,
+    collections: BTreeSet<String>,        // data objects with isCollection
+    object_of: HashMap<String, String>,   // data object reference -> data object
+    categories: HashMap<String, String>,  // category value id -> value
+    group_value: HashMap<String, String>, // group -> category value id
+    defaults: Vec<String>,                // flows named as some element's `default`
     collapsed: BTreeSet<String>,
     first_process_name: Option<String>,
 }
@@ -119,8 +127,9 @@ impl Reading {
         }
         match tag {
             "process" => self.process = None,
-            "subProcess" => {
+            "subProcess" | "transaction" | "adHocSubProcess" => {
                 self.subs.pop();
+                self.open.pop();
             }
             "lane" => {
                 self.lanes.pop();
@@ -174,6 +183,28 @@ impl Reading {
                 }
             }
         }
+    }
+
+    /// A flow node or artifact from its element's attributes; references to other elements
+    /// are noted to resolve at the end.
+    fn node(&mut self, e: &BytesStart, id: &str, kind: Kind) -> Node {
+        let kind = if attr(e, "triggeredByEvent").as_deref() == Some("true") { Kind::EventSubProcess } else { kind };
+        let mut n = Node::new(id, kind, attr(e, "name").unwrap_or_default());
+        n.parent = self.subs.last().cloned();
+        n.attached = attr(e, "attachedToRef");
+        n.interrupting = attr(e, "cancelActivity").or_else(|| attr(e, "isInterrupting")).as_deref() != Some("false");
+        n.compensation = attr(e, "isForCompensation").as_deref() == Some("true");
+        if attr(e, "parallelMultiple").as_deref() == Some("true") {
+            n.event = Some(Trigger::ParallelMultiple);
+        }
+        if let Some(o) = attr(e, "dataObjectRef") {
+            self.object_of.insert(id.into(), o);
+        }
+        if let Some(v) = attr(e, "categoryValueRef") {
+            self.group_value.insert(id.into(), v);
+        }
+        self.defaults.extend(attr(e, "default"));
+        n
     }
 
     fn open(&mut self, e: &BytesStart, empty: bool) {
@@ -231,6 +262,22 @@ impl Reading {
             }
             // bpmn.io's stand-in target of a data input; any other property is data this model drops.
             "property" if attr(e, "name").as_deref() == Some("__targetRef_placeholder") => {}
+            "dataObject" if attr(e, "isCollection").as_deref() == Some("true") => {
+                self.collections.insert(id);
+            }
+            "categoryValue" => {
+                self.categories.insert(id, attr(e, "value").unwrap_or_default());
+            }
+            "standardLoopCharacteristics" | "multiInstanceLoopCharacteristics" => {
+                let sequential = attr(e, "isSequential").as_deref() == Some("true");
+                if let Some(n) = self.d.nodes.last_mut() {
+                    n.repeat = Some(match (tag.as_str(), sequential) {
+                        ("standardLoopCharacteristics", _) => Repeat::Loop,
+                        (_, true) => Repeat::Sequential,
+                        _ => Repeat::Parallel,
+                    });
+                }
+            }
             "BPMNShape" => {
                 self.shape = attr(e, "bpmnElement");
                 if attr(e, "isExpanded").as_deref() == Some("false")
@@ -242,23 +289,22 @@ impl Reading {
             "Bounds" => {
                 if let Some(id) = self.shape.take() {
                     let num = |k| attr(e, k).and_then(|v| v.parse::<f64>().ok()).unwrap_or(0.0);
-                    self.bounds.entry(id).or_insert((num("x"), num("y")));
+                    self.bounds.entry(id).or_insert((num("x"), num("y"), num("width"), num("height")));
                 }
             }
             t if t.ends_with("EventDefinition") => {
-                let trigger = t.strip_suffix("EventDefinition").and_then(Trigger::from_tag);
+                let trigger = t.strip_suffix("EventDefinition").and_then(Trigger::from_tag).filter(|t| !t.is_multiple());
                 match (trigger, self.d.nodes.last_mut().filter(|n| n.kind.is_event())) {
-                    (Some(tr), Some(n)) => n.event = Some(tr),
-                    // escalation, compensation, link: not modeled, so the file is not overwritten.
+                    (Some(tr), Some(n)) => add_definition(n, tr),
                     _ => {
                         self.unsupported.insert(t.to_string());
                     }
                 }
             }
-            t => match Kind::from_tag(t) {
+            t => match Kind::from_tag(t).or((t == "subProcess").then_some(Kind::SubProcess)) {
                 Some(kind) => {
-                    let mut n = Node::new(id.clone(), kind, attr(e, "name").unwrap_or_default());
-                    n.parent = self.subs.last().cloned();
+                    let n = self.node(e, &id, kind);
+                    let kind = n.kind;
                     if let Some(p) = &self.process {
                         self.process_of.insert(id.clone(), p.clone());
                     }
@@ -266,7 +312,7 @@ impl Reading {
                     if !empty {
                         self.open.push(id.clone());
                     }
-                    if kind == Kind::SubProcess && !empty {
+                    if kind.is_subprocess() && !empty {
                         self.subs.push(id);
                     }
                 }
@@ -320,8 +366,32 @@ impl Reading {
             }
             // Children of a collapsed subprocess were drawn on their own page: lay them out anew.
             let on_own_page = n.parent.as_ref().is_some_and(|p| collapsed_parents.contains(p));
-            if let (Some(&(x, y)), false) = (self.bounds.get(&n.id), on_own_page) {
+            if let (Some(&(x, y, w, h)), false) = (self.bounds.get(&n.id), on_own_page) {
                 (n.x, n.y) = (Some(x), Some(y));
+                if n.kind == Kind::Group {
+                    (n.w, n.h) = (Some(w), Some(h));
+                }
+            }
+            n.collection = self.object_of.get(&n.id).is_some_and(|o| self.collections.contains(o));
+            if let Some(v) = self.group_value.get(&n.id) {
+                n.name = self.categories.get(v).cloned().unwrap_or_default();
+            }
+            if n.event == Some(Trigger::ParallelMultiple) && n.parts.is_empty() {
+                n.event = None; // `parallelMultiple` without definitions: nothing to keep
+            }
+        }
+        for f in &mut d.flows {
+            f.default = self.defaults.contains(&f.id);
+        }
+        // A boundary event lives where its activity does.
+        let homes: Vec<(String, Option<String>, Option<String>)> = d
+            .nodes
+            .iter()
+            .filter_map(|n| n.attached.as_deref().and_then(|h| d.node(h)).map(|h| (n.id.clone(), h.pool.clone(), h.lane.clone())))
+            .collect();
+        for (id, pool, lane) in homes {
+            if let Some(n) = d.nodes.iter_mut().find(|n| n.id == id && n.parent.is_none()) {
+                (n.pool, n.lane) = (pool, lane);
             }
         }
         // Lanes list only flow nodes: an artifact goes in the lane of what it is linked to.
@@ -345,6 +415,18 @@ impl Reading {
     }
 }
 
+/// One more `*EventDefinition` on an event: the first is its trigger, a second makes it multiple.
+fn add_definition(n: &mut Node, t: Trigger) {
+    match n.event {
+        None => n.event = Some(t),
+        Some(m) if m.is_multiple() => n.parts.push(t),
+        Some(first) => {
+            n.parts = vec![first, t];
+            n.event = Some(Trigger::Multiple);
+        }
+    }
+}
+
 fn esc(s: &str) -> String {
     quick_xml::escape::escape(s).into_owned()
 }
@@ -357,6 +439,14 @@ pub fn write(d: &Diagram) -> String {
         esc(&d.name),
         env!("CARGO_PKG_VERSION")
     );
+    // Groups name a category value, a root element of its own.
+    for g in d.nodes.iter().filter(|n| n.kind == Kind::Group) {
+        let id = esc(&g.id);
+        x += &format!(
+            "  <bpmn:category id=\"{id}_category\"><bpmn:categoryValue id=\"{id}_value\" value=\"{}\" /></bpmn:category>\n",
+            esc(&g.name)
+        );
+    }
     let proc_id = |pool: &str| format!("Process_{pool}");
     // Nodes outside every pool go in the first pool's process, so the file stays valid.
     let first_pool = d.pools.first().map(|p| p.id.clone());
@@ -415,9 +505,9 @@ pub fn write(d: &Diagram) -> String {
         x += &shape(id, *r, " isHorizontal=\"true\"");
     }
     for n in &d.nodes {
-        let extra = match (n.kind, d.is_expanded(&n.id)) {
-            (Kind::SubProcess, true) => " isExpanded=\"true\"",
-            (Kind::SubProcess, false) => " isExpanded=\"false\"",
+        let extra = match (n.kind.is_subprocess(), d.is_expanded(&n.id)) {
+            (true, true) => " isExpanded=\"true\"",
+            (true, false) => " isExpanded=\"false\"",
             _ => "",
         };
         x += &shape(&n.id, d.rect(n), extra);
@@ -469,6 +559,44 @@ fn data_link<'a>(d: &Diagram, f: &'a crate::Flow) -> Option<(&'a str, &'a str, b
     }
 }
 
+/// The attributes past id and name: boundary host, interrupting, compensation, default flow,
+/// event subprocess, parallel multiple.
+fn attributes(d: &Diagram, n: &Node) -> String {
+    let mut a = String::new();
+    if n.kind == Kind::EventSubProcess {
+        a += " triggeredByEvent=\"true\"";
+    }
+    if let Some(h) = &n.attached {
+        a += &format!(" attachedToRef=\"{}\"", esc(h));
+        if !n.interrupting {
+            a += " cancelActivity=\"false\"";
+        }
+    } else if !n.interrupting && n.kind == Kind::StartEvent {
+        a += " isInterrupting=\"false\"";
+    }
+    if n.event == Some(Trigger::ParallelMultiple) {
+        a += " parallelMultiple=\"true\"";
+    }
+    if n.compensation {
+        a += " isForCompensation=\"true\"";
+    }
+    if let Some(f) = d.flows.iter().find(|f| f.default && f.source == n.id) {
+        a += &format!(" default=\"{}\"", esc(&f.id));
+    }
+    a
+}
+
+/// One `*EventDefinition`, with a timer's time, a condition or a link's name.
+fn definition(n: &Node, t: Trigger) -> String {
+    let body = match t {
+        Trigger::Timer if !n.expr.is_empty() => expression(n.time_kind().tag(), &n.expr),
+        Trigger::Conditional if !n.expr.is_empty() => expression("condition", &n.expr),
+        Trigger::Link => return format!("<bpmn:linkEventDefinition name=\"{}\" />", esc(&n.name)),
+        _ => return format!("<bpmn:{} />", t.definition()),
+    };
+    format!("<bpmn:{0}>{body}</bpmn:{0}>", t.definition())
+}
+
 fn expression(tag: &str, text: &str) -> String {
     format!("<bpmn:{tag} xsi:type=\"bpmn:tFormalExpression\">{}</bpmn:{tag}>", esc(text))
 }
@@ -483,7 +611,8 @@ fn scope(d: &Diagram, parent: Option<&str>, keep: &dyn Fn(&Node) -> bool, depth:
         match n.kind {
             Kind::DataObject => {
                 x.push_str(&format!("{ind}<bpmn:dataObjectReference id=\"{id}\" name=\"{name}\" dataObjectRef=\"{id}_object\" />\n"));
-                x.push_str(&format!("{ind}<bpmn:dataObject id=\"{id}_object\" />\n"));
+                let list = if n.collection { " isCollection=\"true\"" } else { "" };
+                x.push_str(&format!("{ind}<bpmn:dataObject id=\"{id}_object\"{list} />\n"));
                 continue;
             }
             Kind::DataStore => {
@@ -494,10 +623,14 @@ fn scope(d: &Diagram, parent: Option<&str>, keep: &dyn Fn(&Node) -> bool, depth:
                 x.push_str(&format!("{ind}<bpmn:textAnnotation id=\"{id}\"><bpmn:text>{name}</bpmn:text></bpmn:textAnnotation>\n"));
                 continue;
             }
+            Kind::Group => {
+                x.push_str(&format!("{ind}<bpmn:group id=\"{id}\" categoryValueRef=\"{id}_value\" />\n"));
+                continue;
+            }
             _ => {}
         }
-        let tag = n.kind.tag();
-        x.push_str(&format!("{ind}<bpmn:{tag} id=\"{id}\" name=\"{name}\">\n"));
+        let tag = if n.kind == Kind::EventSubProcess { "subProcess" } else { n.kind.tag() };
+        x.push_str(&format!("{ind}<bpmn:{tag} id=\"{id}\" name=\"{name}\"{}>\n", attributes(d, n)));
         for f in d.flows.iter().filter(|f| f.is_sequence() && f.target == n.id) {
             x.push_str(&format!("{ind}  <bpmn:incoming>{}</bpmn:incoming>\n", esc(&f.id)));
         }
@@ -517,23 +650,22 @@ fn scope(d: &Diagram, parent: Option<&str>, keep: &dyn Fn(&Node) -> bool, depth:
                 format!("{ind}  <bpmn:dataOutputAssociation id=\"{fid}\"><bpmn:targetRef>{}</bpmn:targetRef></bpmn:dataOutputAssociation>\n", esc(data))
             });
         }
-        match (n.event, n.expr.is_empty()) {
-            (Some(Trigger::Timer), false) => {
-                x.push_str(&format!(
-                    "{ind}  <bpmn:timerEventDefinition>{}</bpmn:timerEventDefinition>\n",
-                    expression(n.time_kind().tag(), &n.expr)
-                ));
+        match n.repeat {
+            Some(Repeat::Loop) => x.push_str(&format!("{ind}  <bpmn:standardLoopCharacteristics />\n")),
+            Some(r) => {
+                x.push_str(&format!("{ind}  <bpmn:multiInstanceLoopCharacteristics isSequential=\"{}\" />\n", r == Repeat::Sequential))
             }
-            (Some(Trigger::Conditional), false) => {
-                x.push_str(&format!(
-                    "{ind}  <bpmn:conditionalEventDefinition>{}</bpmn:conditionalEventDefinition>\n",
-                    expression("condition", &n.expr)
-                ));
-            }
-            (Some(t), _) => x.push_str(&format!("{ind}  <bpmn:{} />\n", t.definition())),
-            (None, _) => {}
+            None => {}
         }
-        if n.kind == Kind::SubProcess && depth < 34 {
+        let defs: Vec<Trigger> = match n.event {
+            Some(m) if m.is_multiple() => n.parts.clone(),
+            Some(t) => vec![t],
+            None => vec![],
+        };
+        for t in defs {
+            x.push_str(&format!("{ind}  {}\n", definition(n, t)));
+        }
+        if n.kind.is_subprocess() && depth < 34 {
             scope(d, Some(&n.id), &|_| true, depth + 1, x);
         }
         x.push_str(&format!("{ind}</bpmn:{tag}>\n"));
@@ -607,8 +739,8 @@ pub(crate) mod tests {
 
     #[test]
     fn unmodeled_event_definitions_block_overwriting() {
-        let d = parse(&BIZAGI_LIKE.replace("<messageEventDefinition/>", "<escalationEventDefinition/>")).unwrap();
-        assert_eq!(d.unsupported, ["escalationEventDefinition"]);
+        let d = parse(&BIZAGI_LIKE.replace("<messageEventDefinition/>", "<fancyEventDefinition/>")).unwrap();
+        assert_eq!(d.unsupported, ["fancyEventDefinition"]);
     }
 
     #[test]

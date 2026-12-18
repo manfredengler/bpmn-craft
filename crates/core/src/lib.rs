@@ -21,6 +21,8 @@ pub enum Kind {
     EndEvent,
     IntermediateThrowEvent,
     IntermediateCatchEvent,
+    /// Sits on the border of an activity (`Node::attached`) and reacts while it runs.
+    BoundaryEvent,
     Task,
     UserTask,
     ServiceTask,
@@ -31,10 +33,16 @@ pub enum Kind {
     BusinessRuleTask,
     CallActivity,
     SubProcess,
+    /// A subprocess started by its own start event, not by flows (`triggeredByEvent`).
+    EventSubProcess,
+    Transaction,
+    #[serde(rename = "adHocSubProcess")]
+    AdHocSubProcess,
     ExclusiveGateway,
     ParallelGateway,
     InclusiveGateway,
     EventBasedGateway,
+    ComplexGateway,
     /// Artifacts: not part of the sequence flow, linked by associations.
     // Same names as `tag()` (the tools list those), short forms accepted too.
     #[serde(rename = "dataObjectReference", alias = "dataObject")]
@@ -42,14 +50,17 @@ pub enum Kind {
     #[serde(rename = "dataStoreReference", alias = "dataStore")]
     DataStore,
     TextAnnotation,
+    /// A dashed box around related elements; its name is the BPMN category value.
+    Group,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 21] = [
+    pub const ALL: [Kind; 27] = [
         Kind::StartEvent,
         Kind::EndEvent,
         Kind::IntermediateThrowEvent,
         Kind::IntermediateCatchEvent,
+        Kind::BoundaryEvent,
         Kind::Task,
         Kind::UserTask,
         Kind::ServiceTask,
@@ -60,13 +71,18 @@ impl Kind {
         Kind::BusinessRuleTask,
         Kind::CallActivity,
         Kind::SubProcess,
+        Kind::EventSubProcess,
+        Kind::Transaction,
+        Kind::AdHocSubProcess,
         Kind::ExclusiveGateway,
         Kind::ParallelGateway,
         Kind::InclusiveGateway,
         Kind::EventBasedGateway,
+        Kind::ComplexGateway,
         Kind::DataObject,
         Kind::DataStore,
         Kind::TextAnnotation,
+        Kind::Group,
     ];
 
     /// The BPMN 2.0 element name, e.g. `userTask`.
@@ -76,6 +92,7 @@ impl Kind {
             Kind::EndEvent => "endEvent",
             Kind::IntermediateThrowEvent => "intermediateThrowEvent",
             Kind::IntermediateCatchEvent => "intermediateCatchEvent",
+            Kind::BoundaryEvent => "boundaryEvent",
             Kind::Task => "task",
             Kind::UserTask => "userTask",
             Kind::ServiceTask => "serviceTask",
@@ -86,13 +103,19 @@ impl Kind {
             Kind::BusinessRuleTask => "businessRuleTask",
             Kind::CallActivity => "callActivity",
             Kind::SubProcess => "subProcess",
+            // Written as `subProcess triggeredByEvent="true"` in BPMN.
+            Kind::EventSubProcess => "eventSubProcess",
+            Kind::Transaction => "transaction",
+            Kind::AdHocSubProcess => "adHocSubProcess",
             Kind::ExclusiveGateway => "exclusiveGateway",
             Kind::ParallelGateway => "parallelGateway",
             Kind::InclusiveGateway => "inclusiveGateway",
             Kind::EventBasedGateway => "eventBasedGateway",
+            Kind::ComplexGateway => "complexGateway",
             Kind::DataObject => "dataObjectReference",
             Kind::DataStore => "dataStoreReference",
             Kind::TextAnnotation => "textAnnotation",
+            Kind::Group => "group",
         }
     }
 
@@ -101,16 +124,32 @@ impl Kind {
     }
 
     pub fn is_event(self) -> bool {
-        matches!(self, Kind::StartEvent | Kind::EndEvent | Kind::IntermediateThrowEvent | Kind::IntermediateCatchEvent)
+        matches!(
+            self,
+            Kind::StartEvent | Kind::EndEvent | Kind::IntermediateThrowEvent | Kind::IntermediateCatchEvent | Kind::BoundaryEvent
+        )
     }
 
     pub fn is_gateway(self) -> bool {
-        matches!(self, Kind::ExclusiveGateway | Kind::ParallelGateway | Kind::InclusiveGateway | Kind::EventBasedGateway)
+        matches!(
+            self,
+            Kind::ExclusiveGateway | Kind::ParallelGateway | Kind::InclusiveGateway | Kind::EventBasedGateway | Kind::ComplexGateway
+        )
     }
 
-    /// Data objects, data stores and text annotations: outside the sequence flow.
+    /// Data objects, data stores, text annotations and groups: outside the sequence flow.
     pub fn is_artifact(self) -> bool {
-        matches!(self, Kind::DataObject | Kind::DataStore | Kind::TextAnnotation)
+        matches!(self, Kind::DataObject | Kind::DataStore | Kind::TextAnnotation | Kind::Group)
+    }
+
+    /// The kinds that can hold other nodes.
+    pub fn is_subprocess(self) -> bool {
+        matches!(self, Kind::SubProcess | Kind::EventSubProcess | Kind::Transaction | Kind::AdHocSubProcess)
+    }
+
+    /// Tasks, call activities and subprocesses: what boundary events attach to and markers go on.
+    pub fn is_activity(self) -> bool {
+        !self.is_event() && !self.is_gateway() && !self.is_artifact()
     }
 
     /// The small symbol drawn in a task's corner, as BPMN modelers do.
@@ -139,6 +178,8 @@ impl Kind {
             (50.0, 50.0)
         } else if self == Kind::TextAnnotation {
             (100.0, 40.0)
+        } else if self == Kind::Group {
+            (300.0, 200.0)
         } else {
             (100.0, 80.0)
         }
@@ -155,11 +196,35 @@ pub enum Trigger {
     Error,
     Conditional,
     Terminate,
+    Escalation,
+    #[serde(rename = "compensate", alias = "compensation")]
+    Compensation,
+    /// Jumps to the catching link event of the same name, within one process.
+    Link,
+    /// Cancels a transaction: end events inside it and boundary events on it.
+    Cancel,
+    /// Any one of several triggers (`Node::parts`).
+    Multiple,
+    /// All of several triggers (`Node::parts`).
+    #[serde(rename = "parallelMultiple")]
+    ParallelMultiple,
 }
 
 impl Trigger {
-    pub const ALL: [Trigger; 6] =
-        [Trigger::Message, Trigger::Timer, Trigger::Signal, Trigger::Error, Trigger::Conditional, Trigger::Terminate];
+    pub const ALL: [Trigger; 12] = [
+        Trigger::Message,
+        Trigger::Timer,
+        Trigger::Signal,
+        Trigger::Error,
+        Trigger::Conditional,
+        Trigger::Terminate,
+        Trigger::Escalation,
+        Trigger::Compensation,
+        Trigger::Link,
+        Trigger::Cancel,
+        Trigger::Multiple,
+        Trigger::ParallelMultiple,
+    ];
 
     pub fn tag(self) -> &'static str {
         match self {
@@ -169,7 +234,18 @@ impl Trigger {
             Trigger::Error => "error",
             Trigger::Conditional => "conditional",
             Trigger::Terminate => "terminate",
+            Trigger::Escalation => "escalation",
+            Trigger::Compensation => "compensate",
+            Trigger::Link => "link",
+            Trigger::Cancel => "cancel",
+            Trigger::Multiple => "multiple",
+            Trigger::ParallelMultiple => "parallelMultiple",
         }
+    }
+
+    /// Multiple and parallel multiple: made of other triggers rather than one definition.
+    pub fn is_multiple(self) -> bool {
+        matches!(self, Trigger::Multiple | Trigger::ParallelMultiple)
     }
 
     pub fn from_tag(tag: &str) -> Option<Trigger> {
@@ -190,18 +266,33 @@ impl Trigger {
             Trigger::Error => "⚡",
             Trigger::Conditional => "📄",
             Trigger::Terminate => "⚫",
+            Trigger::Escalation => "⇧",
+            Trigger::Compensation => "⏪",
+            Trigger::Link => "➜",
+            Trigger::Cancel => "✕",
+            Trigger::Multiple => "⬠",
+            Trigger::ParallelMultiple => "✚",
         }
     }
 
-    /// Whether BPMN 2.0 allows this trigger on that kind of event (event subprocesses aside).
+    /// Whether BPMN 2.0.2 (table 10.84 on) allows this trigger on that kind of event. Start
+    /// events inside an event subprocess also take error, escalation and compensation
+    /// (`Diagram::trigger_allowed`).
     pub fn fits(self, kind: Kind) -> bool {
         use Trigger::*;
         match kind {
-            Kind::StartEvent | Kind::IntermediateCatchEvent => matches!(self, Message | Timer | Signal | Conditional),
-            Kind::IntermediateThrowEvent => matches!(self, Message | Signal),
-            Kind::EndEvent => matches!(self, Message | Signal | Error | Terminate),
+            Kind::StartEvent => matches!(self, Message | Timer | Signal | Conditional | Multiple | ParallelMultiple),
+            Kind::IntermediateCatchEvent => matches!(self, Message | Timer | Signal | Conditional | Link | Multiple | ParallelMultiple),
+            Kind::IntermediateThrowEvent => matches!(self, Message | Signal | Escalation | Compensation | Link | Multiple),
+            Kind::BoundaryEvent => !matches!(self, Terminate | Link),
+            Kind::EndEvent => !matches!(self, Timer | Conditional | Link | ParallelMultiple),
             _ => false,
         }
+    }
+
+    /// Whether a part of a multiple event: the plain triggers that kind of event takes.
+    pub fn fits_part(self, kind: Kind) -> bool {
+        !self.is_multiple() && !matches!(self, Trigger::Terminate | Trigger::Link | Trigger::Cancel) && self.fits(kind)
     }
 }
 
@@ -246,6 +337,42 @@ impl TimeKind {
     }
 }
 
+/// An activity's loop marker.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Repeat {
+    /// `standardLoopCharacteristics`: repeats while a condition holds.
+    Loop,
+    /// Multi-instance, all at once.
+    Parallel,
+    /// Multi-instance, one after another.
+    Sequential,
+}
+
+impl Repeat {
+    pub const ALL: [Repeat; 3] = [Repeat::Loop, Repeat::Parallel, Repeat::Sequential];
+
+    pub fn tag(self) -> &'static str {
+        match self {
+            Repeat::Loop => "loop",
+            Repeat::Parallel => "parallel",
+            Repeat::Sequential => "sequential",
+        }
+    }
+
+    pub fn from_tag(tag: &str) -> Option<Repeat> {
+        Repeat::ALL.into_iter().find(|r| r.tag() == tag)
+    }
+}
+
+fn yes() -> bool {
+    true
+}
+
+fn is_true(b: &bool) -> bool {
+    *b
+}
+
 /// Language of user-facing messages (validation). Spanish by default.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Lang {
@@ -285,6 +412,31 @@ pub struct Node {
     /// For a timer, which element `expr` goes in; `None` guesses from the text.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub time: Option<TimeKind>,
+    /// A multiple event's triggers, two or more.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub parts: Vec<Trigger>,
+    /// A boundary event: the activity it sits on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attached: Option<String>,
+    /// False for a boundary event that lets its activity go on, or an event subprocess's start
+    /// event that runs beside the process (drawn dashed).
+    #[serde(default = "yes", skip_serializing_if = "is_true")]
+    pub interrupting: bool,
+    /// An activity's loop or multi-instance marker.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repeat: Option<Repeat>,
+    /// An activity that undoes another (`isForCompensation`), reached by a compensation boundary
+    /// event through an association rather than a sequence flow.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub compensation: bool,
+    /// A data object that is a list (`isCollection`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub collection: bool,
+    /// A group's size; other kinds use `Kind::size` or wrap their children.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub w: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub h: Option<f64>,
 }
 
 impl Node {
@@ -301,6 +453,61 @@ impl Node {
             event: None,
             expr: String::new(),
             time: None,
+            parts: Vec::new(),
+            attached: None,
+            interrupting: true,
+            repeat: None,
+            compensation: false,
+            collection: false,
+            w: None,
+            h: None,
+        }
+    }
+
+    /// The details most formats have no place for, as `key=value` words (or a bare `key` for a
+    /// flag), for Mermaid comments, Excalidraw custom data and n8n notes. `apply_extra` reads
+    /// them back.
+    pub fn extras(&self) -> Vec<String> {
+        let mut out = Vec::new();
+        if let Some(a) = &self.attached {
+            out.push(format!("attached={a}"));
+        }
+        if !self.interrupting {
+            out.push("nonInterrupting".into());
+        }
+        if !self.parts.is_empty() {
+            out.push(format!("parts={}", self.parts.iter().map(|t| t.tag()).collect::<Vec<_>>().join(",")));
+        }
+        if let Some(r) = self.repeat {
+            out.push(format!("repeat={}", r.tag()));
+        }
+        if self.compensation {
+            out.push("compensation".into());
+        }
+        if self.collection {
+            out.push("collection".into());
+        }
+        if let (Some(w), Some(h)) = (self.w, self.h) {
+            out.push(format!("size={w}x{h}"));
+        }
+        out
+    }
+
+    /// Reads one word written by `extras`; unknown words are ignored.
+    pub fn apply_extra(&mut self, word: &str) {
+        match word.split_once('=').unwrap_or((word, "")) {
+            ("attached", v) if !v.is_empty() => self.attached = Some(v.into()),
+            ("nonInterrupting", _) => self.interrupting = false,
+            ("parts", v) => self.parts = v.split(',').filter_map(Trigger::from_tag).collect(),
+            ("repeat", v) => self.repeat = Repeat::from_tag(v),
+            ("compensation", _) => self.compensation = true,
+            ("collection", _) => self.collection = true,
+            ("size", v) => {
+                if let Some((w, h)) = v.split_once('x') {
+                    (self.w, self.h) = (w.parse().ok(), h.parse().ok());
+                }
+            }
+            _ => {}
         }
     }
 
@@ -327,6 +534,9 @@ pub struct Flow {
     /// A sequence flow's condition expression, e.g. `${amount > 1000}`.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub condition: String,
+    /// The flow taken when no other condition holds (the source's `default`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub default: bool,
 }
 
 impl Flow {
@@ -417,7 +627,8 @@ impl Diagram {
                 bail!("no node with id `{end}`");
             }
         }
-        let association = [source, target].iter().any(|e| self.node(e).is_some_and(|n| n.kind.is_artifact()));
+        let association =
+            [source, target].iter().any(|e| self.node(e).is_some_and(|n| n.kind.is_artifact())) || self.compensates(source, target);
         let message = message && !association;
         let id = self.fresh_id(if association {
             "Association"
@@ -456,6 +667,73 @@ impl Diagram {
         }
         n.expr = expr.into();
         n.time = if n.event == Some(Trigger::Timer) { time } else { None };
+        Ok(())
+    }
+
+    /// Whether `t` may go on node `n`, where it sits: `Trigger::fits`, plus the error,
+    /// escalation and compensation start events BPMN allows inside an event subprocess.
+    pub fn trigger_allowed(&self, n: &Node, t: Trigger) -> bool {
+        t.fits(n.kind)
+            || (n.kind == Kind::StartEvent
+                && matches!(t, Trigger::Error | Trigger::Escalation | Trigger::Compensation)
+                && n.parent.as_deref().and_then(|p| self.node(p)).is_some_and(|p| p.kind == Kind::EventSubProcess))
+    }
+
+    /// Puts boundary event `id` on the border of activity `host`, in the same pool, lane and
+    /// subprocess, after any boundary events already there.
+    pub fn attach(&mut self, id: &str, host: &str) -> Result<()> {
+        let h = self.node(host).ok_or_else(|| missing("node", host))?;
+        if !h.kind.is_activity() {
+            bail!("`{host}` is not an activity: boundary events go on tasks, call activities and subprocesses");
+        }
+        if self.node(id).ok_or_else(|| missing("node", id))?.kind != Kind::BoundaryEvent {
+            bail!("`{id}` is not a boundary event");
+        }
+        let r = self.rect(h);
+        let (pool, lane, parent) = (h.pool.clone(), h.lane.clone(), h.parent.clone());
+        let k = self.nodes.iter().filter(|n| n.attached.as_deref() == Some(host) && n.id != id).count() as f64;
+        let n = self.node_mut(id)?;
+        let (w, hh) = n.kind.size();
+        n.attached = Some(host.into());
+        (n.pool, n.lane, n.parent) = (pool, lane, parent);
+        // Along the bottom edge from the right, as modelers usually draw them.
+        n.x = Some((r.right() - w - 14.0 - k * (w + 10.0)).max(r.x - w / 2.0));
+        n.y = Some(r.bottom() - hh / 2.0);
+        Ok(())
+    }
+
+    /// Marks or unmarks a sequence flow as its source's default; a source has at most one.
+    pub fn set_default(&mut self, id: &str, default: bool) -> Result<()> {
+        let f = self.flows.iter().find(|f| f.id == id).ok_or_else(|| missing("flow", id))?;
+        let src = f.source.clone();
+        if default {
+            let k = self.node(&src).map(|n| n.kind);
+            if !f.is_sequence()
+                || !k
+                    .is_some_and(|k| k.is_activity() || matches!(k, Kind::ExclusiveGateway | Kind::InclusiveGateway | Kind::ComplexGateway))
+            {
+                bail!("only a sequence flow out of an activity or an exclusive, inclusive or complex gateway can be the default");
+            }
+        }
+        for g in self.flows.iter_mut().filter(|g| g.source == src) {
+            g.default = default && g.id == id;
+            if g.default {
+                g.condition.clear(); // the default is what is left: it has no condition
+            }
+        }
+        Ok(())
+    }
+
+    /// Sets a multiple event's triggers (empty clears them).
+    pub fn set_parts(&mut self, id: &str, parts: &[Trigger]) -> Result<()> {
+        let n = self.node_mut(id)?;
+        if !parts.is_empty() && !n.event.is_some_and(Trigger::is_multiple) {
+            bail!("only multiple and parallel multiple events have parts; set the trigger first");
+        }
+        if let Some(t) = parts.iter().find(|t| !t.fits_part(n.kind)) {
+            bail!("a {} cannot have a `{}` part", n.kind.tag(), t.tag());
+        }
+        n.parts = parts.to_vec();
         Ok(())
     }
 
@@ -501,17 +779,27 @@ impl Diagram {
         let linked = self.flows.iter().any(|f| f.source == id || f.target == id);
         let n = self.node_mut(id)?;
         if let Some(k) = kind {
-            if has_children && k != Kind::SubProcess {
+            if has_children && !k.is_subprocess() {
                 bail!("`{id}` has nodes inside; move or remove them before changing its type");
             }
             if linked && k.is_artifact() != n.kind.is_artifact() {
                 bail!("`{id}` is connected: a flow element cannot become a data object or annotation, or back");
             }
             n.kind = k;
-            n.event = n.event.filter(|t| t.fits(k));
+            n.event = n.event.filter(|t| t.fits(k) || (k == Kind::StartEvent && n.parent.is_some()));
             if n.event.is_none() {
                 (n.expr, n.time) = (String::new(), None);
             }
+            if !n.event.is_some_and(Trigger::is_multiple) {
+                n.parts.clear();
+            }
+            if k != Kind::BoundaryEvent {
+                n.attached = None;
+            }
+            if !k.is_activity() {
+                (n.repeat, n.compensation) = (None, false);
+            }
+            n.collection &= k == Kind::DataObject;
         }
         if let Some(name) = name {
             n.name = name.into();
@@ -521,14 +809,16 @@ impl Diagram {
 
     /// Sets or clears what an event reacts to.
     pub fn set_event(&mut self, id: &str, event: Option<Trigger>) -> Result<()> {
-        let n = self.node_mut(id)?;
+        let cur = self.node(id).ok_or_else(|| missing("node", id))?;
         if let Some(t) = event
-            && !t.fits(n.kind)
+            && !self.trigger_allowed(cur, t)
         {
-            bail!("a {} cannot have a `{}` trigger", n.kind.tag(), t.tag());
+            bail!("a {} cannot have a `{}` trigger here", cur.kind.tag(), t.tag());
         }
+        let n = self.node_mut(id)?;
         if n.event != event {
             (n.expr, n.time) = (String::new(), None);
+            n.parts.clear();
         }
         n.event = event;
         Ok(())
@@ -552,7 +842,9 @@ impl Diagram {
 
     /// Moves a node into a lane, a pool, a subprocess, or (with `None`) out of all of them.
     pub fn place_in(&mut self, id: &str, container: Option<&str>) -> Result<()> {
-        self.node(id).ok_or_else(|| missing("node", id))?;
+        if let Some(h) = self.node(id).ok_or_else(|| missing("node", id))?.attached.clone() {
+            bail!("`{id}` is a boundary event on `{h}`: it goes where its activity goes");
+        }
         let (pool, lane, parent) = match container {
             None => (None, None, None),
             Some(c) if self.lane(c).is_some() => {
@@ -569,7 +861,7 @@ impl Diagram {
             }
             Some(c) => {
                 let sp = self.node(c).ok_or_else(|| anyhow::anyhow!("no lane, pool or subprocess `{c}`"))?;
-                if sp.kind != Kind::SubProcess {
+                if !sp.kind.is_subprocess() {
                     bail!("`{c}` is not a subprocess");
                 }
                 // Not into itself or anything inside it.
@@ -583,8 +875,9 @@ impl Diagram {
                 (None, None, Some(c.to_string()))
             }
         };
-        let n = self.node_mut(id)?;
-        (n.pool, n.lane, n.parent) = (pool, lane, parent);
+        for n in self.nodes.iter_mut().filter(|n| n.id == id || n.attached.as_deref() == Some(id)) {
+            (n.pool, n.lane, n.parent) = (pool.clone(), lane.clone(), parent.clone());
+        }
         Ok(())
     }
 
@@ -697,13 +990,19 @@ impl Diagram {
         Ok(())
     }
 
-    /// Removes a node, everything inside it, and every flow touching them.
+    /// What goes with a node when it moves, is copied or removed: the nodes inside it and the
+    /// boundary events on it.
+    pub fn dependents<'a>(&'a self, id: &'a str) -> impl Iterator<Item = &'a Node> + 'a {
+        self.nodes.iter().filter(move |n| n.parent.as_deref() == Some(id) || n.attached.as_deref() == Some(id))
+    }
+
+    /// Removes a node, everything inside it or on it, and every flow touching them.
     pub fn remove_node(&mut self, id: &str) -> Result<()> {
         self.node(id).ok_or_else(|| missing("node", id))?;
         let mut gone = vec![id.to_string()];
         let mut i = 0;
-        while i < gone.len() {
-            let kids: Vec<String> = self.children(&gone[i]).map(|n| n.id.clone()).collect();
+        while i < gone.len() && i < self.nodes.len() + 1 {
+            let kids: Vec<String> = self.dependents(&gone[i]).map(|n| n.id.clone()).filter(|k| !gone.contains(k)).collect();
             gone.extend(kids);
             i += 1;
         }
@@ -729,7 +1028,7 @@ impl Diagram {
             if !seen.insert(cur.clone()) {
                 continue;
             }
-            todo.extend(self.children(&cur).map(|n| n.id.clone()));
+            todo.extend(self.dependents(&cur).map(|n| n.id.clone()));
             if let Some(n) = self.nodes.iter_mut().find(|n| n.id == cur) {
                 n.x = Some(n.x.unwrap_or(0.0) + dx);
                 n.y = Some(n.y.unwrap_or(0.0) + dy);
@@ -746,7 +1045,7 @@ impl Diagram {
             if keep.contains(&id) || self.node(&id).is_none() {
                 continue;
             }
-            todo.extend(self.children(&id).map(|n| n.id.clone()));
+            todo.extend(self.dependents(&id).map(|n| n.id.clone()));
             keep.push(id);
         }
         let nodes: Vec<Node> = self.nodes.iter().filter(|n| keep.contains(&n.id)).cloned().collect();
@@ -772,9 +1071,15 @@ impl Diagram {
             m.id = ids[&n.id].clone();
             m.parent = match &n.parent {
                 Some(p) if ids.contains_key(p) => Some(ids[p].clone()),
-                Some(p) if self.node(p).is_some_and(|p| p.kind == Kind::SubProcess) => Some(p.clone()),
+                Some(p) if self.node(p).is_some_and(|p| p.kind.is_subprocess()) => Some(p.clone()),
                 _ => None,
             };
+            // A boundary event copied without its activity becomes a plain catching event.
+            match m.attached.as_ref().map(|h| ids.get(h)) {
+                Some(Some(h)) => m.attached = Some(h.clone()),
+                Some(None) => (m.kind, m.attached, m.interrupting) = (Kind::IntermediateCatchEvent, None, true),
+                None => {}
+            }
             if m.parent.is_none() {
                 top.push(m.id.clone());
             }
@@ -894,6 +1199,8 @@ impl Diagram {
         }
         self.flow_issues(&mut say);
         self.node_issues(&mut say);
+        self.event_issues(&mut say);
+        self.activity_issues(&mut say);
         issues
     }
 
@@ -910,7 +1217,7 @@ impl Diagram {
             }
             let pool = |e: &str| -> Option<String> { self.node(e).map_or(Some(e), |n| self.pool_of(n)).map(String::from) };
             if f.association {
-                if !ends.iter().flatten().any(|n| n.kind.is_artifact()) {
+                if !ends.iter().flatten().any(|n| n.kind.is_artifact()) && !self.compensates(&f.source, &f.target) {
                     say(
                         format!("la asociación `{}` no toca ningún dato ni anotación", f.id),
                         format!("association `{}` touches no data object, data store or annotation", f.id),
@@ -944,7 +1251,7 @@ impl Diagram {
         for n in &self.nodes {
             let id = &n.id;
             if let Some(p) = &n.parent
-                && self.node(p).is_none_or(|p| p.kind != Kind::SubProcess)
+                && self.node(p).is_none_or(|p| !p.kind.is_subprocess())
             {
                 say(
                     format!("`{id}` está dentro de `{p}`, que no es un subproceso"),
@@ -976,26 +1283,162 @@ impl Diagram {
                 }
             }
             if let Some(t) = n.event
-                && !t.fits(n.kind)
+                && !self.trigger_allowed(n, t)
             {
                 say(
-                    format!("`{id}` es un {} y no admite el disparador `{}`", n.kind.tag(), t.tag()),
-                    format!("`{id}` is a {} and cannot have a `{}` trigger", n.kind.tag(), t.tag()),
+                    format!("`{id}` es un {} y no admite el disparador `{}` ahí", n.kind.tag(), t.tag()),
+                    format!("`{id}` is a {} and cannot have a `{}` trigger there", n.kind.tag(), t.tag()),
                 );
             }
             let seq = |f: &&Flow| f.is_sequence();
             let ins = self.flows.iter().filter(seq).filter(|f| f.target == n.id).count();
             let outs = self.flows.iter().filter(seq).filter(|f| f.source == n.id).count();
+            let (need_in, need_out) = self.needs_flows(n);
             // Inside a subprocess, flow starts and ends at its own start/end events.
-            if n.kind != Kind::StartEvent && ins == 0 {
+            if need_in && ins == 0 {
                 say(format!("`{id}` no tiene flujo de entrada"), format!("`{id}` has no incoming flow"));
             }
-            if n.kind != Kind::EndEvent && outs == 0 {
+            if need_out && outs == 0 {
                 say(format!("`{id}` no tiene flujo de salida"), format!("`{id}` has no outgoing flow"));
             }
             if n.kind.is_gateway() && ins < 2 && outs < 2 {
                 say(format!("la compuerta `{id}` no bifurca ni une"), format!("gateway `{id}` neither splits nor joins"));
             }
+        }
+    }
+}
+
+impl Diagram {
+    /// Whether a node needs an incoming and an outgoing sequence flow. Start and boundary
+    /// events, catching links, event subprocesses, compensation activities and anything inside
+    /// an ad hoc subprocess start without one; end events, throwing links and the rest of those
+    /// end without one.
+    /// A compensation boundary event linked to the activity that undoes its host: the one
+    /// association between two flow nodes.
+    pub fn compensates(&self, source: &str, target: &str) -> bool {
+        let (s, t) = (self.node(source), self.node(target));
+        s.is_some_and(|s| s.kind == Kind::BoundaryEvent && s.event == Some(Trigger::Compensation)) && t.is_some_and(|t| t.compensation)
+    }
+
+    fn needs_flows(&self, n: &Node) -> (bool, bool) {
+        let free = n.kind == Kind::EventSubProcess
+            || n.compensation
+            || n.parent.as_deref().and_then(|p| self.node(p)).is_some_and(|p| p.kind == Kind::AdHocSubProcess);
+        let link = n.event == Some(Trigger::Link);
+        let need_in =
+            !free && !matches!(n.kind, Kind::StartEvent | Kind::BoundaryEvent) && !(link && n.kind == Kind::IntermediateCatchEvent);
+        let compensate_boundary = n.kind == Kind::BoundaryEvent && n.event == Some(Trigger::Compensation);
+        let need_out = !free && !compensate_boundary && n.kind != Kind::EndEvent && !(link && n.kind == Kind::IntermediateThrowEvent);
+        (need_in, need_out)
+    }
+
+    /// Boundary, event subprocess, transaction, link and multiple event rules.
+    fn event_issues(&self, say: &mut impl FnMut(String, String)) {
+        let inside = |n: &Node, k: Kind| {
+            let mut at = n.parent.as_deref().and_then(|p| self.node(p));
+            for _ in 0..64 {
+                match at {
+                    Some(p) if p.kind == k => return true,
+                    Some(p) => at = p.parent.as_deref().and_then(|q| self.node(q)),
+                    None => return false,
+                }
+            }
+            false
+        };
+        for n in self.nodes.iter().filter(|n| n.kind.is_event()) {
+            let id = &n.id;
+            if n.kind == Kind::BoundaryEvent {
+                match n.attached.as_deref().map(|h| (h, self.node(h))) {
+                    None => say(
+                        format!("el evento de borde `{id}` no está sobre ninguna actividad"),
+                        format!("boundary event `{id}` is on no activity"),
+                    ),
+                    Some((h, host)) if !host.is_some_and(|h| h.kind.is_activity()) => say(
+                        format!("el evento de borde `{id}` está sobre `{h}`, que no es una actividad"),
+                        format!("boundary event `{id}` is on `{h}`, which is not an activity"),
+                    ),
+                    Some((h, host)) if n.event == Some(Trigger::Cancel) && host.is_some_and(|h| h.kind != Kind::Transaction) => say(
+                        format!("el evento de cancelación `{id}` solo va sobre una transacción, y `{h}` no lo es"),
+                        format!("cancel event `{id}` only goes on a transaction, and `{h}` is not one"),
+                    ),
+                    _ => {}
+                }
+                if n.event.is_none() {
+                    say(format!("el evento de borde `{id}` necesita un disparador"), format!("boundary event `{id}` needs a trigger"));
+                }
+            }
+            if !n.interrupting
+                && !(matches!(n.kind, Kind::BoundaryEvent | Kind::StartEvent)
+                    && !matches!(n.event, Some(Trigger::Error | Trigger::Cancel | Trigger::Compensation)))
+            {
+                say(format!("`{id}` no puede ser un evento que no interrumpe"), format!("`{id}` cannot be a non-interrupting event"));
+            }
+            if n.kind == Kind::EndEvent && n.event == Some(Trigger::Cancel) && !inside(n, Kind::Transaction) {
+                say(
+                    format!("el fin de cancelación `{id}` solo va dentro de una transacción"),
+                    format!("cancel end event `{id}` only goes inside a transaction"),
+                );
+            }
+            if n.event.is_some_and(Trigger::is_multiple) && n.parts.len() < 2 {
+                say(
+                    format!("el evento múltiple `{id}` necesita al menos dos disparadores"),
+                    format!("multiple event `{id}` needs at least two triggers"),
+                );
+            }
+            if n.event == Some(Trigger::Link) && n.kind == Kind::IntermediateThrowEvent {
+                let catcher = self.nodes.iter().any(|c| {
+                    c.kind == Kind::IntermediateCatchEvent
+                        && c.event == Some(Trigger::Link)
+                        && c.name == n.name
+                        && self.pool_of(c) == self.pool_of(n)
+                });
+                if !catcher {
+                    say(
+                        format!("el enlace `{id}` no tiene un evento de enlace que lo reciba con el mismo nombre"),
+                        format!("link `{id}` has no catching link event with the same name"),
+                    );
+                }
+            }
+        }
+        for sp in self.nodes.iter().filter(|n| n.kind == Kind::EventSubProcess) {
+            let starts: Vec<&Node> = self.children(&sp.id).filter(|c| c.kind == Kind::StartEvent).collect();
+            if starts.len() != 1 || starts[0].event.is_none() {
+                say(
+                    format!("el subproceso de evento `{}` necesita un único inicio con disparador", sp.id),
+                    format!("event subprocess `{}` needs exactly one start event with a trigger", sp.id),
+                );
+            }
+            if self.flows.iter().any(|f| f.is_sequence() && (f.source == sp.id || f.target == sp.id)) {
+                say(
+                    format!("el subproceso de evento `{}` no se conecta con flujos de secuencia", sp.id),
+                    format!("event subprocess `{}` takes no sequence flows", sp.id),
+                );
+            }
+        }
+    }
+
+    /// Default flows and markers on activities.
+    fn activity_issues(&self, say: &mut impl FnMut(String, String)) {
+        for f in self.flows.iter().filter(|f| f.default) {
+            let k = self.node(&f.source).map(|n| n.kind);
+            if !k.is_some_and(|k| k.is_activity() || matches!(k, Kind::ExclusiveGateway | Kind::InclusiveGateway | Kind::ComplexGateway)) {
+                say(
+                    format!(
+                        "el flujo `{}` es por defecto, pero solo una actividad o una compuerta exclusiva, inclusiva o compleja tienen uno",
+                        f.id
+                    ),
+                    format!("flow `{}` is a default, but only activities and exclusive, inclusive or complex gateways have one", f.id),
+                );
+            }
+            if self.flows.iter().filter(|g| g.default && g.source == f.source).count() > 1 {
+                say(format!("`{}` tiene más de un flujo por defecto", f.source), format!("`{}` has more than one default flow", f.source));
+            }
+        }
+        for n in self.nodes.iter().filter(|n| (n.repeat.is_some() || n.compensation) && !n.kind.is_activity()) {
+            say(
+                format!("`{}` no es una actividad: no lleva marcador de bucle ni de compensación", n.id),
+                format!("`{}` is not an activity: it takes no loop or compensation marker", n.id),
+            );
         }
     }
 }
@@ -1264,5 +1707,100 @@ mod tests {
         assert!(d.node(&inner).is_none());
         d.remove_container(&l2).unwrap();
         assert_eq!(d.node("ship").unwrap().lane.as_deref(), Some(l1.as_str()));
+    }
+
+    fn catalog() -> Diagram {
+        load(Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/catalogo.bpmn"))).unwrap()
+    }
+
+    /// What BPMN says about one node, past its position.
+    fn meaning(n: &Node) -> String {
+        format!("{} {:?} {:?} {:?} {} {}", n.kind.tag(), n.event, n.parent, n.expr, n.extras().join(" "), n.name)
+    }
+
+    #[test]
+    fn the_catalog_has_every_element_and_is_valid() {
+        let d = catalog();
+        assert_eq!(d.validate(), Vec::<String>::new());
+        for k in Kind::ALL {
+            assert!(d.nodes.iter().any(|n| n.kind == k), "no {}", k.tag());
+        }
+        for t in Trigger::ALL {
+            assert!(d.nodes.iter().any(|n| n.event == Some(t) || n.parts.contains(&t)), "no {}", t.tag());
+        }
+        for r in Repeat::ALL {
+            assert!(d.nodes.iter().any(|n| n.repeat == Some(r)), "no {}", r.tag());
+        }
+        assert!(d.nodes.iter().any(|n| !n.interrupting) && d.nodes.iter().any(|n| n.compensation) && d.nodes.iter().any(|n| n.collection));
+        assert!(d.flows.iter().any(|f| f.default));
+    }
+
+    #[test]
+    fn every_format_keeps_the_whole_catalog() {
+        let d = catalog();
+        let mut want: Vec<String> = d.nodes.iter().map(meaning).collect();
+        want.sort();
+        let defaults = |d: &Diagram| d.flows.iter().filter(|f| f.default).map(|f| (f.source.clone(), f.target.clone())).collect::<Vec<_>>();
+        for ext in ["bpmn", "mmd", "excalidraw"] {
+            let p = Path::new("x").with_extension(ext);
+            let back = parse(&p, &render(&p, &d).unwrap()).unwrap();
+            let mut got: Vec<String> = back.nodes.iter().map(meaning).collect();
+            got.sort();
+            assert_eq!(got, want, "{ext}");
+            assert_eq!(defaults(&back), defaults(&d), "{ext}");
+            assert_eq!(back.validate(), Vec::<String>::new(), "{ext}");
+        }
+        // n8n holds the flow nodes, with their BPMN details in each node's notes.
+        let p = Path::new("x.n8n.json");
+        let back = parse(p, &render(p, &d).unwrap()).unwrap();
+        let flow_nodes =
+            |d: &Diagram| d.nodes.iter().filter(|n| !n.kind.is_artifact()).map(meaning).collect::<std::collections::BTreeSet<_>>();
+        assert_eq!(flow_nodes(&back), flow_nodes(&d));
+    }
+
+    #[test]
+    fn boundary_events_follow_their_activity_and_the_rules() {
+        let mut d = sample();
+        let b = d.add_node(Kind::BoundaryEvent, "late", None, None).unwrap();
+        assert!(d.attach(&b, "gw").is_err(), "gateways take no boundary events");
+        d.attach(&b, "ship").unwrap();
+        d.set_event(&b, Some(Trigger::Timer)).unwrap();
+        d.connect(&b, "cancel", "", false).unwrap();
+        assert!(d.validate().is_empty(), "{:?}", d.validate());
+        let before = d.rect(d.node(&b).unwrap());
+        d.translate("ship", 30.0, 10.0);
+        assert_eq!(d.rect(d.node(&b).unwrap()).x, before.x + 30.0, "moves with its activity");
+        d.set_event(&b, Some(Trigger::Cancel)).unwrap();
+        assert!(d.validate().iter().any(|i| i.contains("transacción")), "cancel only on a transaction");
+        d.set_event(&b, Some(Trigger::Error)).unwrap();
+        d.node_mut(&b).unwrap().interrupting = false;
+        assert!(d.validate().iter().any(|i| i.contains("no interrumpe")), "an error always interrupts");
+        d.remove_node("ship").unwrap();
+        assert!(d.node(&b).is_none(), "goes with its activity");
+    }
+
+    #[test]
+    fn defaults_links_and_multiple_events_are_checked() {
+        let mut d = sample();
+        let yes = d.flows.iter().find(|f| f.name == "yes").unwrap().id.clone();
+        let no = d.flows.iter().find(|f| f.name == "no").unwrap().id.clone();
+        d.set_condition(&yes, "${stock}").unwrap();
+        d.set_default(&no, true).unwrap();
+        d.set_default(&yes, true).unwrap();
+        assert!(!d.flows.iter().find(|f| f.id == no).unwrap().default, "one default per source");
+        assert!(d.flows.iter().find(|f| f.id == yes).unwrap().condition.is_empty(), "a default has no condition");
+        let first = d.flows.iter().find(|f| f.source == "start").unwrap().id.clone();
+        assert!(d.set_default(&first, true).is_err(), "not out of an event");
+        let jump = d.add_node(Kind::IntermediateThrowEvent, "to end", None, Some(("cancel", ""))).unwrap();
+        d.set_event(&jump, Some(Trigger::Link)).unwrap();
+        assert!(d.validate().iter().any(|i| i.contains("enlace")), "{:?}", d.validate());
+        let land = d.add_node(Kind::IntermediateCatchEvent, "to end", None, None).unwrap();
+        d.set_event(&land, Some(Trigger::Link)).unwrap();
+        d.connect(&land, "end", "", false).unwrap();
+        assert!(d.validate().is_empty(), "{:?}", d.validate());
+        d.set_event("start", Some(Trigger::Multiple)).unwrap();
+        assert!(d.validate().iter().any(|i| i.contains("dos disparadores")));
+        d.set_parts("start", &[Trigger::Message, Trigger::Timer]).unwrap();
+        assert!(d.validate().is_empty(), "{:?}", d.validate());
     }
 }

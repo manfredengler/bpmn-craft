@@ -184,7 +184,7 @@
     {
       "id": "bpmn-rs",
       "name": "rs",
-      "notes": "bpmn:startEvent:rs parent=reg",
+      "notes": "bpmn:startEvent:rs named=0 parent=reg",
       "parameters": {},
       "position": [
         546.0,
@@ -220,7 +220,7 @@
     {
       "id": "bpmn-re",
       "name": "re",
-      "notes": "bpmn:endEvent:re parent=reg",
+      "notes": "bpmn:endEvent:re named=0 parent=reg",
       "parameters": {},
       "position": [
         932.0,

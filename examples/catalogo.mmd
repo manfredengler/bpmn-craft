@@ -1,0 +1,186 @@
+flowchart LR
+%% title: Catálogo BPMN 2.0
+  subgraph empresa["Empresa"]
+  %% bpmn: empresa participant
+    subgraph atencion["Atención"]
+    %% bpmn: atencion lane
+      s1(("Pedido recibido"))
+      %% bpmn: s1 startEvent:message
+      s2(("Pedido por canal o fecha"))
+      %% bpmn: s2 startEvent:multiple
+      %% bpmn-attr: s2 parts=message,timer
+      t1["Revisar pedido"]
+      %% bpmn: t1 userTask
+      g1{"¿Completo?"}
+      %% bpmn: g1 inclusiveGateway
+      t3["Pedir datos"]
+      %% bpmn: t3 manualTask
+      lt>"A revisión"]
+      %% bpmn: lt intermediateThrowEvent:link
+      lc>"A revisión"]
+      %% bpmn: lc intermediateCatchEvent:link
+      t2["Validar pago"]
+      %% bpmn: t2 serviceTask
+      b1>"Pago rechazado"]
+      %% bpmn: b1 boundaryEvent:error
+      %% bpmn-attr: b1 attached=t2
+      e2((("Pedido anulado")))
+      %% bpmn: e2 endEvent:error
+      b2>"2 h"]
+      %% bpmn: b2 boundaryEvent:timer
+      %% bpmn-expr: b2 timeDuration PT2H
+      %% bpmn-attr: b2 attached=t2 nonInterrupting
+      t4["Avisar demora"]
+      %% bpmn: t4 sendTask
+      e3((("Aviso enviado")))
+      %% bpmn: e3 endEvent
+      subgraph tx["Reservar y cobrar"]
+      %% bpmn: tx transaction
+        ts(("ts"))
+        %% bpmn: ts startEvent
+        r1["Reservar stock"]
+        %% bpmn: r1 scriptTask
+        %% bpmn-attr: r1 repeat=parallel
+        gx{"¿Hay stock?"}
+        %% bpmn: gx exclusiveGateway
+        r2["Cobrar"]
+        %% bpmn: r2 task
+        %% bpmn-attr: r2 repeat=sequential
+        bcomp>"bcomp"]
+        %% bpmn: bcomp boundaryEvent:compensate
+        %% bpmn-attr: bcomp attached=r2
+        comp["Devolver pago"]
+        %% bpmn: comp task
+        %% bpmn-attr: comp compensation
+        te((("te")))
+        %% bpmn: te endEvent
+        tc((("Sin stock")))
+        %% bpmn: tc endEvent:cancel
+      end
+      bc>"Cancelado"]
+      %% bpmn: bc boundaryEvent:cancel
+      %% bpmn-attr: bc attached=tx
+      e4((("Revertir")))
+      %% bpmn: e4 endEvent:compensate
+      do1[/"Ítems del pedido"/]
+      %% bpmn: do1 dataObjectReference
+      %% bpmn-attr: do1 collection
+      ds[("ERP")]
+      %% bpmn: ds dataStoreReference
+      nota["Revisar en menos de 24 h"]
+      %% bpmn: nota textAnnotation
+    end
+    subgraph operaciones["Operaciones"]
+    %% bpmn: operaciones lane
+      pg{"pg"}
+      %% bpmn: pg parallelGateway
+      t5[["Facturar"]]
+      %% bpmn: t5 subProcess
+      t6["Calcular envío"]
+      %% bpmn: t6 businessRuleTask
+      %% bpmn-attr: t6 repeat=loop
+      subgraph ah["Preparar envío"]
+      %% bpmn: ah adHocSubProcess
+        a1["Embalar"]
+        %% bpmn: a1 task
+        a2["Etiquetar"]
+        %% bpmn: a2 task
+      end
+      cg{"Esperar lo esencial"}
+      %% bpmn: cg complexGateway
+      listo>"Pedido listo"]
+      %% bpmn: listo intermediateThrowEvent
+      ca[["Despachar"]]
+      %% bpmn: ca callActivity
+      ipm>"Confirmaciones"]
+      %% bpmn: ipm intermediateCatchEvent:parallelMultiple
+      %% bpmn-attr: ipm parts=message,signal
+      eb{"eb"}
+      %% bpmn: eb eventBasedGateway
+      rt["Recibir confirmación"]
+      %% bpmn: rt receiveTask
+      e1((("Entregado")))
+      %% bpmn: e1 endEvent:message
+      ic2>"7 días"]
+      %% bpmn: ic2 intermediateCatchEvent:timer
+      %% bpmn-expr: ic2 timeDuration P7D
+      th>"Escalar"]
+      %% bpmn: th intermediateThrowEvent:escalation
+      e5((("Cerrado sin entrega")))
+      %% bpmn: e5 endEvent:terminate
+      subgraph es["Cancelación del cliente"]
+      %% bpmn: es eventSubProcess
+        es_s(("Cliente cancela"))
+        %% bpmn: es_s startEvent:conditional
+        %% bpmn-expr: es_s timeDate ${cliente.cancela}
+        %% bpmn-attr: es_s nonInterrupting
+        es_t["Registrar cancelación"]
+        %% bpmn: es_t task
+        es_e((("Cancelación avisada")))
+        %% bpmn: es_e endEvent:signal
+      end
+      subgraph es2["Escalamiento"]
+      %% bpmn: es2 eventSubProcess
+        es2_s(("Escalado"))
+        %% bpmn: es2_s startEvent:escalation
+        es2_t["Atender escalamiento"]
+        %% bpmn: es2_t userTask
+        es2_e((("Avisos enviados")))
+        %% bpmn: es2_e endEvent:multiple
+        %% bpmn-attr: es2_e parts=message,signal
+      end
+    end
+    grupo["Cobro"]
+    %% bpmn: grupo group
+    %% bpmn-attr: grupo size=820x560
+  end
+  subgraph cliente["Cliente"]
+  %% bpmn: cliente participant
+  end
+  cliente -.->|"Pedido"| s1
+  e1 -.->|"Entrega"| cliente
+  t1 -.- do1
+  ds -.- t2
+  ts --> r1
+  r1 --> gx
+  gx -->|"sí"| r2
+  %% bpmn-cond: gx r2 ${stock > 0}
+  gx -->|"no"| tc
+  %% bpmn-default: gx tc
+  r2 --> te
+  bcomp -.- comp
+  es_s --> es_t
+  es_t --> es_e
+  es2_s --> es2_t
+  es2_t --> es2_e
+  s1 --> t1
+  s2 --> t1
+  t1 --> g1
+  g1 -->|"sí"| t2
+  %% bpmn-cond: g1 t2 ${completo}
+  g1 -->|"no"| t3
+  %% bpmn-default: g1 t3
+  t3 --> lt
+  lc --> t1
+  b1 --> e2
+  b2 --> t4
+  t4 --> e3
+  t2 --> tx
+  bc --> e4
+  tx --> pg
+  pg --> t5
+  pg --> t6
+  pg --> ah
+  t5 --> cg
+  t6 --> cg
+  ah --> cg
+  cg --> listo
+  listo --> ca
+  ca --> ipm
+  ipm --> eb
+  eb --> rt
+  eb --> ic2
+  rt --> e1
+  ic2 --> th
+  th --> e5
+  nota -.- t1

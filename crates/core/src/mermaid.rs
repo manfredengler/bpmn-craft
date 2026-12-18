@@ -3,7 +3,8 @@
 //! subprocess `[[…]]`, task `[…]`. Pools, lanes and expanded subprocesses are `subgraph`s;
 //! message flows are dotted `-.->`, associations `-.-`. Data objects are `[/…/]`, data stores
 //! `[(…)]`. Timer and condition expressions ride in `%% bpmn-expr:` and `%% bpmn-cond:` lines,
-//! sublanes are subgraphs inside lanes. The exact kind of everything is kept in `%% bpmn:` comment
+//! sublanes are subgraphs inside lanes. Boundary hosts, markers and other details ride in
+//! `%% bpmn-attr:` lines, default flows in `%% bpmn-default:`. The exact kind of everything is kept in `%% bpmn:` comment
 //! lines so a round trip keeps it; other tools ignore comments.
 //!
 //! Hand-written subgraphs without those comments read as: a top-level subgraph is a lane of
@@ -18,8 +19,8 @@ fn shape(k: Kind) -> (&'static str, &'static str) {
     match k {
         Kind::StartEvent => ("((", "))"),
         Kind::EndEvent => ("(((", ")))"),
-        Kind::IntermediateThrowEvent | Kind::IntermediateCatchEvent => (">", "]"),
-        Kind::SubProcess | Kind::CallActivity => ("[[", "]]"),
+        Kind::IntermediateThrowEvent | Kind::IntermediateCatchEvent | Kind::BoundaryEvent => (">", "]"),
+        k if k.is_subprocess() || k == Kind::CallActivity => ("[[", "]]"),
         Kind::DataObject => ("[/", "/]"),
         Kind::DataStore => ("[(", ")]"),
         k if k.is_gateway() => ("{", "}"),
@@ -70,6 +71,9 @@ pub fn write(d: &Diagram) -> String {
         if !f.condition.is_empty() {
             out += &format!("  %% bpmn-cond: {} {} {}\n", f.source, f.target, f.condition);
         }
+        if f.default {
+            out += &format!("  %% bpmn-default: {} {}\n", f.source, f.target);
+        }
     }
     out
 }
@@ -92,7 +96,8 @@ fn lane_graphs(d: &Diagram, pool: &str, parent: Option<&str>, depth: usize, out:
 fn node(d: &Diagram, n: &Node, depth: usize, out: &mut String) {
     let ind = "  ".repeat(depth);
     if d.is_expanded(&n.id) && depth < 32 {
-        *out += &format!("{ind}subgraph {}[{}]\n{ind}%% bpmn: {} subProcess\n", n.id, shown(&n.name, &n.id), n.id);
+        *out += &format!("{ind}subgraph {}[{}]\n{ind}%% bpmn: {} {}\n", n.id, shown(&n.name, &n.id), n.id, n.kind.tag());
+        attr_line(n, &ind, out);
         for c in d.children(&n.id) {
             node(d, c, depth + 1, out);
         }
@@ -104,6 +109,14 @@ fn node(d: &Diagram, n: &Node, depth: usize, out: &mut String) {
     *out += &format!("{ind}{}{o}{}{c}\n{ind}%% bpmn: {} {}{trigger}\n", n.id, shown(&n.name, &n.id), n.id, n.kind.tag());
     if !n.expr.is_empty() {
         *out += &format!("{ind}%% bpmn-expr: {} {} {}\n", n.id, n.time_kind().tag(), n.expr);
+    }
+    attr_line(n, &ind, out);
+}
+
+fn attr_line(n: &Node, ind: &str, out: &mut String) {
+    let extras = n.extras();
+    if !extras.is_empty() {
+        *out += &format!("{ind}%% bpmn-attr: {} {}\n", n.id, extras.join(" "));
     }
 }
 
@@ -260,6 +273,9 @@ fn assign_subgraphs(d: &mut Diagram, subs: &[Sub], kinds: &HashMap<String, Strin
         if let Some((k, t)) = kinds.get(&n.id).map(|t| t.split_once(':').unwrap_or((t, ""))) {
             n.kind = Kind::from_tag(k).unwrap_or(n.kind);
             n.event = crate::Trigger::from_tag(t);
+            if n.name == n.id {
+                n.name.clear(); // written as its id only because it had no name
+            }
         }
         let Some(&s) = home.get(&n.id) else { continue };
         match roles[s] {
@@ -292,9 +308,15 @@ pub fn parse(text: &str) -> Result<Diagram> {
     let mut edges: Vec<(String, String, String, Arrow)> = Vec::new();
     let mut exprs: Vec<(String, String, String)> = Vec::new(); // node, time element, expression
     let mut conds: Vec<(String, String, String)> = Vec::new(); // source, target, condition
+    let mut attrs: Vec<Vec<String>> = Vec::new(); // node id, then `Node::extras` words
+    let mut defaults: Vec<Vec<String>> = Vec::new(); // source, target
     for line in text.lines().map(str::trim) {
         meta_line(line, "%% bpmn-expr:", &mut exprs);
         meta_line(line, "%% bpmn-cond:", &mut conds);
+        if let Some(rest) = line.strip_prefix("%% bpmn-attr:").or_else(|| line.strip_prefix("%% bpmn-default:")) {
+            let words: Vec<String> = rest.split_whitespace().map(String::from).collect();
+            if line.starts_with("%% bpmn-attr:") { attrs.push(words) } else { defaults.push(words) }
+        }
         if let Some(rest) = line.strip_prefix("%% bpmn:") {
             let mut it = rest.split_whitespace();
             if let (Some(id), Some(tag)) = (it.next(), it.next()) {
@@ -369,7 +391,21 @@ pub fn parse(text: &str) -> Result<Diagram> {
             f.condition = cond;
         }
     }
+    apply_attrs(&mut d, &attrs, &defaults);
     Ok(d)
+}
+
+fn apply_attrs(d: &mut Diagram, attrs: &[Vec<String>], defaults: &[Vec<String>]) {
+    for words in attrs {
+        if let Some(n) = words.first().and_then(|id| d.nodes.iter_mut().find(|n| &n.id == id)) {
+            words[1..].iter().for_each(|w| n.apply_extra(w));
+        }
+    }
+    for st in defaults.iter().filter(|w| w.len() == 2) {
+        if let Some(f) = d.flows.iter_mut().find(|f| f.source == st[0] && f.target == st[1] && f.is_sequence()) {
+            f.default = true;
+        }
+    }
 }
 
 #[cfg(test)]

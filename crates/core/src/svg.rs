@@ -37,6 +37,20 @@ pub fn write(d: &Diagram) -> String {
             " marker-end=\"url(#arrow)\""
         };
         body += &format!("<polyline points=\"{}\" fill=\"none\" stroke=\"#222\" stroke-width=\"1.5\"{style}/>\n", p.join(" "));
+        if f.default && pts.len() > 1 {
+            // A short slash across the start of the flow.
+            let ((ax, ay), (bx, by)) = (pts[0], pts[1]);
+            let len = ((bx - ax).powi(2) + (by - ay).powi(2)).sqrt().max(1.0);
+            let (ux, uy) = ((bx - ax) / len, (by - ay) / len);
+            let (mx, my) = (ax + ux * 10.0, ay + uy * 10.0);
+            body += &format!(
+                "<path d=\"M{} {}L{} {}\" stroke=\"#222\" stroke-width=\"1.5\"/>\n",
+                mx - uy * 6.0 - ux * 4.0,
+                my + ux * 6.0 - uy * 4.0,
+                mx + uy * 6.0 + ux * 4.0,
+                my - ux * 6.0 + uy * 4.0
+            );
+        }
         if !f.name.is_empty() {
             let m = pts.len() / 2;
             let ((ax, ay), (bx, by)) = (pts[m - 1], pts[m]);
@@ -48,9 +62,9 @@ pub fn write(d: &Diagram) -> String {
             );
         }
     }
-    // Outer subprocesses first, so their children paint on top.
+    // Groups behind, outer subprocesses before their children, boundary events over their activity.
     let mut order: Vec<&crate::Node> = d.nodes.iter().collect();
-    order.sort_by_key(|n| d.depth(n));
+    order.sort_by_key(|n| (n.kind != Kind::Group, d.depth(n), n.kind == Kind::BoundaryEvent));
     for n in order {
         let r = d.rect(n);
         let (x, y, w, h) = (r.x, r.y, r.w, r.h);
@@ -61,7 +75,7 @@ pub fn write(d: &Diagram) -> String {
         let k = n.kind;
         body += &shape(n, r, expanded);
         if !n.name.is_empty() {
-            if expanded {
+            if expanded || k == Kind::Group {
                 body += &format!("<text x=\"{}\" y=\"{}\" font-size=\"12\">{}</text>\n", x + 8.0, y + 18.0, esc(&n.name));
             } else {
                 let below = k.is_event() || k.is_gateway() || matches!(k, Kind::DataObject | Kind::DataStore);
@@ -98,6 +112,10 @@ fn shape(n: &crate::Node, r: crate::Rect, expanded: bool) -> String {
             y + 10.0,
             x + w
         );
+        if n.collection {
+            let (bx, by) = (cx - 6.0, y + h - 14.0);
+            body += &format!("<path d=\"M{bx} {by}v10M{} {by}v10M{} {by}v10\" stroke=\"#222\" stroke-width=\"2\"/>\n", bx + 6.0, bx + 12.0);
+        }
     } else if k == Kind::DataStore {
         let (rx, ry) = (w / 2.0, 7.0);
         body += &format!(
@@ -117,11 +135,16 @@ fn shape(n: &crate::Node, r: crate::Rect, expanded: bool) -> String {
         );
     } else if k == Kind::TextAnnotation {
         body += &format!("<path d=\"M{} {y}H{x}V{}H{}\" fill=\"none\" stroke=\"#222\" stroke-width=\"1.5\"/>\n", x + 12.0, y + h, x + 12.0);
+    } else if k == Kind::Group {
+        body += &format!(
+            "<rect x=\"{x}\" y=\"{y}\" width=\"{w}\" height=\"{h}\" rx=\"10\" fill=\"none\" stroke=\"#222\" stroke-width=\"1.5\" stroke-dasharray=\"8 4 2 4\"/>\n"
+        );
     } else if k.is_event() {
         let sw = if k == Kind::EndEvent { 4 } else { 2 };
-        body += &format!("<circle cx=\"{cx}\" cy=\"{cy}\" r=\"18\" fill=\"#fff\" stroke=\"#222\" stroke-width=\"{sw}\"/>\n");
-        if matches!(k, Kind::IntermediateThrowEvent | Kind::IntermediateCatchEvent) {
-            body += &format!("<circle cx=\"{cx}\" cy=\"{cy}\" r=\"15\" fill=\"none\" stroke=\"#222\" stroke-width=\"1.5\"/>\n");
+        let dash = if n.interrupting { "" } else { " stroke-dasharray=\"5 3\"" };
+        body += &format!("<circle cx=\"{cx}\" cy=\"{cy}\" r=\"18\" fill=\"#fff\" stroke=\"#222\" stroke-width=\"{sw}\"{dash}/>\n");
+        if matches!(k, Kind::IntermediateThrowEvent | Kind::IntermediateCatchEvent | Kind::BoundaryEvent) {
+            body += &format!("<circle cx=\"{cx}\" cy=\"{cy}\" r=\"15\" fill=\"none\" stroke=\"#222\" stroke-width=\"1.5\"{dash}/>\n");
         }
         if n.event == Some(crate::Trigger::Terminate) {
             body += &format!("<circle cx=\"{cx}\" cy=\"{cy}\" r=\"11\" fill=\"#222\"/>\n");
@@ -137,42 +160,68 @@ fn shape(n: &crate::Node, r: crate::Rect, expanded: bool) -> String {
             x + w,
             y + h
         );
+        let (x_mark, plus) = (
+            format!("M{} {}L{} {}M{} {}L{} {}", cx - 8.0, cy - 8.0, cx + 8.0, cy + 8.0, cx + 8.0, cy - 8.0, cx - 8.0, cy + 8.0),
+            format!("M{cx} {}V{}M{} {cy}H{}", cy - 11.0, cy + 11.0, cx - 11.0, cx + 11.0),
+        );
         body += &match k {
-            Kind::ExclusiveGateway => format!(
-                "<path d=\"M{} {}L{} {}M{} {}L{} {}\" stroke=\"#222\" stroke-width=\"3\"/>\n",
-                cx - 8.0,
-                cy - 8.0,
-                cx + 8.0,
-                cy + 8.0,
-                cx + 8.0,
-                cy - 8.0,
-                cx - 8.0,
-                cy + 8.0
-            ),
-            Kind::ParallelGateway => format!(
-                "<path d=\"M{cx} {}V{}M{} {cy}H{}\" stroke=\"#222\" stroke-width=\"3\"/>\n",
-                cy - 11.0,
-                cy + 11.0,
-                cx - 11.0,
-                cx + 11.0
-            ),
+            Kind::ExclusiveGateway => format!("<path d=\"{x_mark}\" stroke=\"#222\" stroke-width=\"3\"/>\n"),
+            Kind::ParallelGateway => format!("<path d=\"{plus}\" stroke=\"#222\" stroke-width=\"3\"/>\n"),
+            Kind::ComplexGateway => format!("<path d=\"{x_mark}{plus}\" stroke=\"#222\" stroke-width=\"3\"/>\n"),
             Kind::InclusiveGateway => {
                 format!("<circle cx=\"{cx}\" cy=\"{cy}\" r=\"10\" fill=\"none\" stroke=\"#222\" stroke-width=\"2.5\"/>\n")
             }
             _ => format!("<circle cx=\"{cx}\" cy=\"{cy}\" r=\"11\" fill=\"none\" stroke=\"#222\" stroke-width=\"1.5\"/>\n"),
         };
     } else {
-        let sw = if k == Kind::CallActivity { 4 } else { 2 };
+        body += &activity(n, r, expanded);
+    }
+    body
+}
+
+/// A task or subprocess box with its markers: type in the corner, and along the bottom the
+/// collapsed `+`, ad hoc `~`, loop or multi-instance, and compensation markers.
+fn activity(n: &crate::Node, r: crate::Rect, expanded: bool) -> String {
+    let (x, y, w, h) = (r.x, r.y, r.w, r.h);
+    let cx = x + w / 2.0;
+    let k = n.kind;
+    let sw = if k == Kind::CallActivity { 4 } else { 2 };
+    let dash = if k == Kind::EventSubProcess { " stroke-dasharray=\"2 3\"" } else { "" };
+    let fill = if expanded { "none" } else { "#fff" };
+    let mut body = format!(
+        "<rect x=\"{x}\" y=\"{y}\" width=\"{w}\" height=\"{h}\" rx=\"10\" fill=\"{fill}\" stroke=\"#222\" stroke-width=\"{sw}\"{dash}/>\n"
+    );
+    if k == Kind::Transaction {
         body += &format!(
-            "<rect x=\"{x}\" y=\"{y}\" width=\"{w}\" height=\"{h}\" rx=\"10\" fill=\"{}\" stroke=\"#222\" stroke-width=\"{sw}\"/>\n",
-            if expanded { "none" } else { "#fff" }
+            "<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" rx=\"8\" fill=\"none\" stroke=\"#222\" stroke-width=\"1.5\"/>\n",
+            x + 4.0,
+            y + 4.0,
+            w - 8.0,
+            h - 8.0
         );
-        if !k.marker().is_empty() {
-            body += &format!("<text x=\"{}\" y=\"{}\" font-size=\"13\">{}</text>\n", x + 6.0, y + 17.0, k.marker());
-        }
-        if k == Kind::SubProcess && !expanded {
-            body += &format!("<text x=\"{cx}\" y=\"{}\" font-size=\"13\" text-anchor=\"middle\">➕</text>\n", y + h - 6.0);
-        }
+    }
+    if !k.marker().is_empty() {
+        body += &format!("<text x=\"{}\" y=\"{}\" font-size=\"13\">{}</text>\n", x + 6.0, y + 17.0, k.marker());
+    }
+    let mut marks: Vec<&str> = Vec::new();
+    if let Some(r) = n.repeat {
+        marks.push(match r {
+            crate::Repeat::Loop => "↻",
+            crate::Repeat::Parallel => "⦀",
+            crate::Repeat::Sequential => "≡",
+        });
+    }
+    if k.is_subprocess() && !expanded {
+        marks.push("➕");
+    }
+    if k == Kind::AdHocSubProcess {
+        marks.push("~");
+    }
+    if n.compensation {
+        marks.push("⏪");
+    }
+    if !marks.is_empty() {
+        body += &format!("<text x=\"{cx}\" y=\"{}\" font-size=\"13\" text-anchor=\"middle\">{}</text>\n", y + h - 6.0, marks.join(" "));
     }
     body
 }
