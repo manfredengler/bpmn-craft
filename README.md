@@ -26,7 +26,7 @@ Principios: **minimalista** (un modelo, un registro de tools, un módulo por for
 
 ## Alcance
 
-**Incluye (v0.8.0)**
+**Incluye (v0.9.0)**
 
 - Los elementos de proceso y colaboración de BPMN 2.0.2, uno por uno ([inventario](docs/bpmn-cobertura.md)): eventos de inicio, intermedios, de borde (que interrumpen o no) y de fin, con todos sus disparadores (mensaje, temporizador, señal, condición, error, escalamiento, compensación, enlace, cancelación, terminación, múltiple y múltiple paralelo); tareas de todos los tipos (la de recepción puede iniciar el proceso) y llamada a proceso; subprocesos, subprocesos de evento, transacciones y subprocesos ad hoc; marcadores de bucle, multiinstancia y compensación, con sus condiciones; compuertas exclusiva, paralela, inclusiva, compleja y basada en eventos; flujos de secuencia (con condición o por defecto) y de mensaje; objetos de datos (y colecciones) y almacenes con estado, anotaciones y grupos; pools, carriles y subcarriles.
 - Import y export: BPMN 2.0 (Bizagi, Camunda, Flowable, Signavio, bpmn.io), Mermaid, Excalidraw y n8n (de ida y vuelta sin pérdida, [probado con n8n real](docs/compatibilidad.md#n8n)). Export a SVG.

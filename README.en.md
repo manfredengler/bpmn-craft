@@ -26,7 +26,7 @@ Principles: **minimal** (one model, one tool registry, one module per format), *
 
 ## Scope
 
-**Included (v0.8.0)**
+**Included (v0.9.0)**
 
 - The process and collaboration elements of BPMN 2.0.2, one by one ([inventory, in Spanish](docs/bpmn-cobertura.md)): start, intermediate, boundary (interrupting or not) and end events with every trigger (message, timer, signal, conditional, error, escalation, compensation, link, cancel, terminate, multiple and parallel multiple); every kind of task (a receive task can start the process) and call activity; subprocesses, event subprocesses, transactions and ad hoc subprocesses; loop, multi-instance and compensation markers, with their conditions; exclusive, parallel, inclusive, complex and event-based gateways; sequence flows (with conditions or default) and message flows; data objects (and collections) and data stores with a state, annotations and groups; pools, lanes and sublanes.
 - Import and export: BPMN 2.0 (Bizagi, Camunda, Flowable, Signavio, bpmn.io), Mermaid, Excalidraw and n8n (round trip without loss, [tested against real n8n](docs/compatibilidad.md#n8n)). Export to SVG.
