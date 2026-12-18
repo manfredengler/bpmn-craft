@@ -238,12 +238,12 @@ fn trigger_label(trigger: Option<core::Trigger>) -> &'static str {
     use core::Trigger::*;
     match trigger {
         None => t("Ninguno", "None"),
-        Some(Message) => t("✉ Mensaje", "✉ Message"),
-        Some(Timer) => t("🕓 Temporizador", "🕓 Timer"),
-        Some(Signal) => t("🔺 Señal", "🔺 Signal"),
-        Some(Error) => t("⚡ Error", "⚡ Error"),
-        Some(Conditional) => t("📄 Condicional", "📄 Conditional"),
-        Some(Terminate) => t("⚫ Terminación", "⚫ Terminate"),
+        Some(Message) => t("Mensaje", "Message"),
+        Some(Timer) => t("Temporizador", "Timer"),
+        Some(Signal) => t("Señal", "Signal"),
+        Some(Error) => t("Error", "Error"),
+        Some(Conditional) => t("Condicional", "Conditional"),
+        Some(Terminate) => t("Terminación", "Terminate"),
         Some(Escalation) => t("Escalamiento", "Escalation"),
         Some(Compensation) => t("Compensación", "Compensation"),
         Some(Link) => t("Enlace", "Link"),
@@ -323,6 +323,11 @@ impl Editor {
 
     fn fail(&mut self, msg: impl std::fmt::Display) {
         self.status = (msg.to_string(), true);
+    }
+
+    /// An error from the core, in the editor's language.
+    fn oops(&mut self, e: anyhow::Error) {
+        self.status = (core::Says::in_lang(&e, lang()), true);
     }
 
     /// Call before every change, so it can be undone.
@@ -429,7 +434,7 @@ impl Editor {
     fn save_to(&mut self, p: PathBuf) -> bool {
         let same = self.path.as_deref() == Some(p.as_path());
         if same && let Err(e) = core::ensure_editable(&self.doc) {
-            self.fail(e);
+            self.oops(e);
             return false;
         }
         // A plain `.json` chosen under the n8n filter means n8n, not the internal model.
@@ -453,7 +458,8 @@ impl Editor {
                 true
             }
             Err(e) => {
-                self.fail(tf!("No se pudo guardar: {e:#}", "Could not save: {e:#}"));
+                let e = core::Says::in_lang(&e, lang());
+                self.fail(tf!("No se pudo guardar: {e}", "Could not save: {e}"));
                 false
             }
         }
@@ -512,7 +518,7 @@ impl Editor {
                 }
                 self.sel = Sel::Node(id);
             }
-            Err(e) => self.fail(e),
+            Err(e) => self.oops(e),
         }
     }
 
@@ -542,7 +548,7 @@ impl Editor {
             Ok(id) => self.sel = Sel::Node(id),
             Err(e) => {
                 self.undo.pop();
-                self.fail(e);
+                self.oops(e);
             }
         }
     }
@@ -575,7 +581,7 @@ impl Editor {
             Sel::None => Ok(()),
         };
         if let Err(e) = r {
-            self.fail(e);
+            self.oops(e);
         }
     }
 
@@ -700,7 +706,7 @@ impl Editor {
         self.snapshot();
         match self.doc.add_lane("", pool.as_deref()) {
             Ok(id) => self.sel = Sel::Container(id),
-            Err(e) => self.fail(e),
+            Err(e) => self.oops(e),
         }
     }
 
@@ -755,7 +761,7 @@ impl Editor {
             return;
         }
         if let Err(e) = self.doc.place_in(id, target.as_deref()) {
-            self.fail(e);
+            self.oops(e);
             return;
         }
         // Keep it fully inside the lane band it was dropped in, so it does not straddle two.
@@ -785,7 +791,7 @@ impl Editor {
     }
 
     fn toolbar(&mut self, ui: &mut egui::Ui, view: Rect) {
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.strong("bpmn-craft");
             if ui.button(t("Nuevo", "New")).clicked() && self.may_discard() {
                 self.new_doc();
@@ -865,8 +871,15 @@ impl Editor {
             for (es, en_, kinds) in PALETTE {
                 ui.label(egui::RichText::new(t(es, en_)).strong());
                 for &k in *kinds {
-                    let text = format!("{} {}", k.marker(), kind_label(k));
-                    if ui.button(text.trim()).on_hover_text(hint).clicked() {
+                    // The element's own shape beside its name, drawn as on the canvas.
+                    let clicked = ui
+                        .horizontal(|ui| {
+                            let (icon, _) = ui.allocate_exact_size(vec2(30.0, 22.0), Sense::hover());
+                            palette_icon(ui, icon, k, &self.prefs);
+                            ui.button(kind_label(k)).on_hover_text(hint).clicked()
+                        })
+                        .inner;
+                    if clicked {
                         self.add(k, view);
                     }
                 }
@@ -936,7 +949,7 @@ impl Editor {
             self.snapshot();
             if let Err(e) = self.doc.update_node(id, None, Some(pick)) {
                 self.undo.pop();
-                self.fail(e);
+                self.oops(e);
             }
         }
         self.event_combo(ui, id);
@@ -1020,7 +1033,7 @@ impl Editor {
                 self.snapshot();
                 if let Err(e) = self.doc.set_default(id, on) {
                     self.undo.pop();
-                    self.fail(e);
+                    self.oops(e);
                 }
             }
         }
@@ -1076,7 +1089,7 @@ impl Editor {
                 self.snapshot();
                 match self.doc.add_sublane("", id) {
                     Ok(sub) => self.sel = Sel::Container(sub),
-                    Err(e) => self.fail(e),
+                    Err(e) => self.oops(e),
                 }
             }
             if ui
@@ -1108,7 +1121,7 @@ impl Editor {
             self.snapshot();
             if let Err(e) = self.doc.set_event(id, pick) {
                 self.undo.pop();
-                self.fail(e);
+                self.oops(e);
             }
         }
     }
@@ -1143,7 +1156,7 @@ impl Editor {
             if Some(&pick) != n.attached.as_ref()
                 && let Err(e) = self.doc.attach(id, &pick)
             {
-                self.fail(e);
+                self.oops(e);
             }
         }
         let i = self.doc.nodes.iter().position(|m| m.id == id).expect("checked above");
@@ -1161,7 +1174,7 @@ impl Editor {
                     let parts: Vec<core::Trigger> =
                         core::Trigger::ALL.into_iter().filter(|p| if *p == part { on } else { n.parts.contains(p) }).collect();
                     if let Err(e) = self.doc.set_parts(id, &parts) {
-                        self.fail(e);
+                        self.oops(e);
                     }
                 }
             }
@@ -1265,7 +1278,7 @@ impl Editor {
             self.snapshot();
             if let Err(e) = self.doc.place_in(id, pick.as_deref()) {
                 self.undo.pop();
-                self.fail(e);
+                self.oops(e);
             }
         }
     }
@@ -1560,7 +1573,7 @@ impl Editor {
         };
         match r {
             Ok(s) => self.sel = s,
-            Err(e) => self.fail(e),
+            Err(e) => self.oops(e),
         }
     }
 }
@@ -1680,7 +1693,10 @@ fn draw_node(
                 painter.line_segment([c - vec2(s * 1.3, 0.0), c + vec2(s * 1.3, 0.0)], mark);
             }
             _ => {
+                // Event-based: a double ring around a pentagon.
                 painter.circle_stroke(c, s * 1.3, Stroke::new(1.0, ink));
+                painter.circle_stroke(c, s * 1.05, Stroke::new(1.0, ink));
+                draw_trigger(painter, c, s * 1.1, core::Trigger::Multiple, ink, false, zoom * 0.7);
             }
         }
     } else {
@@ -1712,6 +1728,20 @@ fn draw_node(
         let g = painter.layout(label.to_string(), font, ink, 140.0 * zoom);
         painter.galley(pos2(c.x - g.size().x / 2.0, rect.bottom() + 4.0 * zoom), g, ink);
     }
+}
+
+/// A small copy of how `k` looks on the canvas, for the palette.
+fn palette_icon(ui: &egui::Ui, area: Rect, k: Kind, prefs: &Prefs) {
+    let vis = ui.visuals();
+    let (w, h) = k.size();
+    let (w, h) = if k == Kind::Group { (100.0, 70.0) } else { (w, h) };
+    let zoom = (area.width() / w as f32).min(area.height() / h as f32);
+    let rect = Rect::from_center_size(area.center(), vec2(w as f32, h as f32) * zoom);
+    let n = core::Node::new("", k, "");
+    let fill =
+        if matches!(k, Kind::TextAnnotation | Kind::Group) { Color32::TRANSPARENT } else { prefs.fill(k, vis.window_fill, vis.dark_mode) };
+    let ink = vis.strong_text_color();
+    draw_node(ui.painter(), rect, &n, "", fill, ink, Stroke::new(1.0, ink), zoom.max(0.5), false);
 }
 
 /// A rectangle's outline as a closed path, for dashed borders.
@@ -2001,11 +2031,64 @@ impl Editor {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use egui_kittest::{Harness, kittest::Queryable};
+    use egui_kittest::{
+        Harness,
+        kittest::{NodeT, Queryable},
+    };
 
     fn editor() -> Editor {
         let d = core::load(Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/compra.bpmn"))).unwrap();
         Editor { doc: d, ..Editor::default() }
+    }
+
+    /// Widgets outside the canvas that stick out of the window sideways, or a properties panel pushed wider
+    /// than it should be: text that does not fit.
+    fn overflows(h: &Harness<'_, Editor>, size: Vec2, what: &str) -> Vec<String> {
+        let view: Rect = h.ctx.memory(|m| m.data.get_temp(Id::unique("view"))).expect("canvas drawn");
+        // Panels scroll up and down, so only sideways is an overflow.
+        let window = Rect::from_x_y_ranges(-0.5..=size.x + 0.5, f32::MIN..=f32::MAX);
+        let mut bad: Vec<String> = h
+            .query_all_by(|_| true)
+            .filter(|n| n.accesskit_node().bounding_box().is_some())
+            .map(|n| (n.rect(), n.accesskit_node().label().unwrap_or_default()))
+            .filter(|(r, _)| !view.contains(r.center()) && r.width() > 0.0 && !window.contains_rect(*r))
+            .map(|(r, l)| format!("{what}: «{l}» sale por el costado en {r:?}"))
+            .collect();
+        if view.right() < size.x - 420.0 {
+            bad.push(format!("{what}: el panel de propiedades se ensanchó a {} px", size.x - view.right()));
+        }
+        bad
+    }
+
+    /// Every panel, in both languages, for every kind of element and flow: nothing overflows.
+    /// Ignored because it switches the language for the whole process; CI runs it on its own.
+    #[test]
+    #[ignore = "switches the UI language; run alone: cargo test -p bpmn-craft-desktop -- --ignored no_text_overflows"]
+    fn no_text_overflows() {
+        let size = vec2(800.0, 600.0);
+        let doc = core::load(Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/catalogo.bpmn"))).unwrap();
+        let mut sels: Vec<Sel> = vec![Sel::None, Sel::Nodes(doc.nodes.iter().take(3).map(|n| n.id.clone()).collect())];
+        sels.extend(doc.nodes.iter().map(|n| Sel::Node(n.id.clone())));
+        sels.extend(doc.flows.iter().map(|f| Sel::Flow(f.id.clone())));
+        sels.extend(doc.pools.iter().map(|p| Sel::Container(p.id.clone())).chain(doc.lanes.iter().map(|l| Sel::Container(l.id.clone()))));
+        let mut bad = Vec::new();
+        for english in [false, true] {
+            ENGLISH.store(english, Ordering::Relaxed);
+            let mut h = Harness::builder()
+                .with_size(size)
+                .build_ui_state(|ui, e: &mut Editor| e.draw(ui), Editor { doc: doc.clone(), ..Editor::default() });
+            for sel in &sels {
+                h.state_mut().sel = sel.clone();
+                h.run_steps(3);
+                bad.extend(overflows(&h, size, &format!("{} {sel:?}", if english { "en" } else { "es" })));
+            }
+            h.get_by_label(t("⚙ Configuración", "⚙ Settings")).click();
+            h.run_steps(3);
+            bad.extend(overflows(&h, size, "configuración"));
+        }
+        ENGLISH.store(false, Ordering::Relaxed);
+        bad.dedup();
+        assert!(bad.is_empty(), "{}", bad.join("\n"));
     }
 
     #[test]
@@ -2029,7 +2112,7 @@ mod tests {
         h.run_steps(3);
         assert!(h.state().sel == Sel::Node("a".into()));
 
-        h.get_by_label("📜 Tarea de script").click();
+        h.get_by_label("Tarea de script").click();
         h.run_steps(3);
         let d = &h.state().doc;
         assert_eq!(d.nodes.len(), before + 1);
