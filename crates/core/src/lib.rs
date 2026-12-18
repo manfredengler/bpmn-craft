@@ -10,7 +10,14 @@ pub mod n8n;
 pub mod svg;
 pub mod tools;
 
-use anyhow::{Result, bail};
+use anyhow::Result;
+
+/// `bail!` in Spanish and English: `say!("es {}", "en {}", args)`.
+macro_rules! say {
+    ($es:literal, $en:literal $(, $a:expr)* $(,)?) => {
+        return Err(Says { es: format!($es $(, $a)*), en: format!($en $(, $a)*) }.into())
+    };
+}
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
@@ -585,8 +592,39 @@ pub struct Diagram {
 }
 
 fn missing(what: &str, id: &str) -> anyhow::Error {
-    anyhow::anyhow!("no {what} `{id}`")
+    let es = match what {
+        "node" => "elemento",
+        "flow" => "flujo",
+        _ => what,
+    };
+    Says { es: format!("no hay {es} `{id}`"), en: format!("no {what} `{id}`") }.into()
 }
+
+/// An error in both languages: shown in English (CLI, MCP) unless the reader asks for Spanish,
+/// as the editor does with `Says::in_lang`.
+#[derive(Debug)]
+pub struct Says {
+    pub es: String,
+    pub en: String,
+}
+
+impl Says {
+    /// The message of any error in `lang`; errors not made with `say!` have only English.
+    pub fn in_lang(e: &anyhow::Error, lang: Lang) -> String {
+        match (e.downcast_ref::<Says>(), lang) {
+            (Some(s), Lang::Es) => s.es.clone(),
+            _ => e.to_string(),
+        }
+    }
+}
+
+impl std::fmt::Display for Says {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.en)
+    }
+}
+
+impl std::error::Error for Says {}
 
 impl Diagram {
     pub fn node(&self, id: &str) -> Option<&Node> {
@@ -624,7 +662,7 @@ impl Diagram {
     pub fn connect(&mut self, source: &str, target: &str, name: &str, message: bool) -> Result<String> {
         for end in [source, target] {
             if self.node(end).is_none() && !(message && self.pool(end).is_some()) {
-                bail!("no node with id `{end}`");
+                say!("no hay ningún elemento con id `{end}`", "no node with id `{end}`");
             }
         }
         let association =
@@ -653,7 +691,7 @@ impl Diagram {
     pub fn set_condition(&mut self, id: &str, condition: &str) -> Result<()> {
         let f = self.flows.iter_mut().find(|f| f.id == id).ok_or_else(|| missing("flow", id))?;
         if !f.is_sequence() && !condition.is_empty() {
-            bail!("only sequence flows have conditions");
+            say!("solo los flujos de secuencia llevan condición", "only sequence flows have conditions");
         }
         f.condition = condition.into();
         Ok(())
@@ -663,7 +701,10 @@ impl Diagram {
     pub fn set_expr(&mut self, id: &str, expr: &str, time: Option<TimeKind>) -> Result<()> {
         let n = self.node_mut(id)?;
         if !expr.is_empty() && !matches!(n.event, Some(Trigger::Timer | Trigger::Conditional)) {
-            bail!("only timer and conditional events take an expression; set the event trigger first");
+            say!(
+                "solo los eventos de temporizador y condicionales llevan expresión; elige primero el disparador",
+                "only timer and conditional events take an expression; set the event trigger first"
+            );
         }
         n.expr = expr.into();
         n.time = if n.event == Some(Trigger::Timer) { time } else { None };
@@ -684,10 +725,13 @@ impl Diagram {
     pub fn attach(&mut self, id: &str, host: &str) -> Result<()> {
         let h = self.node(host).ok_or_else(|| missing("node", host))?;
         if !h.kind.is_activity() {
-            bail!("`{host}` is not an activity: boundary events go on tasks, call activities and subprocesses");
+            say!(
+                "`{host}` no es una actividad: los eventos de borde van sobre tareas, llamadas a proceso y subprocesos",
+                "`{host}` is not an activity: boundary events go on tasks, call activities and subprocesses"
+            );
         }
         if self.node(id).ok_or_else(|| missing("node", id))?.kind != Kind::BoundaryEvent {
-            bail!("`{id}` is not a boundary event");
+            say!("`{id}` no es un evento de borde", "`{id}` is not a boundary event");
         }
         let r = self.rect(h);
         let (pool, lane, parent) = (h.pool.clone(), h.lane.clone(), h.parent.clone());
@@ -712,7 +756,10 @@ impl Diagram {
                 || !k
                     .is_some_and(|k| k.is_activity() || matches!(k, Kind::ExclusiveGateway | Kind::InclusiveGateway | Kind::ComplexGateway))
             {
-                bail!("only a sequence flow out of an activity or an exclusive, inclusive or complex gateway can be the default");
+                say!(
+                    "solo un flujo de secuencia que sale de una actividad o de una compuerta exclusiva, inclusiva o compleja puede ser por defecto",
+                    "only a sequence flow out of an activity or an exclusive, inclusive or complex gateway can be the default"
+                );
             }
         }
         for g in self.flows.iter_mut().filter(|g| g.source == src) {
@@ -728,10 +775,13 @@ impl Diagram {
     pub fn set_parts(&mut self, id: &str, parts: &[Trigger]) -> Result<()> {
         let n = self.node_mut(id)?;
         if !parts.is_empty() && !n.event.is_some_and(Trigger::is_multiple) {
-            bail!("only multiple and parallel multiple events have parts; set the trigger first");
+            say!(
+                "solo los eventos múltiples tienen varios disparadores; elige primero el disparador",
+                "only multiple and parallel multiple events have parts; set the trigger first"
+            );
         }
         if let Some(t) = parts.iter().find(|t| !t.fits_part(n.kind)) {
-            bail!("a {} cannot have a `{}` part", n.kind.tag(), t.tag());
+            say!("un {} no admite `{}` como parte", "a {} cannot have a `{}` part", n.kind.tag(), t.tag());
         }
         n.parts = parts.to_vec();
         Ok(())
@@ -744,7 +794,7 @@ impl Diagram {
         let tag = kind.tag();
         let id = id.map(String::from).unwrap_or_else(|| self.fresh_id(&(tag[..1].to_uppercase() + &tag[1..])));
         if self.id_taken(&id) {
-            bail!("id `{id}` already exists");
+            say!("el id `{id}` ya existe", "id `{id}` already exists");
         }
         let mut n = Node::new(id.clone(), kind, name);
         if let Some((prev, _)) = after {
@@ -780,10 +830,16 @@ impl Diagram {
         let n = self.node_mut(id)?;
         if let Some(k) = kind {
             if has_children && !k.is_subprocess() {
-                bail!("`{id}` has nodes inside; move or remove them before changing its type");
+                say!(
+                    "`{id}` tiene elementos dentro; muévelos o elimínalos antes de cambiar su tipo",
+                    "`{id}` has nodes inside; move or remove them before changing its type"
+                );
             }
             if linked && k.is_artifact() != n.kind.is_artifact() {
-                bail!("`{id}` is connected: a flow element cannot become a data object or annotation, or back");
+                say!(
+                    "`{id}` está conectado: un elemento del flujo no puede volverse dato o anotación, ni al revés",
+                    "`{id}` is connected: a flow element cannot become a data object or annotation, or back"
+                );
             }
             n.kind = k;
             n.event = n.event.filter(|t| t.fits(k) || (k == Kind::StartEvent && n.parent.is_some()));
@@ -813,7 +869,7 @@ impl Diagram {
         if let Some(t) = event
             && !self.trigger_allowed(cur, t)
         {
-            bail!("a {} cannot have a `{}` trigger here", cur.kind.tag(), t.tag());
+            say!("un {} no admite el disparador `{}` aquí", "a {} cannot have a `{}` trigger here", cur.kind.tag(), t.tag());
         }
         let n = self.node_mut(id)?;
         if n.event != event {
@@ -835,7 +891,7 @@ impl Diagram {
         } else if let Some(l) = self.lanes.iter_mut().find(|l| l.id == id) {
             l.name = name.into();
         } else {
-            bail!("nothing with id `{id}`");
+            say!("no hay nada con id `{id}`", "nothing with id `{id}`");
         }
         Ok(())
     }
@@ -843,32 +899,38 @@ impl Diagram {
     /// Moves a node into a lane, a pool, a subprocess, or (with `None`) out of all of them.
     pub fn place_in(&mut self, id: &str, container: Option<&str>) -> Result<()> {
         if let Some(h) = self.node(id).ok_or_else(|| missing("node", id))?.attached.clone() {
-            bail!("`{id}` is a boundary event on `{h}`: it goes where its activity goes");
+            say!(
+                "`{id}` es un evento de borde sobre `{h}`: va donde vaya su actividad",
+                "`{id}` is a boundary event on `{h}`: it goes where its activity goes"
+            );
         }
         let (pool, lane, parent) = match container {
             None => (None, None, None),
             Some(c) if self.lane(c).is_some() => {
                 if self.sublanes(c).next().is_some() {
-                    bail!("lane `{c}` has sublanes: put `{id}` in one of them");
+                    say!(
+                        "el carril `{c}` tiene subcarriles: pon `{id}` en uno de ellos",
+                        "lane `{c}` has sublanes: put `{id}` in one of them"
+                    );
                 }
                 (self.lane(c).map(|l| l.pool.clone()), Some(c.to_string()), None)
             }
             Some(c) if self.pool(c).is_some() => {
                 if self.lanes.iter().any(|l| l.pool == c) {
-                    bail!("pool `{c}` has lanes: put `{id}` in one of them");
+                    say!("el pool `{c}` tiene carriles: pon `{id}` en uno de ellos", "pool `{c}` has lanes: put `{id}` in one of them");
                 }
                 (Some(c.to_string()), None, None)
             }
             Some(c) => {
                 let sp = self.node(c).ok_or_else(|| anyhow::anyhow!("no lane, pool or subprocess `{c}`"))?;
                 if !sp.kind.is_subprocess() {
-                    bail!("`{c}` is not a subprocess");
+                    say!("`{c}` no es un subproceso", "`{c}` is not a subprocess");
                 }
                 // Not into itself or anything inside it.
                 let mut at = Some(sp);
                 while let Some(n) = at {
                     if n.id == id {
-                        bail!("`{id}` cannot go inside itself");
+                        say!("`{id}` no puede ir dentro de sí mismo", "`{id}` cannot go inside itself");
                     }
                     at = n.parent.as_deref().and_then(|p| self.node(p));
                 }
@@ -985,7 +1047,7 @@ impl Diagram {
             }
             self.flows.retain(|f| f.source != id && f.target != id);
         } else {
-            bail!("no pool or lane `{id}`");
+            say!("no hay pool ni carril `{id}`", "no pool or lane `{id}`");
         }
         Ok(())
     }
@@ -1015,7 +1077,7 @@ impl Diagram {
         let before = self.flows.len();
         self.flows.retain(|f| f.id != id);
         if self.flows.len() == before {
-            bail!("no flow `{id}`");
+            say!("no hay flujo `{id}`", "no flow `{id}`");
         }
         Ok(())
     }
@@ -1486,7 +1548,7 @@ pub fn parse(path: &Path, text: &str) -> Result<Diagram> {
         "mmd" => mermaid::parse(text)?,
         "excalidraw" => excalidraw::parse(text)?,
         "n8n.json" => n8n::parse(text)?,
-        "svg" => bail!("SVG is export-only"),
+        "svg" => say!("SVG solo se exporta", "SVG is export-only"),
         _ => serde_json::from_str(text)?,
     };
     d.layout();
@@ -1521,7 +1583,8 @@ pub fn save(path: &Path, d: &Diagram) -> Result<()> {
 /// so an in-place edit never silently loses data. Converting to another file is allowed.
 pub fn ensure_editable(d: &Diagram) -> Result<()> {
     if !d.unsupported.is_empty() {
-        bail!(
+        say!(
+            "no se sobrescribe: el archivo tiene elementos que bpmn-craft aún no modela ({}) y se perderían. Guárdalo o conviértelo en un archivo nuevo.",
             "refusing to edit in place: the file has elements bpmn-craft does not model yet ({}); saving would drop them. Save or convert it to a new file instead.",
             d.unsupported.join(", ")
         );
