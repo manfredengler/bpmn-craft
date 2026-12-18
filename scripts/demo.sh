@@ -2,7 +2,7 @@
 # Builds the README demo from deterministic editor renders.
 #   docs/media/demo.mp4  (1920x1080, H.264)   docs/media/demo.webp (animated, for the README)
 #   docs/media/*.webp    (key stills)          local/demo-mobile.mp4 (1080x1920, not committed)
-# Needs: cargo, ffmpeg (libx264), img2webp and cwebp (libwebp). Rendering uses the GPU (wgpu).
+# Needs: cargo, python3 + numpy (music), ffmpeg (libx264), img2webp and cwebp (libwebp). Rendering uses the GPU (wgpu).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -56,8 +56,12 @@ render() { # render <desk|mob> <W> <H> <strip_y> <crop> <shot_w> <shot_y> <out.m
   clip "$tmp/$p-4.mp4" 2.5 "$tmp/$p-lanes.png"
   clip "$tmp/$p-5.mp4" 2.5 "$src/cards/${p}_formats.png"
   clip "$tmp/$p-6.mp4" 3.0 "$src/cards/${p}_end.png"
-  join "$out" "$crf" "$tmp/$p-1.mp4:2.5" "$tmp/$p-2.mp4:5.5" "$tmp/$p-3.mp4:2.5" "$tmp/$p-4.mp4:2.5" "$tmp/$p-5.mp4:2.5" "$tmp/$p-6.mp4:3"
+  join "$tmp/$p-video.mp4" "$crf" "$tmp/$p-1.mp4:2.5" "$tmp/$p-2.mp4:5.5" "$tmp/$p-3.mp4:2.5" "$tmp/$p-4.mp4:2.5" "$tmp/$p-5.mp4:2.5" "$tmp/$p-6.mp4:3"
+  # Original lo-fi track (scripts/demo_music.py), loudness-normalised for social/web playback.
+  ff -i "$tmp/$p-video.mp4" -i "$tmp/music.wav" -map 0:v -map 1:a -c:v copy \
+    -af "loudnorm=I=-16:TP=-1.5" -c:a aac -b:a 128k -ar 44100 -shortest -movflags +faststart "$out"
 }
+python3 scripts/demo_music.py "$tmp/music.wav" 19
 
 # Desktop: the whole window under the caption. Mobile: only the canvas, cropped from the window.
 render desk 1920 1080 40 "" 1344 220 docs/media/demo.mp4 30
@@ -65,7 +69,7 @@ render mob 1080 1920 360 "1560:690:450:470" 1060 860 local/demo-mobile.mp4 26
 
 # Animated WebP for the README (GitHub renders it inline; the MP4 is linked).
 mkdir -p "$tmp/webp"
-ff -i docs/media/demo.mp4 -vf "fps=8,scale=960:-2:flags=lanczos" "$tmp/webp/%04d.png"
+ff -i docs/media/demo.mp4 -an -vf "fps=8,scale=960:-2:flags=lanczos" "$tmp/webp/%04d.png"
 img2webp -loop 0 -lossy -q 55 -m 6 -d 125 "$tmp"/webp/*.png -o docs/media/demo.webp >/dev/null
 
 # Key stills.
