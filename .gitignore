@@ -3,3 +3,8 @@
 .DS_Store
 /apps/desktop/dist
 /local
+
+# Lo que kittest deja al comparar capturas
+*.old.png
+*.new.png
+*.diff.png
