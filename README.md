@@ -26,11 +26,11 @@ Principios: **minimalista** (un modelo, un registro de tools, un módulo por for
 
 ## Alcance
 
-**Incluye (v0.6.0)**
+**Incluye (v0.7.0)**
 
 - Los elementos de proceso y colaboración de BPMN 2.0.2, uno por uno ([inventario](docs/bpmn-cobertura.md)): eventos de inicio, intermedios, de borde (que interrumpen o no) y de fin, con todos sus disparadores (mensaje, temporizador, señal, condición, error, escalamiento, compensación, enlace, cancelación, terminación, múltiple y múltiple paralelo); tareas de todos los tipos (la de recepción puede iniciar el proceso) y llamada a proceso; subprocesos, subprocesos de evento, transacciones y subprocesos ad hoc; marcadores de bucle, multiinstancia y compensación, con sus condiciones; compuertas exclusiva, paralela, inclusiva, compleja y basada en eventos; flujos de secuencia (con condición o por defecto) y de mensaje; objetos de datos (y colecciones) y almacenes con estado, anotaciones y grupos; pools, carriles y subcarriles.
-- Import y export: BPMN 2.0 (Bizagi, Camunda, Flowable, Signavio, bpmn.io), Mermaid, Excalidraw y n8n. Export a SVG.
-- Ordenamiento automático por carriles, validación estructural, CLI y servidor MCP por stdio.
+- Import y export: BPMN 2.0 (Bizagi, Camunda, Flowable, Signavio, bpmn.io), Mermaid, Excalidraw y n8n (de ida y vuelta sin pérdida, [probado con n8n real](docs/compatibilidad.md#n8n)). Export a SVG.
+- Ordenamiento automático por carriles, validación con errores y advertencias por separado (un archivo roto se abre hasta donde estaba bien escrito), CLI y servidor MCP por stdio.
 - Editor de escritorio nativo con deshacer, zoom, conexión por arrastre, renombrar en el lugar (doble clic), tamaño de pools y carriles a mano, orden en el eje Z, saltos en los cruces de flujos, versiones anteriores al guardar (opcional), selección múltiple, copiar y pegar, alinear, tema claro u oscuro, colores por tipo de elemento y recarga desde disco, en español o inglés según el idioma del sistema (o `BPMN_CRAFT_LANG=es|en`).
 - Instaladores para macOS (`.dmg`), Windows (`.msi` y `.exe`) y Linux (`.deb` y `.AppImage`), con la CLI incluida.
 
