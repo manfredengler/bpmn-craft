@@ -55,6 +55,23 @@ Antes de abrir un PR, todo debe pasar; la [CI](.github/workflows/ci.yml) lo corr
 | Licencias, vulnerabilidades (RustSec), orígenes | cargo-deny | `deny.toml` |
 | Versión mínima de Rust | `cargo check` con la `rust-version` declarada | `Cargo.toml` |
 
+**Pruebas opcionales** (no corren en la CI; conviene pasarlas de vez en cuando y antes de una versión):
+
+```sh
+# Propiedades: diagramas al azar que deben volver iguales tras escribir y leer cada formato,
+# y textos al azar que ningún lector puede hacer caer. Más casos: PROPTEST_CASES=5000.
+cargo test -p bpmn-craft-core --release --test properties -- --ignored
+
+# Fuzzing de los lectores, partiendo de los ejemplos (5 min por lector; pide nightly y cargo-fuzz).
+rustup toolchain install nightly --profile minimal && cargo install cargo-fuzz
+scripts/fuzz.sh            # o: scripts/fuzz.sh bpmn 600
+
+# Galería de componentes del editor: cada pieza por separado, en claro y oscuro.
+cargo run -p bpmn-craft-desktop -- --gallery
+```
+
+Si el fuzzing encuentra una falla, deja el archivo en `fuzz/artifacts/<lector>/`. Se corrige en el lector y se agrega un test con el caso mínimo, como `broken_attribute_names_are_not_kept` y `repeated_ids_get_a_suffix` y `a_lane_with_a_repeated_id_is_not_its_own_parent` en `crates/core/src/bpmn.rs`.
+
 **Pre-commit** (recomendado): formato y clippy en cada commit; tests y cargo-deny en cada push.
 
 ```sh

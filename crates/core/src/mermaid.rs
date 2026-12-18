@@ -425,7 +425,8 @@ pub fn parse_checked(text: &str) -> (Diagram, Vec<crate::Issue>) {
             continue;
         }
         let (parts, labels) = split_chain(line);
-        if parts.iter().all(|p| node_ref(p).0.is_empty()) {
+        // Every end needs an id: `a -->|x|"y"| b` would otherwise make a node without one.
+        if parts.iter().all(|p| p.is_empty()) || parts.iter().any(|p| !p.is_empty() && node_ref(p).0.is_empty()) {
             issues.push(line_issue(format!("línea {no}: no se entiende «{line}»"), format!("line {no}: cannot read “{line}”")));
             continue;
         }
@@ -535,5 +536,15 @@ mod tests {
             assert_eq!((&b.lane, &b.parent, b.kind), (&n.lane, &n.parent, n.kind), "{}", n.id);
         }
         assert!(back.flows.iter().any(|f| f.message));
+    }
+
+    /// Found by fuzzing: an arrow with two labels made a node with an empty id, and what was
+    /// written from it could not be read back.
+    #[test]
+    fn an_end_without_an_id_is_an_error() {
+        let (d, issues) = parse_checked("flowchart LR\n  g -->|\"sí\"|\"no\"| r\n  a --> b");
+        assert!(d.nodes.iter().all(|n| !n.id.is_empty()));
+        assert_eq!(issues.len(), 1, "{issues:?}");
+        parse(&write(&d)).unwrap();
     }
 }

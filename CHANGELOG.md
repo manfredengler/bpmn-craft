@@ -4,6 +4,16 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+### Agregado
+
+- **Pruebas opcionales, fuera de la CI**: de propiedades (`proptest`: diagramas al azar que vuelven iguales tras pasar por BPMN, Mermaid, Excalidraw y n8n) y fuzzing de los cuatro lectores (`cargo-fuzz`, con `scripts/fuzz.sh`). Cómo correrlas, en CONTRIBUTING.
+
+### Corregido
+
+- Encontrado por el fuzzing: un nombre de atributo roto en un `.bpmn` (`a"b`) se conservaba y el archivo guardado ya no se abría. Ahora se descarta.
+- Encontrado por el fuzzing: en Mermaid, una flecha con dos etiquetas (`a -->|x|"y"| b`) creaba un elemento sin id y lo guardado ya no se leía. Ahora es un error en esa línea.
+- Encontrado por el fuzzing: subprocesos o carriles con ids repetidos y anidados entre sí hacían que guardar escribiera gigabytes o no terminara. Un id repetido de elemento, pool o carril ahora se lee con un sufijo (`b_2`).
+
 ## [0.10.0] - 2026-12-18
 
 Archivos reales sin pérdida: lo que bpmn-craft no modela se conserva al guardar, y una galería de los componentes del editor.
