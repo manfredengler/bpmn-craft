@@ -4,6 +4,21 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+### Agregado
+
+- **Estado de los datos**: un objeto o almacén de datos lleva un estado (`dataState`), que se ve como `[aprobado]` bajo el nombre.
+- **Inicio por mensaje o por eventos**: una tarea de recepción o una compuerta basada en eventos puede iniciar el proceso (`instantiate`, con su símbolo propio), y esa compuerta puede esperar todos sus eventos (`eventGatewayType="Parallel"`, con un más en el centro).
+- **Condiciones de bucle**: repetir mientras (`loopCondition`), cuántas instancias (`loopCardinality`) y terminar antes si (`completionCondition`), en el panel del editor y en las tools.
+- **Dirección de las asociaciones**: sin flecha, hacia el destino o en ambos sentidos (`associationDirection`).
+- **Tamaño de pools y carriles a mano**: arrastra el borde derecho de un pool (todos comparten el ancho) o el borde inferior de un carril; nunca queda más chico que su contenido y lo de abajo se corre con el borde. Tool nueva `container_resize`. El tamaño se guarda en BPMN, Mermaid y Excalidraw.
+- **Orden en el eje Z**: Al frente, Adelante, Atrás y Al fondo en el panel, o ⌘/Ctrl+] [ (con Mayús, hasta el extremo). Se guarda como el orden de los elementos en cada formato.
+- **Saltos en los cruces**: donde un flujo horizontal cruza uno vertical dibuja un arquito, en el editor y en el SVG.
+- Ejemplo `catalogo.*` con todo lo anterior.
+
+### Cambiado
+
+- Una tarea o compuerta que inicia el proceso no necesita flujo de entrada, y un proceso que empieza así no necesita evento de inicio.
+
 ## [0.5.0] - 2026-12-18
 
 Todo el estándar BPMN 2.0.2 de proceso y colaboración, elemento por elemento (0.4), y edición a mano probada de punta a punta (0.5). Inventario en [docs/bpmn-cobertura.md](docs/bpmn-cobertura.md).

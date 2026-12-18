@@ -36,9 +36,9 @@ bpmn-craft cubre los diagramas de **proceso** y de **colaboración** (pools y me
 | Subproceso de evento (`triggeredByEvent`) | ✅ | |
 | Transacción | ✅ | Doble borde. |
 | Subproceso ad hoc | ✅ | Marcador `~`. |
-| Marcadores de bucle y multiinstancia paralela o secuencial | ✅ | Sin la condición del bucle ni la cardinalidad. |
+| Marcadores de bucle y multiinstancia paralela o secuencial | ✅ | Con condición del bucle, cantidad de instancias y condición de término. |
 | Marcador de compensación (`isForCompensation`) | ✅ | |
-| Tarea de recepción que inicia el proceso (`instantiate`) | ⏳ | |
+| Tarea de recepción que inicia el proceso (`instantiate`) | ✅ | Con un círculo en la esquina. |
 | Propiedades de ejecución (`implementation`, `ioSpecification`, scripts, formularios) | 🚫 | Se bloquea el guardado para no perderlas. |
 
 ## Compuertas
@@ -48,7 +48,7 @@ bpmn-craft cubre los diagramas de **proceso** y de **colaboración** (pools y me
 | Exclusiva, inclusiva y paralela | ✅ | |
 | Compleja | ✅ | |
 | Basada en eventos | ✅ | |
-| Basada en eventos que inicia el proceso, exclusiva o paralela (`instantiate`, `eventGatewayType`) | ⏳ | |
+| Basada en eventos que inicia el proceso, exclusiva o paralela (`instantiate`, `eventGatewayType`) | ✅ | Un solo círculo; la paralela lleva un más. |
 | Flujo por defecto (`default`) | ✅ | Marca diagonal en el origen. |
 
 ## Datos
@@ -60,7 +60,7 @@ bpmn-craft cubre los diagramas de **proceso** y de **colaboración** (pools y me
 | Entrada y salida de datos del proceso (`dataInput`, `dataOutput`) | ⏳ | Necesitan `ioSpecification`, que también lleva propiedades de ejecución; hay que separar ambas cosas. |
 | Almacén de datos | ✅ | |
 | Asociaciones de datos de entrada y salida | ✅ | Se leen y se escriben como asociaciones. |
-| Estado de un objeto de datos (`dataState`) | ⏳ | Se puede escribir en el nombre, p. ej. `Factura [aprobada]`. |
+| Estado de un objeto o almacén de datos (`dataState`) | ✅ | Se dibuja como `[aprobada]` bajo el nombre. |
 
 ## Artefactos
 
@@ -68,7 +68,7 @@ bpmn-craft cubre los diagramas de **proceso** y de **colaboración** (pools y me
 |---|---|---|
 | Anotación de texto | ✅ | |
 | Grupo (`group` y `categoryValue`) | ✅ | Rectángulo punteado; su nombre es el de la categoría. No se reordena solo: se ubica con `x`, `y`, `w`, `h` o arrastrándolo. |
-| Asociación con dirección (`associationDirection`) | ⏳ | Se dibuja sin flecha. |
+| Asociación con dirección (`associationDirection`) | ✅ | Sin flecha, hacia el destino o en ambos sentidos. |
 
 ## Carriles y colaboración
 

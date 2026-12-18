@@ -3,7 +3,7 @@
 //! The BPMN kind and membership travel in each shape's `customData`, which Excalidraw keeps;
 //! a hand-drawn scene without it is read by shape.
 
-use crate::{Diagram, Kind, Node};
+use crate::{Diagram, Direction, Kind, Node};
 use anyhow::{Result, bail};
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -52,6 +52,23 @@ fn node_data(n: &crate::Node) -> Value {
         cd["extra"] = json!(n.extras().join(" "));
     }
     cd
+}
+
+/// An arrow's start and end heads: a message flow starts with a dot, an association has heads
+/// only where its direction points.
+fn heads(f: &crate::Flow) -> (Value, Value) {
+    let start = if f.message {
+        json!("dot")
+    } else if f.direction == Some(Direction::Both) {
+        json!("arrow")
+    } else {
+        Value::Null
+    };
+    (start, if f.association && f.direction.is_none() { Value::Null } else { json!("arrow") })
+}
+
+fn flow_data(f: &crate::Flow) -> Value {
+    json!({"message": f.message, "association": f.association, "condition": f.condition, "default": f.default, "direction": f.direction.map(Direction::tag)})
 }
 
 pub fn write(d: &Diagram) -> String {
@@ -150,12 +167,12 @@ pub fn write(d: &Diagram) -> String {
             ("lastCommittedPoint", Value::Null),
             ("startBinding", json!({"elementId": f.source, "focus": 0, "gap": 1})),
             ("endBinding", json!({"elementId": f.target, "focus": 0, "gap": 1})),
-            ("startArrowhead", if f.message { json!("dot") } else { Value::Null }),
-            ("endArrowhead", if f.association { Value::Null } else { json!("arrow") }),
+            ("startArrowhead", heads(f).0),
+            ("endArrowhead", heads(f).1),
             ("roundness", Value::Null),
             ("elbowed", json!(!f.association)),
             ("strokeStyle", json!(style)),
-            ("customData", json!({"message": f.message, "association": f.association, "condition": f.condition, "default": f.default})),
+            ("customData", flow_data(f)),
         ] {
             m.insert(k.into(), v);
         }
@@ -194,12 +211,15 @@ pub fn parse(text: &str) -> Result<Diagram> {
         let name = labels.get(&id).cloned().unwrap_or_default();
         match e["customData"]["bpmn"].as_str() {
             Some("participant") => {
-                d.pools.push(crate::Pool { id, name });
+                // Drawn sizes are the least the pool may be, as in BPMN files.
+                let (w, h) = (e["width"].as_f64(), e["height"].as_f64());
+                d.pools.push(crate::Pool { id, name, w, h });
                 continue;
             }
             Some("lane") => {
                 let parent = e["customData"]["parent"].as_str().map(String::from);
-                d.lanes.push(crate::Lane { id, name, pool: s(&e["customData"], "pool"), parent });
+                let h = e["height"].as_f64();
+                d.lanes.push(crate::Lane { id, name, pool: s(&e["customData"], "pool"), parent, h });
                 continue;
             }
             _ => {}
@@ -237,6 +257,7 @@ pub fn parse(text: &str) -> Result<Diagram> {
                 association,
                 condition: s(&e["customData"], "condition"),
                 default: e["customData"]["default"].as_bool().unwrap_or(false),
+                direction: e["customData"]["direction"].as_str().and_then(Direction::from_tag),
             });
         }
     }

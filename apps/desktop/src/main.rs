@@ -992,6 +992,7 @@ impl Editor {
         self.expr_editor(ui, id);
         self.detail_props(ui, id);
         self.container_combo(ui, id);
+        self.stack_row(ui);
         if ui.button(t("Eliminar elemento", "Delete element")).on_hover_text(t("Supr / Retroceso", "Delete / Backspace")).clicked() {
             self.delete_selection();
         }
@@ -1019,6 +1020,7 @@ impl Editor {
             egui::RichText::new(t("Fila y columna siguen al primero que elegiste.", "Row and column follow the first one you picked."))
                 .weak(),
         );
+        self.stack_row(ui);
         ui.horizontal(|ui| {
             if ui.button(t("Duplicar", "Duplicate")).on_hover_text("⌘/Ctrl+D").clicked() {
                 self.duplicate();
@@ -1027,6 +1029,36 @@ impl Editor {
                 self.delete_selection();
             }
         });
+    }
+
+    /// Front, forward, backward, back: which overlapping element is drawn on top.
+    fn stack_row(&mut self, ui: &mut egui::Ui) {
+        use core::Stack::*;
+        ui.horizontal_wrapped(|ui| {
+            for (label, keys, to) in [
+                (t("Al frente", "To front"), "⌘/Ctrl+Mayús+]", Front),
+                (t("Adelante", "Forward"), "⌘/Ctrl+]", Up),
+                (t("Atrás", "Backward"), "⌘/Ctrl+[", Down),
+                (t("Al fondo", "To back"), "⌘/Ctrl+Mayús+[", Back),
+            ] {
+                let keys = if lang() == core::Lang::En { keys.replace("Mayús", "Shift") } else { keys.to_string() };
+                if ui.button(label).on_hover_text(keys).clicked() {
+                    self.restack(to);
+                }
+            }
+        });
+    }
+
+    fn restack(&mut self, to: core::Stack) {
+        let ids = self.picked();
+        if ids.is_empty() {
+            return;
+        }
+        self.snapshot();
+        self.doc.restack(&ids, to);
+        if self.undo.last() == Some(&self.doc) {
+            self.undo.pop(); // nothing moved
+        }
     }
 
     fn duplicate(&mut self) {
@@ -1071,6 +1103,23 @@ impl Editor {
                     self.undo.pop();
                     self.oops(e);
                 }
+            }
+        }
+        if association {
+            let mut dir = self.doc.flows[i].direction;
+            let label = |d: Option<core::Direction>| match d {
+                None => t("Sin flecha", "No arrow"),
+                Some(core::Direction::One) => t("Hacia el destino", "Toward the target"),
+                Some(core::Direction::Both) => t("En ambos sentidos", "Both ways"),
+            };
+            egui::ComboBox::from_label(t("Dirección", "Direction")).selected_text(label(dir)).show_ui(ui, |ui| {
+                for d in [None, Some(core::Direction::One), Some(core::Direction::Both)] {
+                    ui.selectable_value(&mut dir, d, label(d));
+                }
+            });
+            if dir != self.doc.flows[i].direction {
+                self.snapshot();
+                self.doc.flows[i].direction = dir;
             }
         }
         if !association {
@@ -1233,10 +1282,58 @@ impl Editor {
         if n.kind == Kind::DataObject {
             ui.checkbox(&mut self.doc.nodes[i].collection, t("Colección (lista)", "Collection (list)"));
         }
+        if matches!(n.kind, Kind::ReceiveTask | Kind::EventBasedGateway) {
+            let node = &mut self.doc.nodes[i];
+            if ui
+                .checkbox(&mut node.instantiate, t("Inicia el proceso", "Starts the process"))
+                .on_hover_text(t(
+                    "En lugar de un evento de inicio; no lleva flujos de entrada",
+                    "Instead of a start event; it has no incoming flows",
+                ))
+                .changed()
+            {
+                node.parallel &= node.instantiate;
+            }
+            if n.kind == Kind::EventBasedGateway && node.instantiate {
+                ui.checkbox(&mut node.parallel, t("Espera todos los eventos", "Waits for all events"))
+                    .on_hover_text(t("Apagado: sigue el primero que ocurra", "Off: the first one to happen wins"));
+            }
+        }
         if self.doc != before {
             let after = std::mem::replace(&mut self.doc, before);
             self.snapshot();
             self.doc = after;
+        }
+        self.detail_texts(ui, i);
+    }
+
+    /// Free-text details: a data state and a loop's expressions. Undo snapshots once per edit.
+    fn detail_texts(&mut self, ui: &mut egui::Ui, i: usize) {
+        let n = &self.doc.nodes[i];
+        let mut fields: Vec<TextField> = Vec::new();
+        if matches!(n.kind, Kind::DataObject | Kind::DataStore) {
+            fields.push((t("Estado", "State"), t("p. ej. aprobado", "e.g. approved"), |n| &mut n.state));
+        }
+        match n.repeat {
+            Some(core::Repeat::Loop) => {
+                fields.push((t("Repetir mientras", "Repeat while"), t("p. ej. ${!listo}", "e.g. ${!done}"), |n| &mut n.loop_expr));
+            }
+            Some(_) => {
+                fields.push((t("Cuántas instancias", "How many instances"), t("p. ej. ${items.size()}", "e.g. ${items.size()}"), |n| {
+                    &mut n.loop_expr
+                }));
+                fields.push((t("Termina antes si", "Ends early if"), t("p. ej. ${aprobados >= 2}", "e.g. ${approved >= 2}"), |n| {
+                    &mut n.completion
+                }));
+            }
+            None => {}
+        }
+        for (label, hint, field) in fields {
+            let l = ui.label(label).id;
+            let r = ui.add(egui::TextEdit::singleline(field(&mut self.doc.nodes[i])).hint_text(hint)).labelled_by(l);
+            if r.gained_focus() {
+                self.snapshot();
+            }
         }
     }
 
@@ -1511,9 +1608,50 @@ impl Editor {
             let stroke = Stroke::new(if selected { 2.5 } else { 1.0 }, if selected { accent } else { ink });
             painter.rect_stroke(rect, 0.0, stroke, StrokeKind::Inside);
             painter.line_segment([strip.right_top(), strip.right_bottom()], stroke);
-            let g = painter.layout_no_wrap(name, FontId::proportional(12.0 * self.zoom), ink);
+            let g = painter.layout_no_wrap(name.clone(), FontId::proportional(12.0 * self.zoom), ink);
             let at = pos2(strip.center().x - g.size().y / 2.0, strip.center().y + g.size().x / 2.0);
             painter.add(egui::epaint::TextShape::new(at, g, ink).with_angle(-std::f32::consts::FRAC_PI_2));
+            self.resize_handles(ui, view, id, *r, rect, &name, selected);
+        }
+    }
+
+    /// Edges to drag: a pool's right edge sets the width of every pool, the bottom edge of a lane
+    /// without sublanes (or of a pool without lanes) its height.
+    #[allow(clippy::too_many_arguments)]
+    fn resize_handles(&mut self, ui: &egui::Ui, view: Rect, id: &str, world: core::Rect, rect: Rect, name: &str, selected: bool) {
+        let shown = if name.is_empty() { id } else { name };
+        let pool = self.doc.pool(id).is_some();
+        let tall = if pool { !self.doc.lanes.iter().any(|l| l.pool == id) } else { self.doc.sublanes(id).next().is_none() };
+        let mut edges = Vec::new();
+        if pool {
+            let e = Rect::from_min_max(pos2(rect.right() - 4.0, rect.top()), pos2(rect.right() + 4.0, rect.bottom()));
+            edges.push((e, true, tf!("Ancho de {}", "Width of {}", shown)));
+        }
+        if tall {
+            let e = Rect::from_min_max(pos2(rect.left(), rect.bottom() - 4.0), pos2(rect.right(), rect.bottom() + 4.0));
+            edges.push((e, false, tf!("Alto de {}", "Height of {}", shown)));
+        }
+        for (edge, wide, label) in edges {
+            let r = ui.interact(edge, Id::unique(("resize", id, wide)), Sense::drag());
+            r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Slider, true, &label));
+            let r = r.on_hover_cursor(if wide { egui::CursorIcon::ResizeHorizontal } else { egui::CursorIcon::ResizeVertical });
+            if r.hovered() || r.dragged() || selected {
+                let line = if wide { [edge.center_top(), edge.center_bottom()] } else { [edge.left_center(), edge.right_center()] };
+                ui.painter().line_segment(line, Stroke::new(3.0, self.prefs.accent().gamma_multiply(0.6)));
+            }
+            if r.drag_started() {
+                self.snapshot();
+            }
+            if r.dragged()
+                && let Some(p) = r.interact_pointer_pos()
+            {
+                let (x, y) = self.to_world(view, p);
+                let done = if wide { self.doc.resize(id, Some(x - world.x), None) } else { self.doc.resize(id, None, Some(y - world.y)) };
+                if let Err(e) = done {
+                    self.oops(e);
+                }
+                self.dirty = true;
+            }
         }
     }
 
@@ -1523,8 +1661,10 @@ impl Editor {
         let (ink, accent, fill) = (vis.text_color(), self.prefs.accent(), vis.window_fill);
         let mut flow_hit: Option<(f32, String)> = None;
         let pointer = ui.input(|i| i.pointer.hover_pos());
-        for f in &self.doc.flows {
-            let Some(pts) = self.doc.route_with(f, boxes) else { continue };
+        let routed: Vec<(&core::Flow, Vec<(f64, f64)>)> =
+            self.doc.flows.iter().filter_map(|f| Some((f, self.doc.route_with(f, boxes)?))).collect();
+        let hopped = core::geom::hops(&routed.iter().map(|(_, r)| r.clone()).collect::<Vec<_>>(), 5.0);
+        for ((f, _), pts) in routed.iter().zip(hopped) {
             let pts: Vec<Pos2> = pts.iter().map(|&(x, y)| self.to_screen(view, x, y)).collect();
             let selected = self.sel == Sel::Flow(f.id.clone());
             let stroke = Stroke::new(if selected { 2.5 } else { 1.5 }, if selected { accent } else { ink });
@@ -1536,8 +1676,11 @@ impl Editor {
             } else {
                 painter.add(Shape::line(pts.clone(), stroke));
             }
-            if !f.association {
+            if !f.association || f.direction.is_some() {
                 arrow_head(painter, pts[pts.len() - 2], pts[pts.len() - 1], stroke.color, self.zoom);
+            }
+            if f.direction == Some(core::Direction::Both) {
+                arrow_head(painter, pts[1], pts[0], stroke.color, self.zoom);
             }
             // A conditional flow out of an activity starts with a small diamond, as BPMN draws it.
             if !f.condition.is_empty() && self.doc.node(&f.source).is_some_and(|n| !n.kind.is_gateway()) {
@@ -1584,12 +1727,7 @@ impl Editor {
         let mut dropped: Vec<String> = Vec::new();
         // Groups behind everything, outer subprocesses before their children, boundary events
         // over their activity: later ones draw, and take clicks, on top.
-        let mut order: Vec<usize> = (0..self.doc.nodes.len()).collect();
-        order.sort_by_key(|&i| {
-            let n = &self.doc.nodes[i];
-            (n.kind != Kind::Group, self.doc.depth(n), n.kind == Kind::BoundaryEvent)
-        });
-        for i in order {
+        for i in self.doc.draw_order() {
             let n = self.doc.nodes[i].clone();
             let expanded = self.doc.is_expanded(&n.id);
             let rect = self.node_rect(view, &n);
@@ -1793,33 +1931,7 @@ fn draw_node(
     } else if k.is_gateway() {
         let pts = vec![rect.center_top(), rect.right_center(), rect.center_bottom(), rect.left_center()];
         painter.add(Shape::convex_polygon(pts, fill, stroke));
-        let s = 8.0 * zoom;
-        let mark = Stroke::new(3.0 * zoom, ink);
-        match k {
-            Kind::ExclusiveGateway => {
-                painter.line_segment([c - vec2(s, s), c + vec2(s, s)], mark);
-                painter.line_segment([c + vec2(s, -s), c + vec2(-s, s)], mark);
-            }
-            Kind::ParallelGateway => {
-                painter.line_segment([c - vec2(0.0, s * 1.3), c + vec2(0.0, s * 1.3)], mark);
-                painter.line_segment([c - vec2(s * 1.3, 0.0), c + vec2(s * 1.3, 0.0)], mark);
-            }
-            Kind::InclusiveGateway => {
-                painter.circle_stroke(c, s * 1.2, Stroke::new(2.5 * zoom, ink));
-            }
-            Kind::ComplexGateway => {
-                painter.line_segment([c - vec2(s, s), c + vec2(s, s)], mark);
-                painter.line_segment([c + vec2(s, -s), c + vec2(-s, s)], mark);
-                painter.line_segment([c - vec2(0.0, s * 1.3), c + vec2(0.0, s * 1.3)], mark);
-                painter.line_segment([c - vec2(s * 1.3, 0.0), c + vec2(s * 1.3, 0.0)], mark);
-            }
-            _ => {
-                // Event-based: a double ring around a pentagon.
-                painter.circle_stroke(c, s * 1.3, Stroke::new(1.0, ink));
-                painter.circle_stroke(c, s * 1.05, Stroke::new(1.0, ink));
-                draw_trigger(painter, c, s * 1.1, core::Trigger::Multiple, ink, false, zoom * 0.7);
-            }
-        }
+        gateway_mark(painter, c, n, ink, zoom);
     } else {
         let s = if k == Kind::CallActivity { Stroke::new(stroke.width * 2.0, stroke.color) } else { stroke };
         if k == Kind::EventSubProcess {
@@ -1834,6 +1946,10 @@ fn draw_node(
         if !k.marker().is_empty() {
             painter.text(rect.min + vec2(6.0, 4.0) * zoom, Align2::LEFT_TOP, k.marker(), FontId::proportional(13.0 * zoom), ink);
         }
+        if n.instantiate {
+            // Starts the process: its marker inside a start event's ring.
+            painter.circle_stroke(rect.min + vec2(12.5, 12.5) * zoom, 9.0 * zoom, Stroke::new(1.0, ink));
+        }
         activity_markers(painter, rect, n, ink, zoom, expanded);
         if expanded {
             // An open subprocess: name in the top-left corner, children inside.
@@ -1844,10 +1960,54 @@ fn draw_node(
         painter.galley(c - g.size() / 2.0, g, ink);
         return;
     }
-    // Events, gateways and data carry their label underneath.
+    // Events, gateways and data carry their label underneath, and data its [state].
+    let mut below = rect.bottom() + 4.0 * zoom;
     if !n.name.is_empty() {
-        let g = painter.layout(label.to_string(), font, ink, 140.0 * zoom);
+        let g = painter.layout(label.to_string(), font.clone(), ink, 140.0 * zoom);
+        below += g.size().y;
         painter.galley(pos2(c.x - g.size().x / 2.0, rect.bottom() + 4.0 * zoom), g, ink);
+    }
+    if !n.state.is_empty() {
+        let g = painter.layout(format!("[{}]", n.state), FontId::proportional(11.0 * zoom), ink, 140.0 * zoom);
+        painter.galley(pos2(c.x - g.size().x / 2.0, below), g, ink);
+    }
+}
+
+/// A labelled text field of a node: label, hint, and the text it edits.
+type TextField = (&'static str, &'static str, fn(&mut core::Node) -> &mut String);
+
+/// The symbol inside a gateway's diamond.
+fn gateway_mark(painter: &egui::Painter, c: Pos2, n: &core::Node, ink: Color32, zoom: f32) {
+    let s = 8.0 * zoom;
+    let mark = Stroke::new(3.0 * zoom, ink);
+    let cross = |painter: &egui::Painter| {
+        painter.line_segment([c - vec2(s, s), c + vec2(s, s)], mark);
+        painter.line_segment([c + vec2(s, -s), c + vec2(-s, s)], mark);
+    };
+    let plus = |painter: &egui::Painter| {
+        painter.line_segment([c - vec2(0.0, s * 1.3), c + vec2(0.0, s * 1.3)], mark);
+        painter.line_segment([c - vec2(s * 1.3, 0.0), c + vec2(s * 1.3, 0.0)], mark);
+    };
+    match n.kind {
+        Kind::ExclusiveGateway => cross(painter),
+        Kind::ParallelGateway => plus(painter),
+        Kind::InclusiveGateway => {
+            painter.circle_stroke(c, s * 1.2, Stroke::new(2.5 * zoom, ink));
+        }
+        Kind::ComplexGateway => {
+            cross(painter);
+            plus(painter);
+        }
+        _ => {
+            // Event-based: a double ring around a pentagon. Starting the process, a single
+            // ring; waiting for all its events, a plus in place of the pentagon.
+            painter.circle_stroke(c, s * 1.3, Stroke::new(1.0, ink));
+            if !n.instantiate {
+                painter.circle_stroke(c, s * 1.05, Stroke::new(1.0, ink));
+            }
+            let inner = if n.parallel { core::Trigger::ParallelMultiple } else { core::Trigger::Multiple };
+            draw_trigger(painter, c, s * 1.1, inner, ink, false, zoom * 0.7);
+        }
     }
 }
 
@@ -2082,6 +2242,20 @@ impl Editor {
                 i.key_pressed(Key::Escape),
             )
         });
+        let stack = ctx.input_mut(|i| {
+            let shift = Modifiers::COMMAND | Modifiers::SHIFT;
+            [
+                (i.consume_key(shift, Key::CloseBracket), core::Stack::Front),
+                (i.consume_key(shift, Key::OpenBracket), core::Stack::Back),
+                (i.consume_key(Modifiers::COMMAND, Key::CloseBracket), core::Stack::Up),
+                (i.consume_key(Modifiers::COMMAND, Key::OpenBracket), core::Stack::Down),
+            ]
+            .into_iter()
+            .find_map(|(hit, to)| hit.then_some(to))
+        });
+        if let Some(to) = stack {
+            self.restack(to);
+        }
         // Consumed, so the field this opens does not take the same Enter as "done".
         if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::F2) | i.consume_key(Modifiers::NONE, Key::Enter)) {
             match self.sel.clone() {
@@ -2834,6 +3008,106 @@ mod tests {
         assert!(h.state().doc.flows.iter().find(|x| x.id == f).unwrap().default);
         h.state_mut().undo();
         assert!(!h.state().doc.flows.iter().find(|x| x.id == f).unwrap().default, "undoable");
+    }
+
+    fn catalog() -> Editor {
+        let d = core::load(Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/catalogo.bpmn"))).unwrap();
+        Editor { doc: d, ..Editor::default() }
+    }
+
+    /// Lane and pool edges dragged by hand: the lane grows, what is below moves with it, and
+    /// the width goes to every pool.
+    #[test]
+    fn pools_and_lanes_resize_by_dragging_their_edges() {
+        let mut h = h_new(catalog());
+        h.get_by_label("Ajustar vista").click();
+        h.run_steps(3);
+        let zoom = f64::from(h.state().zoom);
+        let before = h.state().doc.containers();
+        let below = h.state().doc.node("t6").unwrap().y.unwrap();
+
+        // Near the left end, clear of the elements drawn over the edge.
+        let edge = h.get_by_label("Alto de Atención").rect().left_center() + vec2(40.0, 0.0);
+        drag(&mut h, edge, edge + vec2(0.0, 60.0));
+        let after = h.state().doc.containers();
+        let grew = after.get("atencion").unwrap().h - before.get("atencion").unwrap().h;
+        assert!((grew - 60.0 / zoom).abs() < 2.0, "grew {grew}, wanted {}", 60.0 / zoom);
+        assert!((h.state().doc.node("t6").unwrap().y.unwrap() - below - grew).abs() < 1e-6, "the lane below kept its elements");
+        assert!(h.state().doc.validate().is_empty(), "{:?}", h.state().doc.validate());
+
+        let edge = h.get_by_label("Ancho de Empresa").rect().center();
+        drag(&mut h, edge, edge + vec2(80.0, 0.0));
+        let wide = h.state().doc.containers();
+        assert!(wide.get("empresa").unwrap().w > after.get("empresa").unwrap().w + 60.0 / zoom);
+        assert_eq!(wide.get("empresa").unwrap().w, wide.get("cliente").unwrap().w, "pools share the width");
+
+        h.get_by_label("Deshacer").click();
+        h.run_steps(2);
+        h.get_by_label("Deshacer").click();
+        h.run_steps(2);
+        assert_eq!(h.state().doc.containers(), before);
+    }
+
+    /// The details 0.6 adds to the panels: a data state, a loop's expressions, a gateway or
+    /// receive task that starts the process, an association's arrowheads, and the drawing order.
+    #[test]
+    fn data_state_loops_start_direction_and_order_from_the_panels() {
+        let mut h = h_new(catalog());
+        h.state_mut().sel = Sel::Node("do1".into());
+        h.run_steps(2);
+        assert_eq!(h.get_by_label("Estado").value().as_deref(), Some("pendiente"));
+        h.get_by_label("Estado").click();
+        h.run();
+        h.event(egui::Event::Key { key: Key::A, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::COMMAND });
+        h.event(egui::Event::Text("aprobado".into()));
+        h.run_steps(2);
+        assert_eq!(h.state().doc.node("do1").unwrap().state, "aprobado");
+        h.state_mut().sel = Sel::None;
+        h.run_steps(2);
+        h.get_by_label("Deshacer").click();
+        h.run_steps(2);
+        assert_eq!(h.state().doc.node("do1").unwrap().state, "pendiente", "one undo step for the edit");
+
+        h.state_mut().sel = Sel::Node("r1".into());
+        h.run_steps(2);
+        assert_eq!(h.get_by_label("Cuántas instancias").value().as_deref(), Some("${items.size()}"));
+        assert_eq!(h.get_by_label("Termina antes si").value().as_deref(), Some("${sinStock}"));
+
+        h.state_mut().sel = Sel::Node("gi".into());
+        h.run_steps(2);
+        h.get_by_label("Espera todos los eventos").click();
+        h.run_steps(2);
+        let n = h.state().doc.node("gi").unwrap();
+        assert!(n.instantiate && !n.parallel);
+        h.get_by_label("Inicia el proceso").click();
+        h.run_steps(2);
+        assert!(!h.state().doc.node("gi").unwrap().instantiate);
+        assert!(!h.state().doc.validate().is_empty(), "a gateway that does not start the process needs incoming flows");
+
+        h.state_mut().sel = Sel::Flow("f_nota_t1".into());
+        h.run_steps(2);
+        h.get_by_label("Dirección").click();
+        h.run_steps(2);
+        h.get_all_by_label("En ambos sentidos").last().unwrap().click();
+        h.run_steps(2);
+        assert_eq!(h.state().doc.flows.iter().find(|f| f.id == "f_nota_t1").unwrap().direction, Some(core::Direction::Both));
+
+        let front = |h: &H| {
+            let d = &h.state().doc;
+            d.draw_order()
+                .into_iter()
+                .map(|i| d.nodes[i].id.clone())
+                .filter(|id| ["t1", "t2", "t3"].contains(&id.as_str()))
+                .collect::<Vec<_>>()
+        };
+        h.state_mut().sel = Sel::Node("t1".into());
+        h.run_steps(2);
+        h.get_by_label("Al frente").click();
+        h.run_steps(2);
+        assert_eq!(front(&h).last().map(String::as_str), Some("t1"));
+        h.key_press_modifiers(Modifiers::COMMAND | Modifiers::SHIFT, Key::OpenBracket);
+        h.run_steps(2);
+        assert_eq!(front(&h).first().map(String::as_str), Some("t1"), "⌘⇧[ sends it to the back");
     }
 
     #[test]

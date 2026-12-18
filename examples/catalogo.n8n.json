@@ -165,12 +165,50 @@
         ]
       ]
     },
+    "Firma recibida": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Firmado",
+            "type": "main"
+          }
+        ]
+      ]
+    },
     "Pago rechazado": {
       "main": [
         [
           {
             "index": 0,
             "node": "Pedido anulado",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Pago recibido": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Pagado",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Pago y firma": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Pago recibido",
+            "type": "main"
+          },
+          {
+            "index": 0,
+            "node": "Firma recibida",
             "type": "main"
           }
         ]
@@ -237,6 +275,17 @@
           {
             "index": 0,
             "node": "Entregado",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Recibir reclamo": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Reclamo registrado",
             "type": "main"
           }
         ]
@@ -567,7 +616,7 @@
     {
       "id": "bpmn-r1",
       "name": "Reservar stock",
-      "notes": "bpmn:scriptTask:r1 parent=tx repeat=parallel",
+      "notes": "bpmn:scriptTask:r1 parent=tx repeat=parallel loop=${items.size()} completion=${sinStock}",
       "parameters": {},
       "position": [
         1372.0,
@@ -591,7 +640,7 @@
     {
       "id": "bpmn-r2",
       "name": "Cobrar",
-      "notes": "bpmn:task:r2 parent=tx repeat=sequential",
+      "notes": "bpmn:task:r2 parent=tx repeat=sequential loop=3",
       "parameters": {},
       "position": [
         1622.0,
@@ -699,7 +748,7 @@
     {
       "id": "bpmn-t6",
       "name": "Calcular envío",
-      "notes": "bpmn:businessRuleTask:t6 pool=empresa lane=operaciones repeat=loop",
+      "notes": "bpmn:businessRuleTask:t6 pool=empresa lane=operaciones repeat=loop loop=${!cotizado}",
       "parameters": {},
       "position": [
         1998.0,
@@ -956,6 +1005,90 @@
       "position": [
         446.0,
         986.0
+      ],
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1.0
+    },
+    {
+      "id": "bpmn-rr",
+      "name": "Recibir reclamo",
+      "notes": "bpmn:receiveTask:rr pool=empresa lane=operaciones instantiate",
+      "parameters": {},
+      "position": [
+        296.0,
+        1188.0
+      ],
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1.0
+    },
+    {
+      "id": "bpmn-er",
+      "name": "Reclamo registrado",
+      "notes": "bpmn:endEvent:er pool=empresa lane=operaciones",
+      "parameters": {},
+      "position": [
+        709.0,
+        814.0
+      ],
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1.0
+    },
+    {
+      "id": "bpmn-gi",
+      "name": "Pago y firma",
+      "notes": "bpmn:eventBasedGateway:gi pool=empresa lane=operaciones instantiate parallelStart",
+      "parameters": {},
+      "position": [
+        321.0,
+        1392.0
+      ],
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1.0
+    },
+    {
+      "id": "bpmn-cp",
+      "name": "Pago recibido",
+      "notes": "bpmn:intermediateCatchEvent:cp pool=empresa lane=operaciones event=message",
+      "parameters": {},
+      "position": [
+        709.0,
+        982.0
+      ],
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1.0
+    },
+    {
+      "id": "bpmn-cf",
+      "name": "Firma recibida",
+      "notes": "bpmn:intermediateCatchEvent:cf pool=empresa lane=operaciones event=message",
+      "parameters": {},
+      "position": [
+        709.0,
+        1210.0
+      ],
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1.0
+    },
+    {
+      "id": "bpmn-ep",
+      "name": "Pagado",
+      "notes": "bpmn:endEvent:ep pool=empresa lane=operaciones",
+      "parameters": {},
+      "position": [
+        959.0,
+        814.0
+      ],
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1.0
+    },
+    {
+      "id": "bpmn-ef",
+      "name": "Firmado",
+      "notes": "bpmn:endEvent:ef pool=empresa lane=operaciones",
+      "parameters": {},
+      "position": [
+        959.0,
+        982.0
       ],
       "type": "n8n-nodes-base.noOp",
       "typeVersion": 1.0

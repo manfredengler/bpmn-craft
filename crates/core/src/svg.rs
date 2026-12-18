@@ -26,11 +26,16 @@ pub fn write(d: &Diagram) -> String {
             esc(name)
         );
     }
-    for f in &d.flows {
-        let Some(pts) = d.route_with(f, &boxes) else { continue };
+    let routed: Vec<(&crate::Flow, Vec<(f64, f64)>)> = d.flows.iter().filter_map(|f| Some((f, d.route_with(f, &boxes)?))).collect();
+    let hopped = crate::geom::hops(&routed.iter().map(|(_, r)| r.clone()).collect::<Vec<_>>(), 5.0);
+    for ((f, _), pts) in routed.iter().zip(hopped) {
         let p: Vec<String> = pts.iter().map(|(x, y)| format!("{x},{y}")).collect();
         let style = if f.association {
-            " stroke-dasharray=\"2 4\""
+            match f.direction {
+                Some(crate::Direction::One) => " stroke-dasharray=\"2 4\" marker-end=\"url(#open)\"",
+                Some(crate::Direction::Both) => " stroke-dasharray=\"2 4\" marker-start=\"url(#open)\" marker-end=\"url(#open)\"",
+                None => " stroke-dasharray=\"2 4\"",
+            }
         } else if f.message {
             " stroke-dasharray=\"6 4\" marker-end=\"url(#arrow)\""
         } else {
@@ -63,9 +68,7 @@ pub fn write(d: &Diagram) -> String {
         }
     }
     // Groups behind, outer subprocesses before their children, boundary events over their activity.
-    let mut order: Vec<&crate::Node> = d.nodes.iter().collect();
-    order.sort_by_key(|n| (n.kind != Kind::Group, d.depth(n), n.kind == Kind::BoundaryEvent));
-    for n in order {
+    for n in d.draw_order().into_iter().map(|i| &d.nodes[i]) {
         let r = d.rect(n);
         let (x, y, w, h) = (r.x, r.y, r.w, r.h);
         let (cx, cy) = r.center();
@@ -87,10 +90,15 @@ pub fn write(d: &Diagram) -> String {
                 body += &format!("<text x=\"{lx}\" y=\"{ly}\" font-size=\"12\" text-anchor=\"{anchor}\">{}</text>\n", esc(&n.name));
             }
         }
+        if !n.state.is_empty() {
+            let ly = y + h + if n.name.is_empty() { 14.0 } else { 28.0 };
+            body += &format!("<text x=\"{cx}\" y=\"{ly}\" font-size=\"11\" text-anchor=\"middle\">[{}]</text>\n", esc(&n.state));
+        }
     }
     format!(
         "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{maxx}\" height=\"{maxy}\" viewBox=\"0 0 {maxx} {maxy}\" font-family=\"system-ui, sans-serif\">\n\
-<defs><marker id=\"arrow\" viewBox=\"0 0 10 10\" refX=\"10\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto\"><path d=\"M0,0L10,5L0,10z\" fill=\"#222\"/></marker></defs>\n\
+<defs><marker id=\"arrow\" viewBox=\"0 0 10 10\" refX=\"10\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto\"><path d=\"M0,0L10,5L0,10z\" fill=\"#222\"/></marker>\
+<marker id=\"open\" viewBox=\"0 0 10 10\" refX=\"10\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M0,0L10,5L0,10\" fill=\"none\" stroke=\"#222\" stroke-width=\"1.5\"/></marker></defs>\n\
 <rect width=\"100%\" height=\"100%\" fill=\"#fff\"/>\n{body}</svg>\n"
     )
 }
@@ -171,7 +179,30 @@ fn shape(n: &crate::Node, r: crate::Rect, expanded: bool) -> String {
             Kind::InclusiveGateway => {
                 format!("<circle cx=\"{cx}\" cy=\"{cy}\" r=\"10\" fill=\"none\" stroke=\"#222\" stroke-width=\"2.5\"/>\n")
             }
-            _ => format!("<circle cx=\"{cx}\" cy=\"{cy}\" r=\"11\" fill=\"none\" stroke=\"#222\" stroke-width=\"1.5\"/>\n"),
+            // Event-based: double ring and pentagon; starting the process, one ring; waiting for all, a plus.
+            _ => {
+                let ring =
+                    |r: f64| format!("<circle cx=\"{cx}\" cy=\"{cy}\" r=\"{r}\" fill=\"none\" stroke=\"#222\" stroke-width=\"1.5\"/>\n");
+                let pentagon: Vec<String> = (0..5)
+                    .map(|i| {
+                        let a = (-90.0 + 72.0 * f64::from(i)).to_radians();
+                        format!("{},{}", cx + 6.5 * a.cos(), cy + 6.5 * a.sin())
+                    })
+                    .collect();
+                let inner = if n.parallel {
+                    format!(
+                        "<path d=\"M{cx} {}V{}M{} {cy}H{}\" stroke=\"#222\" stroke-width=\"1.5\"/>\n",
+                        cy - 7.0,
+                        cy + 7.0,
+                        cx - 7.0,
+                        cx + 7.0
+                    )
+                } else {
+                    format!("<polygon points=\"{}\" fill=\"none\" stroke=\"#222\" stroke-width=\"1.5\"/>\n", pentagon.join(" "))
+                };
+                let second = if n.instantiate { String::new() } else { ring(9.0) };
+                ring(12.0) + &second + &inner
+            }
         };
     } else {
         body += &activity(n, r, expanded);
@@ -202,6 +233,10 @@ fn activity(n: &crate::Node, r: crate::Rect, expanded: bool) -> String {
     }
     if !k.marker().is_empty() {
         body += &format!("<text x=\"{}\" y=\"{}\" font-size=\"13\">{}</text>\n", x + 6.0, y + 17.0, k.marker());
+    }
+    if n.instantiate {
+        // A receive task that starts the process: its envelope inside a start event's ring.
+        body += &format!("<circle cx=\"{}\" cy=\"{}\" r=\"9\" fill=\"none\" stroke=\"#222\" stroke-width=\"1\"/>\n", x + 12.5, y + 12.5);
     }
     let mut marks: Vec<&str> = Vec::new();
     if let Some(r) = n.repeat {

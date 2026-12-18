@@ -47,9 +47,22 @@ Inventario completo y estado de cada elemento en [docs/bpmn-cobertura.md](docs/b
 - [x] Guardar y abrir en cada formato, encadenados, sin cambiar el diagrama; cada ejemplo abre limpio en cada formato.
 - [x] Ejemplo `examples/catalogo.*` con todos los elementos, y pruebas que lo recorren en cada formato.
 
-### Propuesta 0.6: archivos reales sin pérdida
+### 0.6: lo que faltaba del estándar y del lienzo
+
+- [x] Estado de un objeto o almacén de datos (`dataState`), visible como `[estado]` bajo el nombre.
+- [x] Tarea de recepción y compuerta basada en eventos que inician el proceso (`instantiate`), y la compuerta que espera todos sus eventos (`eventGatewayType="Parallel"`).
+- [x] Condición del bucle, cantidad de instancias y condición de término (`loopCondition`, `loopCardinality`, `completionCondition`).
+- [x] Asociación con dirección (`associationDirection`): sin flecha, hacia el destino o en ambos sentidos.
+- [x] Redimensionar a mano pools y carriles: arrastrar el borde derecho de un pool (el ancho es común a todos) o el borde inferior de un carril; lo que está debajo se corre con el borde. Tool `container_resize`. El tamaño viaja en BPMN, Mermaid y Excalidraw.
+- [x] Orden en el eje Z: al frente, adelante, atrás y al fondo (botones y ⌘/Ctrl+[ ]), guardado como el orden de los elementos en todos los formatos.
+- [x] Saltos de línea: un flujo horizontal que cruza uno vertical dibuja un arquito, en el editor y en el SVG.
+
+### Propuesta 0.7: n8n de ida y vuelta, y archivos reales sin pérdida
 
 Base: la medición contra la suite del OMG en [docs/compatibilidad.md](docs/compatibilidad.md).
+
+- [ ] Probar la exportación a n8n y la importación desde n8n con flujos reales (plantillas públicas de n8n): qué se pierde, qué llega distinto, qué no abre. Documentarlo como la suite del OMG.
+- [ ] n8n: uniones paralelas como `Merge` en vez de `No Op`.
 
 - [ ] Conservar tal cual las extensiones del fabricante (`extensionElements`) al guardar en el lugar.
 - [ ] Entradas y salidas de datos (`ioSpecification`, `dataInput`, `dataOutput`) y definiciones globales (`message`, `itemDefinition`, `dataStore`, `error`, `signal`, `escalation`).
@@ -63,20 +76,14 @@ Elementos que todavía no se modelan. Un `.bpmn` que los trae se abre, pero no s
 
 - [ ] Mensajes, señales, errores y escalamientos con nombre (`message`, `signal`, `error`, `escalation` y sus `…Ref`): hoy se guarda el tipo de disparador, no la definición compartida.
 - [ ] Entradas y salidas de datos del proceso (`dataInput`, `dataOutput`): viven en `ioSpecification`, junto a propiedades de ejecución que no se modelan; hay que separarlas sin perder las otras.
-- [ ] Estado de un objeto de datos (`dataState`).
-- [ ] Tarea de recepción y compuerta basada en eventos que inician el proceso (`instantiate`, `eventGatewayType`).
-- [ ] Condición del bucle y cardinalidad de la multiinstancia (`loopCondition`, `loopCardinality`, `completionCondition`).
 - [ ] Proceso que llama una actividad (`calledElement`).
-- [ ] Asociación con dirección (`associationDirection`).
 - [ ] Sobre de mensaje visible sobre el flujo de mensaje y multiplicidad del participante.
 - [ ] Diagramas de conversación y de coreografía: son otros tipos de diagrama del estándar; poco usados por las herramientas con las que bpmn-craft intercambia. Hace falta decidir si valen el costo.
 - [ ] Ubicar los grupos solos al ordenar (hoy conservan su posición o caen debajo del diagrama).
 
 ### Después
 
-- [ ] Redimensionar a mano pools y carriles en el editor (hoy se ajustan solos al contenido).
 - [ ] Rutas de flujos que esquiven elementos (los message flows hoy van en línea recta vertical).
-- [ ] n8n: uniones paralelas como `Merge` en vez de `No Op`.
 
 ## Ideas en evaluación
 
@@ -93,4 +100,5 @@ Todavía no hay decisión. Cada idea lista las preguntas abiertas; la discusión
 | **Ejecutar el BPMN** ([#7](https://github.com/manfredengler/bpmn-craft/issues/7)) | Integración con Flowable u Operaton (open source) para desplegar desde la CLI. ¿Está dentro del alcance de un modelador? |
 | **Versión web** ([#8](https://github.com/manfredengler/bpmn-craft/issues/8)) | El mismo editor egui compilado a WebAssembly (`eframe` lo soporta) y publicado en GitHub Pages: abrir, editar y exportar sin instalar nada. ¿Cómo se abren y guardan archivos (File System Access API o descarga)? ¿El MCP queda solo en escritorio, o se expone por WebSocket? ¿Vale la pena una vista de solo lectura para incrustar diagramas en documentación? |
 | **Diff visual** ([#9](https://github.com/manfredengler/bpmn-craft/issues/9)) | Mostrar qué cambió entre dos versiones de un diagrama (útil con git y con agentes). |
+| **Proyectos: del diseño a la operación** | Una extensión a largo plazo: un proyecto agrupa uno o varios BPMN y se convierte desde y hacia diagramas de secuencia, diagramas de flujo, pseudocódigo y listas de requerimientos, para acompañar diseño, planificación, arquitectura, infraestructura, desarrollo, despliegue, monitoreo y mejora continua. Algo como Appian, mucho más simple y minimalista, con n8n (u otro motor similar, por decidir) como motor de ejecución preferido. ¿Qué formato tiene un proyecto (una carpeta con un manifiesto)? ¿Qué conversiones primero? ¿Dónde termina el modelador y empieza la gestión? |
 | **Generar desde texto o imagen** ([#10](https://github.com/manfredengler/bpmn-craft/issues/10)) | Decidido: se deja al agente, con un skill aparte (ver 0.6); la app no interpreta imágenes. Queda abierto si sumar una tool de comparación y un banco de prueba con las imágenes de la suite del OMG. |

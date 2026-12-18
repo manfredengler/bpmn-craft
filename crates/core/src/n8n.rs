@@ -169,11 +169,11 @@ pub fn parse(text: &str) -> Result<Diagram> {
             && d.lane(l).is_none()
         {
             let pool = node.pool.clone().unwrap_or_else(|| "Participant_1".into());
-            d.lanes.push(crate::Lane { id: l.clone(), name: l.clone(), pool, parent: None });
+            d.lanes.push(crate::Lane { id: l.clone(), name: l.clone(), pool, parent: None, ..Default::default() });
         }
         for p in node.pool.iter().chain(d.lanes.iter().filter(|x| Some(&x.id) == node.lane.as_ref()).map(|x| &x.pool)) {
             if d.pool(p).is_none() {
-                d.pools.push(crate::Pool { id: p.clone(), name: p.clone() });
+                d.pools.push(crate::Pool { id: p.clone(), name: p.clone(), ..Default::default() });
             }
         }
         id_of.insert(name, node.id.clone());
