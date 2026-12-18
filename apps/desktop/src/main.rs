@@ -5,7 +5,7 @@
 use bpmn_craft_core::{self as core, Diagram, Kind};
 use eframe::egui::{self, Align2, Color32, FontId, Id, Key, Modifiers, Pos2, Rect, Sense, Shape, Stroke, StrokeKind, Vec2, pos2, vec2};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::time::SystemTime;
 
 /// Interface language: Spanish unless the system (or `BPMN_CRAFT_LANG`) says otherwise.
@@ -31,13 +31,21 @@ macro_rules! tf {
     };
 }
 
+/// Language chosen in Settings: 0 follows the system, 1 Spanish, 2 English. Kept by eframe's storage.
+static LANG_PREF: AtomicU8 = AtomicU8::new(0);
+const PREF_TAGS: [&str; 3] = ["system", "es", "en"];
+
+fn set_lang_pref(pref: u8) {
+    LANG_PREF.store(pref, Ordering::Relaxed);
+    ENGLISH.store(if pref == 0 { english_by_default() } else { pref == 2 }, Ordering::Relaxed);
+}
+
 fn english_by_default() -> bool {
     let tag = std::env::var("BPMN_CRAFT_LANG").ok().or_else(sys_locale::get_locale).unwrap_or_default();
     !tag.to_ascii_lowercase().starts_with("es")
 }
 
 fn main() -> eframe::Result {
-    ENGLISH.store(english_by_default(), Ordering::Relaxed);
     let icon = eframe::icon_data::from_png_bytes(include_bytes!("../assets/icon.png")).unwrap_or_default();
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default().with_inner_size([1280.0, 800.0]).with_icon(icon),
@@ -47,7 +55,9 @@ fn main() -> eframe::Result {
     eframe::run_native(
         "bpmn-craft",
         options,
-        Box::new(move |_cc| {
+        Box::new(move |cc| {
+            let saved = cc.storage.and_then(|s| s.get_string("lang")).and_then(|t| PREF_TAGS.iter().position(|p| *p == t));
+            set_lang_pref(saved.unwrap_or(0) as u8);
             let mut app = Editor::default();
             match path {
                 Some(p) => app.open(p),
@@ -551,6 +561,8 @@ impl Editor {
             if ui.button(t("Ajustar vista", "Fit view")).clicked() {
                 self.fit(view);
             }
+            ui.separator();
+            settings_menu(ui);
             let (msg, err) = &self.status;
             let color = if *err { ui.visuals().error_fg_color } else { ui.visuals().weak_text_color() };
             ui.label(egui::RichText::new(msg).color(color));
@@ -1030,6 +1042,25 @@ impl eframe::App for Editor {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.draw(ui);
     }
+
+    fn save(&mut self, storage: &mut dyn eframe::Storage) {
+        storage.set_string("lang", PREF_TAGS[LANG_PREF.load(Ordering::Relaxed) as usize].into());
+    }
+}
+
+/// Settings menu: for now, the interface language.
+fn settings_menu(ui: &mut egui::Ui) {
+    ui.menu_button(t("⚙ Configuración", "⚙ Settings"), |ui| {
+        ui.label(egui::RichText::new(t("Idioma", "Language")).strong());
+        let mut pref = LANG_PREF.load(Ordering::Relaxed);
+        for (i, label) in [t("Según el sistema", "Same as the system"), "Español", "English"].into_iter().enumerate() {
+            ui.radio_value(&mut pref, i as u8, label);
+        }
+        if pref != LANG_PREF.load(Ordering::Relaxed) {
+            set_lang_pref(pref);
+            ui.ctx().request_repaint();
+        }
+    });
 }
 
 impl Editor {
@@ -1109,6 +1140,17 @@ mod tests {
     fn editor() -> Editor {
         let d = core::load(Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/compra.bpmn"))).unwrap();
         Editor { doc: d, ..Editor::default() }
+    }
+
+    #[test]
+    fn settings_menu_offers_the_three_language_choices() {
+        let mut h = Harness::builder().with_size(vec2(1280.0, 800.0)).build_ui_state(|ui, e: &mut Editor| e.draw(ui), editor());
+        h.run();
+        h.get_by_label("⚙ Configuración").click();
+        h.run();
+        for choice in ["Según el sistema", "Español", "English"] {
+            h.get_by_label(choice);
+        }
     }
 
     #[test]

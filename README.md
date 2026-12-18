@@ -156,6 +156,7 @@ Editor nativo en Rust ([egui](https://github.com/emilk/egui)), sin webview ni No
 - **Pools y carriles**: botones **➕ Pool** y **➕ Carril**; se seleccionan por su franja de título. El combo **Dentro de** mueve un elemento a cualquier contenedor.
 - **Eventos**: el combo **Disparador** define a qué reacciona un evento, con solo las opciones que BPMN permite para ese evento.
 - **Vista**: arrastra el fondo o usa la rueda; zoom con ⌘/Ctrl + rueda o pellizco.
+- **Configuración**: el menú **⚙ Configuración** elige el idioma (según el sistema, español o inglés) y lo recuerda.
 - **Atajos**: ⌘/Ctrl+Z deshace, ⌘/Ctrl+Shift+Z rehace, Supr borra, ⌘/Ctrl+S guarda.
 
 ## Participar

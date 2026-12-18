@@ -4,21 +4,30 @@ Lista viva. Cada punto puede convertirse en un issue; si te interesa uno, coment
 
 ## Pendientes (comprometidos)
 
-### Próxima versión (0.2)
+### 0.2 (publicada)
 
-- [x] Instaladores: `.dmg` (macOS), `.msi` y `.exe` (Windows) y `.deb` (Linux), generados por CI; AppImage pendiente. ([#11](https://github.com/manfredengler/bpmn-craft/issues/11))
+- [x] Instaladores: `.dmg` (macOS), `.msi` y `.exe` (Windows) y `.deb` (Linux), generados por CI; AppImage desde `main`, para la 0.2.1. ([#11](https://github.com/manfredengler/bpmn-craft/issues/11))
 - [x] CI en GitHub Actions: `cargo test`, `clippy` y `cargo deny` (licencias) en las tres plataformas. ([#12](https://github.com/manfredengler/bpmn-craft/issues/12))
 - [x] Mensajes de validación en español (y en inglés como opción). ([#13](https://github.com/manfredengler/bpmn-craft/issues/13))
 - [x] Tipos de evento: timer, mensaje, señal, error, condicional y terminación, en el modelo, los formatos y el editor. ([#14](https://github.com/manfredengler/bpmn-craft/issues/14))
 - [x] Verificar los emoji de los marcadores en Windows y Linux. ([#15](https://github.com/manfredengler/bpmn-craft/issues/15))
 
-### Después
+### Propuesta 0.3: fidelidad BPMN y edición más rápida
 
+Objetivo: que la mayoría de los `.bpmn` reales de Bizagi o Camunda se abran **y se guarden** sin perder nada, y que editar a mano sea tan ágil como dibujar con un agente.
+
+- [ ] Conservar las expresiones de temporizadores y condiciones (`timeDuration`, `timeCycle`, `conditionExpression`), editables en el panel y por MCP.
 - [ ] Data objects, data stores y anotaciones de texto, para que más archivos de Bizagi o Camunda se editen en el lugar.
 - [ ] Carriles anidados (`childLaneSet`).
+- [ ] Selección múltiple, copiar y pegar, y alinear en el editor.
+- [ ] Configuración: tema claro u oscuro y ajuste a la grilla, junto al idioma.
+- [ ] Accesibilidad visual: colores sutiles que distingan cada familia de elementos (eventos, tareas, compuertas, subprocesos), con contraste suficiente en tema claro y oscuro.
+- [ ] Modo sin colores diferenciales: solo forma e ícono, con un color de acento elegido en Configuración (por ejemplo azul o naranja) que se aplica sobre el tema claro u oscuro.
+
+### Después
+
 - [ ] Redimensionar a mano pools y carriles en el editor (hoy se ajustan solos al contenido).
 - [ ] Rutas de flujos que esquiven elementos (los message flows hoy van en línea recta vertical).
-- [ ] Copiar y pegar, selección múltiple y alineación en el editor.
 - [ ] n8n: uniones paralelas como `Merge` en vez de `No Op`.
 
 ## Ideas en evaluación

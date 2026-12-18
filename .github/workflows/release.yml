@@ -48,6 +48,13 @@ jobs:
       - name: Empaquetar instaladores
         run: cargo packager --release --target ${{ matrix.target }} -p bpmn-craft-desktop --formats ${{ matrix.formats }}
 
+      - name: AppImage (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          scripts/appimage.sh target/${{ matrix.target }}/release "$version" dist
+          APPIMAGE_EXTRACT_AND_RUN=1 dist/*.AppImage cli formats
+
       - name: Archivo de la CLI
         shell: bash
         run: |

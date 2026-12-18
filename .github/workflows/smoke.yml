@@ -30,10 +30,23 @@ jobs:
           Xvfb :1 -screen 0 1280x800x24 & sleep 2
           DISPLAY=:1 bpmn-craft-desktop examples/alta-cliente.bpmn & sleep 15
           DISPLAY=:1 import -window root linux.png
+      - name: AppImage
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="${{ inputs.tag }}"; [ "$tag" = latest ] && tag=$(gh release view --json tagName -q .tagName)
+          gh release download "$tag" -p '*.AppImage' -D appimage || { echo "esta release no trae AppImage"; exit 0; }
+          chmod +x appimage/*.AppImage
+          export APPIMAGE_EXTRACT_AND_RUN=1
+          appimage/*.AppImage cli convert examples/alta-cliente.bpmn ai.mmd && head -2 ai.mmd
+          DISPLAY=:1 appimage/*.AppImage examples/alta-cliente.bpmn & sleep 15
+          DISPLAY=:1 import -window root appimage.png
       - uses: actions/upload-artifact@v4
         with:
           name: captura-linux
-          path: linux.png
+          path: |
+            linux.png
+            appimage.png
 
   windows:
     runs-on: windows-latest

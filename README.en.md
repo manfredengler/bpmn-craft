@@ -154,6 +154,7 @@ A native Rust editor ([egui](https://github.com/emilk/egui)), with no webview an
 - **Pools and lanes**: the **➕ Pool** and **➕ Lane** buttons; select them by their title strip. The **Inside** combo moves an element into any container.
 - **Events**: the **Trigger** combo sets what an event reacts to, offering only what BPMN allows for that event.
 - **View**: drag the background or scroll; zoom with ⌘/Ctrl + scroll or pinch.
+- **Settings**: the **⚙ Settings** menu picks the language (same as the system, Spanish or English) and remembers it.
 - **Shortcuts**: ⌘/Ctrl+Z undo, ⌘/Ctrl+Shift+Z redo, Delete removes, ⌘/Ctrl+S saves.
 
 ## Contributing

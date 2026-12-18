@@ -14,7 +14,8 @@ path = "src/main.rs"
 [dependencies]
 bpmn-craft-core.workspace = true
 anyhow.workspace = true
-eframe = "0.38"
+# `persistence` keeps settings (language) and the window size between runs.
+eframe = { version = "0.38", features = ["persistence"] }
 # Task markers are emoji; bundle a monochrome emoji font so they draw on every OS.
 egui = { version = "0.38", features = ["monochrome_emoji_fonts"] }
 rfd = "0.18"

@@ -2,6 +2,13 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versiones según [SemVer](https://semver.org/lang/es/). Mientras la versión sea 0.x, el formato JSON interno y las tools MCP pueden cambiar entre versiones menores.
 
+## [Sin publicar]
+
+### Agregado
+
+- Menú **⚙ Configuración** en el editor con el idioma (según el sistema, español o inglés). La elección se guarda entre sesiones.
+- **AppImage** para Linux, construido con `appimagetool` (`scripts/appimage.sh`). `./bpmn-craft.AppImage cli …` usa la CLI incluida. ([#11](https://github.com/manfredengler/bpmn-craft/issues/11))
+
 ## [0.2.0] - 2026-12-18
 
 Tipos de evento e idioma inglés.
