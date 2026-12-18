@@ -64,13 +64,13 @@ render() { # render <desk|mob> <W> <H> <strip_y> <crop> <shot_w> <shot_y> <out.m
 python3 scripts/demo_music.py "$tmp/music.wav" 19
 
 # Desktop: the whole window under the caption. Mobile: only the canvas, cropped from the window.
-render desk 1920 1080 40 "" 1344 220 docs/media/demo.mp4 30
+render desk 1920 1080 40 "" 1344 220 docs/media/demo.mp4 20
 render mob 1080 1920 360 "1560:690:450:470" 1060 860 local/demo-mobile.mp4 26
 
 # Animated WebP for the README (GitHub renders it inline; the MP4 is linked).
 mkdir -p "$tmp/webp"
-ff -i docs/media/demo.mp4 -an -vf "fps=8,scale=960:-2:flags=lanczos" "$tmp/webp/%04d.png"
-img2webp -loop 0 -lossy -q 55 -m 6 -d 125 "$tmp"/webp/*.png -o docs/media/demo.webp >/dev/null
+ff -i docs/media/demo.mp4 -an -vf "fps=15,scale=1280:-2:flags=lanczos" "$tmp/webp/%04d.png"
+img2webp -loop 0 -lossy -q 80 -m 6 -d 67 "$tmp"/webp/*.png -o docs/media/demo.webp >/dev/null
 
 # Key stills.
 cwebp -quiet -q 80 -resize 1600 0 $src/shots/select.png -o docs/media/editor.webp

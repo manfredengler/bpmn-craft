@@ -2,6 +2,8 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod style;
+
 use bpmn_craft_core::{self as core, Diagram, Kind};
 use eframe::egui::{self, Align2, Color32, FontId, Id, Key, Modifiers, Pos2, Rect, Sense, Shape, Stroke, StrokeKind, Vec2, pos2, vec2};
 use std::path::{Path, PathBuf};
@@ -46,7 +48,7 @@ fn english_by_default() -> bool {
 }
 
 /// Look and feel, kept between runs (eframe storage).
-#[derive(Clone, Copy, PartialEq, Debug)]
+#[derive(Clone, PartialEq, Debug)]
 struct Prefs {
     /// 0 follows the system, 1 light, 2 dark.
     theme: u8,
@@ -58,29 +60,35 @@ struct Prefs {
     accent: usize,
     /// Keep the file being replaced as a dated version on every save. Off: saving replaces it.
     history: bool,
+    /// For the interface, the diagrams and exported SVG. By default the bundled one.
+    font: style::Font,
 }
 
 impl Default for Prefs {
     fn default() -> Self {
-        Prefs { theme: 0, grid: true, kind_colors: true, accent: 0, history: false }
+        Prefs { theme: 0, grid: true, kind_colors: true, accent: 0, history: false, font: style::Font::Bundled }
     }
 }
 
 impl Prefs {
     fn encode(&self) -> String {
         format!(
-            "theme={} grid={} colors={} accent={} history={}",
+            "theme={} grid={} colors={} accent={} history={} font={}",
             self.theme,
             u8::from(self.grid),
             u8::from(self.kind_colors),
             self.accent,
-            u8::from(self.history)
+            u8::from(self.history),
+            self.font.encode().replace('%', "%25").replace(' ', "%20")
         )
     }
 
     fn decode(s: &str) -> Prefs {
         let mut p = Prefs::default();
         for (k, v) in s.split_whitespace().filter_map(|w| w.split_once('=')) {
+            if k == "font" {
+                p.font = style::Font::decode(&v.replace("%20", " ").replace("%25", "%"));
+            }
             match (k, v.parse::<usize>()) {
                 ("theme", Ok(n)) if n < 3 => p.theme = n as u8,
                 ("grid", Ok(n)) => p.grid = n == 1,
@@ -97,10 +105,20 @@ impl Prefs {
         ACCENTS[self.accent].2
     }
 
+    /// The outline of an element: the theme's line, tinted with its kind's colour when colours are on.
+    fn border(&self, k: Kind, dark: bool) -> Color32 {
+        let line = style::tones(dark).line;
+        if self.kind_colors && !matches!(k, Kind::TextAnnotation | Kind::Group) {
+            line.lerp_to_gamma(kind_color(k), if dark { 0.3 } else { 0.5 })
+        } else {
+            line
+        }
+    }
+
     /// The fill of an element of kind `k` over the canvas fill `base`.
     fn fill(&self, k: Kind, base: Color32, dark: bool) -> Color32 {
         let c = if self.kind_colors { kind_color(k) } else { self.accent() };
-        base.lerp_to_gamma(c, if dark { 0.3 } else { 0.16 })
+        base.lerp_to_gamma(c, if dark { 0.24 } else { 0.1 })
     }
 }
 
@@ -112,19 +130,10 @@ const ACCENTS: [(&str, &str, Color32); 5] = [
     ("Rosa", "Pink", Color32::from_rgb(219, 39, 119)),
 ];
 
-/// Colour family of each kind, as many modelers use them: start green, end red, intermediate
-/// amber, tasks blue, subprocesses violet, gateways yellow, data teal.
+/// Colour family of each kind, shared with the SVG export.
 fn kind_color(k: Kind) -> Color32 {
-    match k {
-        Kind::StartEvent => Color32::from_rgb(22, 163, 74),
-        Kind::EndEvent => Color32::from_rgb(220, 38, 38),
-        Kind::IntermediateThrowEvent | Kind::IntermediateCatchEvent | Kind::BoundaryEvent => Color32::from_rgb(217, 119, 6),
-        k if k.is_subprocess() || k == Kind::CallActivity => Color32::from_rgb(124, 58, 237),
-        Kind::DataObject | Kind::DataStore => Color32::from_rgb(13, 148, 136),
-        Kind::TextAnnotation | Kind::Group => Color32::from_rgb(120, 113, 108),
-        k if k.is_gateway() => Color32::from_rgb(202, 138, 4),
-        _ => Color32::from_rgb(37, 99, 235),
-    }
+    let [r, g, b] = core::svg::kind_color(k);
+    Color32::from_rgb(r, g, b)
 }
 
 fn main() -> eframe::Result {
@@ -149,6 +158,15 @@ fn main() -> eframe::Result {
             Ok(Box::new(app))
         }),
     )
+}
+
+/// Fonts: the one applied, the installed families once listed, and the picker's search.
+#[derive(Default)]
+struct Fonts {
+    applied: Option<style::Font>,
+    system: Option<style::SystemFonts>,
+    search: String,
+    listing: bool,
 }
 
 #[derive(Clone, PartialEq, Debug)]
@@ -282,7 +300,9 @@ struct Editor {
     /// against these, since the live ones grow to follow the dragged node.
     drag_boxes: Option<core::geom::Containers>,
     prefs: Prefs,
-    applied_theme: Option<u8>,
+    /// The theme and accent the style was last set for.
+    applied_theme: Option<(u8, usize)>,
+    fonts: Fonts,
     /// Where a Shift+drag area selection started (screen).
     band: Option<Pos2>,
     /// The name being typed on the canvas: element id and the text so far.
@@ -313,6 +333,7 @@ impl Default for Editor {
             drag_boxes: None,
             prefs: Prefs::default(),
             applied_theme: None,
+            fonts: Fonts::default(),
             band: None,
             editing: None,
             clip: None,
@@ -391,7 +412,7 @@ impl Editor {
         let mut d = Diagram { name: t("Proceso", "Process").into(), ..Default::default() };
         let _ = d.add_node(Kind::StartEvent, t("Inicio", "Start"), None, None);
         d.layout();
-        *self = Editor { doc: d, prefs: self.prefs, ..Editor::default() };
+        *self = Editor { doc: d, prefs: self.prefs.clone(), fonts: std::mem::take(&mut self.fonts), ..Editor::default() };
         self.say(t(
             "Nuevo diagrama: elige un elemento de la paleta para agregarlo después del seleccionado",
             "New diagram: pick an element from the palette to add it after the selected one",
@@ -412,7 +433,15 @@ impl Editor {
                         tf!("Abierto en solo lectura para este archivo: contiene {} que el editor aún no modela. Usa «Guardar como…» para un archivo nuevo.", "Opened read-only for this file: it contains {} that the editor does not model yet. Use “Save as…” to write a new file.", d.unsupported.join(", "))
                     })
                 };
-                *self = Editor { doc: d, mtime: mtime(&p), path: Some(p), prefs: self.prefs, load_issues, ..Editor::default() };
+                *self = Editor {
+                    doc: d,
+                    mtime: mtime(&p),
+                    path: Some(p),
+                    prefs: self.prefs.clone(),
+                    fonts: std::mem::take(&mut self.fonts),
+                    load_issues,
+                    ..Editor::default()
+                };
                 match warn {
                     Some(w) => self.fail(w),
                     None => self.say(t("Abierto", "Opened")),
@@ -478,7 +507,13 @@ impl Editor {
             self.fail(tf!("No se pudo guardar la versión anterior: {e}", "Could not keep the previous version: {e}"));
             return false;
         }
-        match core::save(&p, &self.doc) {
+        // An SVG names the chosen font, so it looks the same where that font is installed.
+        let saved = if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("svg")) {
+            std::fs::write(&p, core::svg::write_with(&self.doc, self.prefs.font.family().as_deref())).map_err(anyhow::Error::from)
+        } else {
+            core::save(&p, &self.doc)
+        };
+        match saved {
             Ok(()) => {
                 let svg = p.extension().is_some_and(|e| e.eq_ignore_ascii_case("svg"));
                 if !svg {
@@ -890,14 +925,17 @@ impl Editor {
 
     fn toolbar(&mut self, ui: &mut egui::Ui, view: Rect) {
         ui.horizontal_wrapped(|ui| {
-            ui.strong("bpmn-craft");
+            ui.label(egui::RichText::new("bpmn-craft").strong().size(15.0));
+            ui.add_space(6.0);
             if ui.button(t("Nuevo", "New")).clicked() && self.may_discard() {
                 self.new_doc();
             }
             if ui.button(t("Abrir…", "Open…")).on_hover_text("⌘/Ctrl+O").clicked() {
                 self.open_dialog();
             }
-            if ui.button(t("Guardar", "Save")).on_hover_text("⌘/Ctrl+S").clicked() {
+            // The one primary action: filled with the accent.
+            let save = egui::Button::new(egui::RichText::new(t("Guardar", "Save")).color(Color32::WHITE)).fill(self.prefs.accent());
+            if ui.add(save).on_hover_text("⌘/Ctrl+S").clicked() {
                 self.save();
             }
             if ui
@@ -968,28 +1006,20 @@ impl Editor {
                 t("Se agrega en el centro de la vista", "Added in the middle of the view")
             };
             for (es, en_, kinds) in PALETTE {
-                ui.label(egui::RichText::new(t(es, en_)).strong());
+                section(ui, t(es, en_));
                 for &k in *kinds {
-                    // The element's own shape beside its name, drawn as on the canvas.
-                    let clicked = ui
-                        .horizontal(|ui| {
-                            let (icon, _) = ui.allocate_exact_size(vec2(30.0, 22.0), Sense::hover());
-                            palette_icon(ui, icon, k, &self.prefs);
-                            ui.button(kind_label(k)).on_hover_text(hint).clicked()
-                        })
-                        .inner;
-                    if clicked {
+                    if palette_row(ui, k, &self.prefs).on_hover_text(hint).clicked() {
                         self.add(k, view);
                     }
                 }
-                ui.add_space(6.0);
+                ui.add_space(8.0);
             }
         });
     }
 
     fn properties(&mut self, ui: &mut egui::Ui) {
         egui::ScrollArea::vertical().show(ui, |ui| {
-            ui.label(egui::RichText::new(t("Proceso", "Process")).strong());
+            section(ui, t("Proceso", "Process"));
             let r = ui.add(egui::TextEdit::singleline(&mut self.doc.name).hint_text(t("Nombre del proceso", "Process name")));
             if r.gained_focus() {
                 self.snapshot();
@@ -1009,7 +1039,7 @@ impl Editor {
             self.issues_panel(ui);
             ui.add_space(8.0);
             ui.separator();
-            ui.label(egui::RichText::new(t("Elementos", "Elements")).strong());
+            section(ui, t("Elementos", "Elements"));
             let add = ui.input(|i| i.modifiers.shift || i.modifiers.command);
             let mut clicked = None;
             for n in &self.doc.nodes {
@@ -1025,7 +1055,7 @@ impl Editor {
     }
 
     fn node_props(&mut self, ui: &mut egui::Ui, id: &str) {
-        ui.label(egui::RichText::new(t("Elemento", "Element")).strong());
+        section(ui, t("Elemento", "Element"));
         ui.label(egui::RichText::new(id).weak());
         let Some(i) = self.doc.nodes.iter().position(|n| n.id == id) else { return };
         let r = ui.add(egui::TextEdit::multiline(&mut self.doc.nodes[i].name).desired_rows(2).hint_text(t("Nombre", "Name")));
@@ -1059,7 +1089,7 @@ impl Editor {
 
     /// Several nodes: line them up, copy or delete them together.
     fn multi_props(&mut self, ui: &mut egui::Ui, count: usize) {
-        ui.label(egui::RichText::new(tf!("{} elementos seleccionados", "{} elements selected", count)).strong());
+        section(ui, tf!("{} elementos seleccionados", "{} elements selected", count));
         use core::Align::*;
         let rows: [[(&str, core::Align, bool); 2]; 3] = [
             [(t("Alinear en fila", "Align in a row"), Row, true), (t("Alinear en columna", "Align in a column"), Column, true)],
@@ -1129,7 +1159,7 @@ impl Editor {
     fn flow_props(&mut self, ui: &mut egui::Ui, id: &str) {
         let Some(i) = self.doc.flows.iter().position(|f| f.id == id) else { return };
         let association = self.doc.flows[i].association;
-        ui.label(egui::RichText::new(if association { t("Asociación", "Association") } else { t("Flujo", "Flow") }).strong());
+        section(ui, if association { t("Asociación", "Association") } else { t("Flujo", "Flow") });
         let f = &self.doc.flows[i];
         ui.label(egui::RichText::new(tf!("de {} a {}", "from {} to {}", f.source, f.target)).weak());
         let r = ui.add(egui::TextEdit::singleline(&mut self.doc.flows[i].name).hint_text(t("Etiqueta", "Label")));
@@ -1205,7 +1235,7 @@ impl Editor {
 
     fn container_props(&mut self, ui: &mut egui::Ui, id: &str) {
         let lane = self.doc.lane(id).is_some();
-        ui.label(egui::RichText::new(if lane { t("Carril", "Lane") } else { "Pool" }).strong());
+        section(ui, if lane { t("Carril", "Lane") } else { "Pool" });
         ui.label(egui::RichText::new(id).weak());
         let name = match (self.doc.lanes.iter_mut().find(|l| l.id == id), self.doc.pools.iter_mut().find(|p| p.id == id)) {
             (Some(l), _) => &mut l.name,
@@ -1610,7 +1640,7 @@ impl Editor {
         if step < 8.0 {
             return;
         }
-        let dot = ink.gamma_multiply(0.18);
+        let dot = ink.gamma_multiply(0.13);
         let origin = view.min + self.pan;
         let first = |o: f32, lo: f32| lo + (o - lo).rem_euclid(step);
         let mut y = first(origin.y, view.top());
@@ -1645,7 +1675,10 @@ impl Editor {
     /// Pools and lanes; their header strip selects them.
     fn draw_containers(&mut self, ui: &egui::Ui, painter: &egui::Painter, view: Rect, boxes: &core::geom::Containers) {
         let vis = ui.visuals();
-        let (ink, accent) = (vis.text_color(), self.prefs.accent());
+        let (ink, accent) = (vis.strong_text_color(), self.prefs.accent());
+        let tones = style::tones(vis.dark_mode);
+        // Lighter than shapes: pools and lanes frame the work, they are not the work.
+        let rule = tones.rule.lerp_to_gamma(tones.line, 0.25);
         let header = (core::geom::HEADER as f32) * self.zoom;
         for (id, r) in boxes.pools.iter().chain(&boxes.lanes) {
             let rect = self.screen_rect(view, *r);
@@ -1664,8 +1697,10 @@ impl Editor {
                 self.start_editing(id);
             }
             let selected = self.sel == Sel::Container(id.clone());
-            let stroke = Stroke::new(if selected { 2.5 } else { 1.0 }, if selected { accent } else { ink });
-            painter.rect_stroke(rect, 0.0, stroke, StrokeKind::Inside);
+            let stroke = Stroke::new(if selected { 2.0 } else { 1.0 }, if selected { accent } else { rule });
+            painter.rect_filled(strip, 0.0, tones.header);
+            // On the edge, so the borders of neighbouring lanes fall on one line.
+            painter.rect_stroke(rect, 0.0, stroke, StrokeKind::Middle);
             painter.line_segment([strip.right_top(), strip.right_bottom()], stroke);
             let g = painter.layout_no_wrap(name.clone(), FontId::proportional(12.0 * self.zoom), ink);
             let at = pos2(strip.center().x - g.size().y / 2.0, strip.center().y + g.size().x / 2.0);
@@ -1728,7 +1763,7 @@ impl Editor {
         for ((f, _), pts) in routed.iter().zip(hopped) {
             let pts: Vec<Pos2> = pts.iter().map(|&(x, y)| self.to_screen(view, x, y)).collect();
             let selected = self.sel == Sel::Flow(f.id.clone());
-            let stroke = Stroke::new(if selected { 2.5 } else { 1.5 }, if selected { accent } else { line });
+            let stroke = Stroke::new(if selected { 2.0 } else { 1.3 }, if selected { accent } else { line });
             if f.association {
                 painter.extend(Shape::dotted_line(&pts, stroke.color, 5.0 * self.zoom, stroke.width * 0.7));
             } else if f.message {
@@ -1760,7 +1795,11 @@ impl Editor {
             if !text.is_empty() {
                 let m = pts.len() / 2;
                 let at = pts[m - 1] + (pts[m] - pts[m - 1]) / 2.0 + vec2(4.0, -4.0);
-                painter.text(at, Align2::LEFT_BOTTOM, text, FontId::proportional(11.0 * self.zoom), ink);
+                // On a small plate of the canvas colour, so the line never runs through the words.
+                let g = painter.layout_no_wrap(text.clone(), FontId::proportional(11.0 * self.zoom), ink);
+                let plate = Rect::from_min_size(at - vec2(0.0, g.size().y), g.size()).expand(2.0 * self.zoom);
+                painter.rect_filled(plate, 4.0 * self.zoom, vis.extreme_bg_color.gamma_multiply(0.92));
+                painter.galley(plate.min + vec2(2.0, 2.0) * self.zoom, g, ink);
             }
             if let Some(p) = pointer {
                 let d = pts.windows(2).map(|w| seg_dist(p, w[0], w[1])).fold(f32::MAX, f32::min);
@@ -1806,12 +1845,11 @@ impl Editor {
             if let Some(moved) = self.node_input(ui, &r, &n.id, boxes) {
                 dropped = moved;
             }
-            let stroke = Stroke::new(if selected { 2.5 } else { 1.5 } * self.zoom.max(0.6), if selected { accent } else { ink });
-            let body = if expanded || matches!(n.kind, Kind::TextAnnotation | Kind::Group) {
-                Color32::TRANSPARENT
-            } else {
-                self.prefs.fill(n.kind, fill, dark)
-            };
+            let line = if selected { accent } else { self.prefs.border(n.kind, dark) };
+            let stroke = Stroke::new(if selected { 2.0 } else { 1.25 } * self.zoom.max(0.6), line);
+            let solid = !expanded && !matches!(n.kind, Kind::TextAnnotation | Kind::Group);
+            let body = if solid { self.prefs.fill(n.kind, fill, dark) } else { Color32::TRANSPARENT };
+            lift(painter, rect, &n, solid, selected.then_some(accent), self.zoom, dark);
             draw_node(painter, rect, &n, &label, body, ink, stroke, self.zoom, expanded);
             mark_issues(ui, painter, &r, rect, issues.iter().filter(|i| i.subject() == Some(n.id.as_str())), self.zoom);
 
@@ -1915,6 +1953,26 @@ fn arrow_head(painter: &egui::Painter, from: Pos2, to: Pos2, color: Color32, zoo
         color,
         Stroke::NONE,
     ));
+}
+
+/// A soft shadow under boxes and events, and a halo in the accent around what is selected.
+fn lift(painter: &egui::Painter, rect: Rect, n: &core::Node, solid: bool, halo: Option<Color32>, zoom: f32, dark: bool) {
+    let k = n.kind;
+    // Gateways and data are not boxes or circles: no shadow that would not follow their shape.
+    let round = if k.is_event() {
+        rect.width() / 2.0
+    } else if k.is_activity() {
+        10.0 * zoom
+    } else {
+        return;
+    };
+    if solid {
+        let shadow = egui::Shadow { offset: [0, 2], blur: 10, spread: 0, color: Color32::from_black_alpha(if dark { 90 } else { 22 }) };
+        painter.add(shadow.as_shape(rect, round));
+    }
+    if let Some(a) = halo {
+        painter.rect_filled(rect.expand(4.0 * zoom.max(0.6)), round + 4.0 * zoom, a.gamma_multiply(0.18));
+    }
 }
 
 /// A red dot for an error, a smaller amber one for a warning, at the top right; hovering lists them.
@@ -2056,6 +2114,12 @@ fn draw_node(
     }
 }
 
+/// A section title: small, semibold and quieter than the content under it.
+fn section(ui: &mut egui::Ui, text: impl Into<String>) {
+    ui.add_space(2.0);
+    ui.label(egui::RichText::new(text.into()).size(11.5).strong().color(ui.visuals().weak_text_color()));
+}
+
 /// A labelled text field of a node: label, hint, and the text it edits.
 type TextField = (&'static str, &'static str, fn(&mut core::Node) -> &mut String);
 
@@ -2094,6 +2158,23 @@ fn gateway_mark(painter: &egui::Painter, c: Pos2, n: &core::Node, ink: Color32, 
     }
 }
 
+/// One row of the palette: the element's own shape, as on the canvas, and its name; the whole
+/// row is the button, lit under the pointer.
+fn palette_row(ui: &mut egui::Ui, k: Kind, prefs: &Prefs) -> egui::Response {
+    let label = kind_label(k);
+    let galley = ui.painter().layout_no_wrap(label.to_string(), egui::TextStyle::Button.resolve(ui.style()), ui.visuals().text_color());
+    let width = ui.available_width().max(galley.size().x + 52.0);
+    let (row, r) = ui.allocate_exact_size(vec2(width, 28.0), Sense::click());
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
+    let vis = ui.style().interact(&r);
+    if r.hovered() || r.is_pointer_button_down_on() {
+        ui.painter().rect_filled(row, 7.0, vis.weak_bg_fill);
+    }
+    palette_icon(ui, Rect::from_min_size(row.min + vec2(6.0, 4.0), vec2(30.0, 20.0)), k, prefs);
+    ui.painter().galley(pos2(row.left() + 44.0, row.center().y - galley.size().y / 2.0), galley, ui.visuals().text_color());
+    r
+}
+
 /// A small copy of how `k` looks on the canvas, for the palette.
 fn palette_icon(ui: &egui::Ui, area: Rect, k: Kind, prefs: &Prefs) {
     let vis = ui.visuals();
@@ -2105,7 +2186,7 @@ fn palette_icon(ui: &egui::Ui, area: Rect, k: Kind, prefs: &Prefs) {
     let fill =
         if matches!(k, Kind::TextAnnotation | Kind::Group) { Color32::TRANSPARENT } else { prefs.fill(k, vis.window_fill, vis.dark_mode) };
     let ink = vis.strong_text_color();
-    draw_node(ui.painter(), rect, &n, "", fill, ink, Stroke::new(1.0, ink), zoom.max(0.5), false);
+    draw_node(ui.painter(), rect, &n, "", fill, ink, Stroke::new(1.0, prefs.border(k, vis.dark_mode)), zoom.max(0.5), false);
 }
 
 /// A rectangle's outline as a closed path, for dashed borders.
@@ -2235,8 +2316,10 @@ impl eframe::App for Editor {
 impl Editor {
     /// Settings: language, theme, grid, and how elements are coloured.
     fn settings_menu(&mut self, ui: &mut egui::Ui) {
-        ui.menu_button(t("⚙ Configuración", "⚙ Settings"), |ui| {
-            ui.label(egui::RichText::new(t("Idioma", "Language")).strong());
+        // Open until a click outside: picking a font or a colour shows the result with the menu still there.
+        let config = egui::containers::menu::MenuConfig::new().close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
+        egui::containers::menu::MenuButton::new(t("⚙ Configuración", "⚙ Settings")).config(config).ui(ui, |ui| {
+            section(ui, t("Idioma", "Language"));
             let mut pref = LANG_PREF.load(Ordering::Relaxed);
             for (i, label) in [t("Según el sistema", "Same as the system"), "Español", "English"].into_iter().enumerate() {
                 ui.radio_value(&mut pref, i as u8, label);
@@ -2246,30 +2329,71 @@ impl Editor {
                 ui.ctx().request_repaint();
             }
             ui.separator();
-            ui.label(egui::RichText::new(t("Tema", "Theme")).strong());
+            section(ui, t("Tema", "Theme"));
             for (i, label) in [t("Como el sistema", "Like the system"), t("Claro", "Light"), t("Oscuro", "Dark")].into_iter().enumerate() {
                 ui.radio_value(&mut self.prefs.theme, i as u8, label);
             }
             ui.separator();
-            ui.label(egui::RichText::new(t("Archivo", "File")).strong());
+            section(ui, t("Archivo", "File"));
             ui.checkbox(&mut self.prefs.history, t("Guardar versiones anteriores", "Keep earlier versions")).on_hover_text(t(
                 "Cada vez que guardas, la versión que se reemplaza queda en .bpmn-craft-history junto al archivo. Apagado: guardar reemplaza el archivo.",
                 "Each save keeps the version it replaces in .bpmn-craft-history next to the file. Off: saving replaces the file.",
             ));
             ui.separator();
-            ui.label(egui::RichText::new(t("Lienzo", "Canvas")).strong());
+            self.font_picker(ui);
+            ui.separator();
+            section(ui, t("Lienzo", "Canvas"));
             ui.checkbox(&mut self.prefs.grid, t("Grilla y ajuste a ella", "Grid, and snap to it"));
             ui.checkbox(&mut self.prefs.kind_colors, t("Un color suave por tipo de elemento", "A soft colour per kind of element")).on_hover_text(t(
                 "Inicio verde, fin rojo, intermedios ámbar, tareas azul, subprocesos violeta, compuertas amarillo, datos verde azulado. Apagado: solo forma e ícono, todo en el color principal.",
                 "Start green, end red, intermediate amber, tasks blue, subprocesses violet, gateways yellow, data teal. Off: shape and icon only, everything in the main colour.",
             ));
-            ui.label(egui::RichText::new(t("Color principal", "Main colour")).strong());
+            section(ui, t("Color principal", "Main colour"));
             for (i, (es, en_, c)) in ACCENTS.iter().enumerate() {
                 ui.horizontal(|ui| {
                     let (dot, _) = ui.allocate_exact_size(vec2(12.0, 12.0), Sense::hover());
                     ui.painter().circle_filled(dot.center(), 6.0, *c);
                     ui.radio_value(&mut self.prefs.accent, i, t(es, en_));
                 });
+            }
+        });
+    }
+
+    /// The bundled font (default), an installed family or a font file.
+    fn font_picker(&mut self, ui: &mut egui::Ui) {
+        section(ui, t("Tipografía", "Font"));
+        let current = match &self.prefs.font {
+            style::Font::Bundled => t("Predeterminada", "Default").to_string(),
+            style::Font::System(name) => name.clone(),
+            style::Font::File(p) => p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
+        };
+        ui.label(current);
+        ui.horizontal(|ui| {
+            if ui.add_enabled(self.prefs.font != style::Font::Bundled, egui::Button::new(t("Predeterminada", "Default"))).clicked() {
+                self.prefs.font = style::Font::Bundled;
+            }
+            if ui.selectable_label(self.fonts.listing, t("Del sistema…", "Installed…")).clicked() {
+                self.fonts.listing = !self.fonts.listing;
+            }
+            if ui.button(t("Desde archivo…", "From a file…")).clicked()
+                && let Some(p) = rfd::FileDialog::new().add_filter(t("Tipografías", "Fonts"), &["ttf", "otf", "ttc"]).pick_file()
+            {
+                self.prefs.font = style::Font::File(p);
+            }
+        });
+        if !self.fonts.listing {
+            return;
+        }
+        let lib = self.fonts.system.get_or_insert_with(style::SystemFonts::load);
+        let search = self.fonts.search.to_lowercase();
+        let names: Vec<String> = lib.names.iter().filter(|n| n.to_lowercase().contains(&search)).cloned().collect();
+        ui.add(egui::TextEdit::singleline(&mut self.fonts.search).hint_text(t("Buscar tipografía", "Search fonts")));
+        egui::ScrollArea::vertical().max_height(200.0).show(ui, |ui| {
+            for name in names {
+                let on = self.prefs.font == style::Font::System(name.clone());
+                if ui.selectable_label(on, &name).clicked() {
+                    self.prefs.font = style::Font::System(name);
+                }
             }
         });
     }
@@ -2303,15 +2427,27 @@ impl Editor {
         });
     }
 
-    /// Applies the theme setting when it changes.
+    /// Applies the theme, accent and font settings when they change.
     fn apply_theme(&mut self, ctx: &egui::Context) {
-        if self.applied_theme != Some(self.prefs.theme) {
+        let look = (self.prefs.theme, self.prefs.accent);
+        if self.applied_theme != Some(look) {
             ctx.set_theme(match self.prefs.theme {
                 1 => egui::ThemePreference::Light,
                 2 => egui::ThemePreference::Dark,
                 _ => egui::ThemePreference::System,
             });
-            self.applied_theme = Some(self.prefs.theme);
+            style::apply(ctx, self.prefs.accent());
+            self.applied_theme = Some(look);
+        }
+        if self.fonts.applied.as_ref() != Some(&self.prefs.font) {
+            if let Err(e) = style::install(ctx, &self.prefs.font, &mut self.fonts.system) {
+                self.fail(tf!(
+                    "No se pudo cargar la tipografía {e}; se usa la predeterminada",
+                    "Could not load the font {e}; using the default one"
+                ));
+                self.prefs.font = style::Font::Bundled;
+            }
+            self.fonts.applied = Some(self.prefs.font.clone());
         }
     }
 
@@ -2438,9 +2574,12 @@ impl Editor {
         // for toolbar and palette placement.
         let view =
             ctx.memory(|m| m.data.get_temp::<Rect>(Id::unique("view"))).unwrap_or(Rect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0)));
-        egui::Panel::top("toolbar").show(ui, |ui| self.toolbar(ui, view));
-        egui::Panel::left("palette").resizable(false).show(ui, |ui| self.palette(ui, view));
-        egui::Panel::right("properties").default_size(260.0).show(ui, |ui| self.properties(ui));
+        // More air around the panels than egui's default.
+        let base = egui::Frame::side_top_panel(ui.style());
+        let frame = |x: i8, y: i8| base.inner_margin(egui::Margin::symmetric(x, y));
+        egui::Panel::top("toolbar").frame(frame(12, 8)).show(ui, |ui| self.toolbar(ui, view));
+        egui::Panel::left("palette").resizable(false).frame(frame(8, 10)).show(ui, |ui| self.palette(ui, view));
+        egui::Panel::right("properties").default_size(260.0).frame(frame(14, 10)).show(ui, |ui| self.properties(ui));
         egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| {
             ctx.memory_mut(|m| m.data.insert_temp(Id::unique("view"), ui.max_rect()));
             self.canvas(ui);
@@ -2519,6 +2658,32 @@ mod tests {
         ENGLISH.store(false, Ordering::Relaxed);
         bad.dedup();
         assert!(bad.is_empty(), "{}", bad.join("\n"));
+    }
+
+    /// Settings → Font: installed families are listed and searchable, one is applied to the
+    /// whole editor, and "Default" brings back the bundled font.
+    #[test]
+    fn a_system_font_is_picked_and_the_default_comes_back() {
+        let mut h = Harness::builder().with_size(vec2(1280.0, 800.0)).build_ui_state(|ui, e: &mut Editor| e.draw(ui), editor());
+        h.run();
+        // Searched down to one Latin name: the test harness has no fallback for other scripts.
+        let lib = style::SystemFonts::load();
+        let Some(first) = lib.names.iter().find(|n| n.is_ascii()).cloned() else {
+            return; // a machine without fonts has nothing to list
+        };
+        h.state_mut().fonts.system = Some(lib);
+        h.state_mut().fonts.search = first.clone();
+        h.get_by_label("⚙ Configuración").click();
+        h.run();
+        h.get_by_label("Del sistema…").click();
+        h.run_steps(2);
+        h.get_by_label(&first).click();
+        h.run_steps(2);
+        assert_eq!(h.state().prefs.font, style::Font::System(first.clone()));
+        assert_eq!(h.state().fonts.applied, Some(style::Font::System(first)));
+        h.get_all_by_label("Predeterminada").last().unwrap().click();
+        h.run_steps(2);
+        assert_eq!(h.state().fonts.applied, Some(style::Font::Bundled));
     }
 
     #[test]
@@ -2776,7 +2941,8 @@ mod tests {
         h.run_steps(2);
         h.get_by_label("Tipo").click();
         h.run_steps(2);
-        h.get_all_by_label("Tarea de servicio").last().unwrap().click();
+        // The option in the open list, on the right: the palette on the left has the same name.
+        h.get_all_by_label("Tarea de servicio").max_by_key(|n| n.rect().left() as i32).unwrap().click();
         h.run_steps(3);
         assert_eq!(h.state().doc.node(&new).unwrap().kind, Kind::ServiceTask);
         let end = h.state().doc.nodes.iter().find(|n| n.kind == Kind::EndEvent).unwrap().id.clone();
@@ -3027,7 +3193,8 @@ mod tests {
 
     #[test]
     fn prefs_survive_a_round_trip_and_bad_values_fall_back() {
-        let p = Prefs { theme: 2, grid: false, kind_colors: false, accent: 1, history: true };
+        let p =
+            Prefs { theme: 2, grid: false, kind_colors: false, accent: 1, history: true, font: style::Font::System("Avenir Next".into()) };
         assert_eq!(Prefs::decode(&p.encode()), p);
         assert_eq!(Prefs::decode("theme=9 accent=99 junk"), Prefs::default());
     }
@@ -3328,7 +3495,16 @@ mod demo {
             ("light", Prefs { theme: 1, ..Prefs::default() }, Sel::None),
             ("dark", Prefs { theme: 2, ..Prefs::default() }, Sel::Node("espera".into())),
             ("plain-orange", Prefs { theme: 1, kind_colors: false, accent: 1, ..Prefs::default() }, Sel::Nodes(picked.clone())),
-            ("plain-violet-dark", Prefs { theme: 2, kind_colors: false, accent: 3, grid: false, history: false }, Sel::Flow("f3".into())),
+            (
+                "font-avenir",
+                Prefs { theme: 1, font: style::Font::System("Avenir Next".into()), ..Prefs::default() },
+                Sel::Node("analizar".into()),
+            ),
+            (
+                "plain-violet-dark",
+                Prefs { theme: 2, kind_colors: false, accent: 3, grid: false, history: false, font: style::Font::Bundled },
+                Sel::Flow("f3".into()),
+            ),
         ];
         for (name, prefs, sel) in looks {
             let mut h = Harness::builder()

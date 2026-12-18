@@ -71,6 +71,15 @@ Base: la medición contra la suite del OMG en [docs/compatibilidad.md](docs/comp
 - [ ] La medición de la suite en la CI, con un piso que no puede bajar.
 - [ ] Skill de imagen a BPMN, **separado de la app**: guía al agente a leer una foto, captura o PDF de un diagrama, armarlo con las tools, renderizarlo y corregirlo hasta que coincida. El editor y la CLI no interpretan imágenes.
 
+### Propuesta: reglas de buenas prácticas como bpmnlint (ideas de awesome-bpm-tools)
+
+Lo más usado en el ecosistema es bpmn-js/Camunda Modeler con [bpmnlint](https://github.com/bpmn-io/bpmnlint) (MIT) para revisar modelos. Ideas para acercarnos sin depender de él:
+
+- [ ] Nombres de regla y severidades compatibles con bpmnlint (`label-required`, `start-event-required`, `end-event-required`, `conditional-flows`, `no-disconnected`, …), con presets `recommended` y `strict`.
+- [ ] Un archivo de configuración (`.bpmnlintrc` o propio) que lean igual el editor, la CLI y el MCP.
+- [ ] Reglas de ID (detectar IDs generados, convención de nombres) y de dibujo (cruces de flujos, flujos ortogonales, posición de etiquetas), como las de Miragon.
+- [ ] Diferencias semánticas y visuales entre dos versiones (para revisar cambios en un PR).
+
 ### Pendiente del estándar (más adelante o buscando ayuda)
 
 Elementos que todavía no se modelan. Un `.bpmn` que los trae se abre, pero no se sobrescribe para no perder datos. Si sabes cómo los usan Bizagi, Camunda o Signavio en la práctica, comenta en un issue.

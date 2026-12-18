@@ -23,6 +23,8 @@ egui = { version = "0.38", features = ["monochrome_emoji_fonts"] }
 rfd = "0.18"
 # Already in the tree through eframe; picks the interface language.
 sys-locale = "0.3"
+# Already in the tree through eframe (its system font fallback); lists and loads installed fonts.
+fontique = { version = "0.13", default-features = false, features = ["system", "fontconfig-dlopen"] }
 
 [dev-dependencies]
 # `wgpu` + `snapshot` let the ignored `demo_frames` test render the README demo images.

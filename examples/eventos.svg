@@ -1,54 +1,55 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1026" height="296" viewBox="0 0 1026 296" font-family="system-ui, sans-serif">
-<defs><marker id="arrow" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0L10,5L0,10z" fill="#0e7490"/></marker><marker id="open" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0L10,5L0,10" fill="none" stroke="#0e7490" stroke-width="1.5"/></marker></defs>
+<style>text{fill:#27272a}</style>
+<defs><filter id="lift" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#000" flood-opacity="0.1"/></filter><marker id="arrow" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0L10,5L0,10z" fill="#0e7490"/></marker><marker id="open" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0L10,5L0,10" fill="none" stroke="#0e7490" stroke-width="1.5"/></marker></defs>
 <rect width="100%" height="100%" fill="#fff"/>
-<polyline points="136,140 186,140" fill="none" stroke="#0e7490" stroke-width="1.5" marker-end="url(#arrow)"/>
-<polyline points="222,140 272,140" fill="none" stroke="#0e7490" stroke-width="1.5" marker-end="url(#arrow)"/>
-<polyline points="372,140 422,140" fill="none" stroke="#0e7490" stroke-width="1.5" marker-end="url(#arrow)"/>
-<polyline points="458,140 508,140" fill="none" stroke="#0e7490" stroke-width="1.5" marker-end="url(#arrow)"/>
-<polyline points="558,140 608,140" fill="none" stroke="#0e7490" stroke-width="1.5" marker-end="url(#arrow)"/>
-<polyline points="558,140 583,140 583,238 608,238" fill="none" stroke="#0e7490" stroke-width="1.5" marker-end="url(#arrow)"/>
-<polyline points="644,140 694,140" fill="none" stroke="#0e7490" stroke-width="1.5" marker-end="url(#arrow)"/>
-<polyline points="644,238 694,238" fill="none" stroke="#0e7490" stroke-width="1.5" marker-end="url(#arrow)"/>
-<polyline points="730,238 755,238 755,140 780,140" fill="none" stroke="#0e7490" stroke-width="1.5" marker-end="url(#arrow)"/>
-<polyline points="880,140 930,140" fill="none" stroke="#0e7490" stroke-width="1.5" marker-end="url(#arrow)"/>
-<circle cx="118" cy="140" r="18" fill="#fff" stroke="#222" stroke-width="2"/>
+<polyline points="136,140 186,140" fill="none" stroke="#0e7490" stroke-width="1.3" marker-end="url(#arrow)"/>
+<polyline points="222,140 272,140" fill="none" stroke="#0e7490" stroke-width="1.3" marker-end="url(#arrow)"/>
+<polyline points="372,140 422,140" fill="none" stroke="#0e7490" stroke-width="1.3" marker-end="url(#arrow)"/>
+<polyline points="458,140 508,140" fill="none" stroke="#0e7490" stroke-width="1.3" marker-end="url(#arrow)"/>
+<polyline points="558,140 608,140" fill="none" stroke="#0e7490" stroke-width="1.3" marker-end="url(#arrow)"/>
+<polyline points="558,140 583,140 583,238 608,238" fill="none" stroke="#0e7490" stroke-width="1.3" marker-end="url(#arrow)"/>
+<polyline points="644,140 694,140" fill="none" stroke="#0e7490" stroke-width="1.3" marker-end="url(#arrow)"/>
+<polyline points="644,238 694,238" fill="none" stroke="#0e7490" stroke-width="1.3" marker-end="url(#arrow)"/>
+<polyline points="730,238 755,238 755,140 780,140" fill="none" stroke="#0e7490" stroke-width="1.3" marker-end="url(#arrow)"/>
+<polyline points="880,140 930,140" fill="none" stroke="#0e7490" stroke-width="1.3" marker-end="url(#arrow)"/>
+<circle cx="118" cy="140" r="18" fill="#e8f6ed" stroke="#2b7148" stroke-width="1.5" filter="url(#lift)"/>
 <text x="118" y="140" font-size="15" text-anchor="middle" dominant-baseline="central">🕓</text>
 <text x="118" y="172" font-size="12" text-anchor="middle">Inicio de mes</text>
-<circle cx="204" cy="140" r="18" fill="#fff" stroke="#222" stroke-width="2"/>
-<circle cx="204" cy="140" r="15" fill="none" stroke="#222" stroke-width="1.5"/>
+<circle cx="204" cy="140" r="18" fill="#fbf1e6" stroke="#8c5b26" stroke-width="1.5" filter="url(#lift)"/>
+<circle cx="204" cy="140" r="15" fill="none" stroke="#8c5b26" stroke-width="1.5"/>
 <text x="204" y="140" font-size="15" text-anchor="middle" dominant-baseline="central">📄</text>
 <text x="204" y="172" font-size="12" text-anchor="middle">Hay saldo</text>
-<rect x="272" y="100" width="100" height="80" rx="10" fill="#fff" stroke="#222" stroke-width="2"/>
+<rect x="272" y="100" width="100" height="80" rx="10" fill="#e9effd" stroke="#325199" stroke-width="1.5" filter="url(#lift)"/>
 <text x="278" y="117" font-size="13">⚙</text>
 <text x="322" y="144" font-size="12" text-anchor="middle">Generar factura</text>
-<circle cx="440" cy="140" r="18" fill="#fff" stroke="#222" stroke-width="2"/>
-<circle cx="440" cy="140" r="15" fill="none" stroke="#222" stroke-width="1.5"/>
+<circle cx="440" cy="140" r="18" fill="#fbf1e6" stroke="#8c5b26" stroke-width="1.5" filter="url(#lift)"/>
+<circle cx="440" cy="140" r="15" fill="none" stroke="#8c5b26" stroke-width="1.5"/>
 <text x="440" y="140" font-size="15" text-anchor="middle" dominant-baseline="central">✉</text>
 <text x="440" y="172" font-size="12" text-anchor="middle">Factura enviada</text>
-<polygon points="533,115 558,140 533,165 508,140" fill="#fff" stroke="#222" stroke-width="2"/>
-<circle cx="533" cy="140" r="12" fill="none" stroke="#222" stroke-width="1.5"/>
-<circle cx="533" cy="140" r="9" fill="none" stroke="#222" stroke-width="1.5"/>
-<polygon points="533,133.5 539.1818673559185,137.99138953656285 536.8206041399011,145.25861046343715 529.1793958600989,145.25861046343715 526.8181326440815,137.99138953656285" fill="none" stroke="#222" stroke-width="1.5"/>
+<polygon points="533,115 558,140 533,165 508,140" fill="#faf3e6" stroke="#856525" stroke-width="1.5"/>
+<circle cx="533" cy="140" r="12" fill="none" stroke="#856525" stroke-width="1.5"/>
+<circle cx="533" cy="140" r="9" fill="none" stroke="#856525" stroke-width="1.5"/>
+<polygon points="533,133.5 539.1818673559185,137.99138953656285 536.8206041399011,145.25861046343715 529.1793958600989,145.25861046343715 526.8181326440815,137.99138953656285" fill="none" stroke="#856525" stroke-width="1.5"/>
 <text x="533" y="179" font-size="12" text-anchor="middle">¿Qué pasa?</text>
-<circle cx="626" cy="140" r="18" fill="#fff" stroke="#222" stroke-width="2"/>
-<circle cx="626" cy="140" r="15" fill="none" stroke="#222" stroke-width="1.5"/>
+<circle cx="626" cy="140" r="18" fill="#fbf1e6" stroke="#8c5b26" stroke-width="1.5" filter="url(#lift)"/>
+<circle cx="626" cy="140" r="15" fill="none" stroke="#8c5b26" stroke-width="1.5"/>
 <text x="626" y="140" font-size="15" text-anchor="middle" dominant-baseline="central">✉</text>
 <text x="626" y="172" font-size="12" text-anchor="middle">Pago recibido</text>
-<circle cx="712" cy="140" r="18" fill="#fff" stroke="#222" stroke-width="4"/>
+<circle cx="712" cy="140" r="18" fill="#fce9e9" stroke="#8e3336" stroke-width="3.5" filter="url(#lift)"/>
 <text x="712" y="140" font-size="15" text-anchor="middle" dominant-baseline="central">✉</text>
 <text x="712" y="172" font-size="12" text-anchor="middle">Recibo enviado</text>
-<circle cx="626" cy="238" r="18" fill="#fff" stroke="#222" stroke-width="2"/>
-<circle cx="626" cy="238" r="15" fill="none" stroke="#222" stroke-width="1.5"/>
+<circle cx="626" cy="238" r="18" fill="#fbf1e6" stroke="#8c5b26" stroke-width="1.5" filter="url(#lift)"/>
+<circle cx="626" cy="238" r="15" fill="none" stroke="#8c5b26" stroke-width="1.5"/>
 <text x="626" y="238" font-size="15" text-anchor="middle" dominant-baseline="central">🕓</text>
 <text x="626" y="270" font-size="12" text-anchor="middle">15 días</text>
-<circle cx="712" cy="238" r="18" fill="#fff" stroke="#222" stroke-width="2"/>
-<circle cx="712" cy="238" r="15" fill="none" stroke="#222" stroke-width="1.5"/>
+<circle cx="712" cy="238" r="18" fill="#fbf1e6" stroke="#8c5b26" stroke-width="1.5" filter="url(#lift)"/>
+<circle cx="712" cy="238" r="15" fill="none" stroke="#8c5b26" stroke-width="1.5"/>
 <text x="712" y="238" font-size="15" text-anchor="middle" dominant-baseline="central">🔺</text>
 <text x="712" y="270" font-size="12" text-anchor="middle">Aviso a cobranza</text>
-<rect x="780" y="100" width="100" height="80" rx="10" fill="#fff" stroke="#222" stroke-width="2"/>
+<rect x="780" y="100" width="100" height="80" rx="10" fill="#e9effd" stroke="#325199" stroke-width="1.5" filter="url(#lift)"/>
 <text x="786" y="117" font-size="13">⚙</text>
 <text x="830" y="144" font-size="12" text-anchor="middle">Suspender cuenta</text>
-<circle cx="948" cy="140" r="18" fill="#fff" stroke="#222" stroke-width="4"/>
-<circle cx="948" cy="140" r="11" fill="#222"/>
+<circle cx="948" cy="140" r="18" fill="#fce9e9" stroke="#8e3336" stroke-width="3.5" filter="url(#lift)"/>
+<circle cx="948" cy="140" r="11" fill="#8e3336"/>
 <text x="948" y="172" font-size="12" text-anchor="middle">Suspendida</text>
 </svg>
