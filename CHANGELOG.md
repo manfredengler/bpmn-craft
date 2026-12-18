@@ -4,6 +4,22 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.8.0] - 2026-12-18
+
+Un aspecto de hoy, sobrio: interfaz más limpia, diagramas más legibles y la tipografía a elección.
+
+### Agregado
+
+- **Tipografía elegible** en Configuración: la incluida (por defecto), cualquiera instalada en el sistema, con buscador, o un archivo `.ttf`/`.otf`/`.ttc`. Se recuerda entre sesiones, y el SVG guardado desde el editor la nombra primero.
+- Sombras suaves bajo tareas y eventos, y un halo del color principal alrededor de lo seleccionado.
+
+### Cambiado
+
+- Interfaz: controles planos con esquinas redondeadas, más aire en los paneles, títulos de sección discretos, «Guardar» como acción principal, la paleta en filas que se iluminan al pasar, y menús y ventanas con sombra.
+- Diagramas: contornos grafito (no negros) teñidos por tipo, trazos más finos, rellenos más claros, pools y carriles con bordes suaves y cabecera sombreada, etiquetas de los flujos sobre una placa del color del fondo para que la línea no las cruce, y cuadrícula más tenue.
+- El SVG exportado usa los mismos colores, sombras y bordes que el editor.
+- El video de la demo en mejor calidad: la animación del README a 1280 px y 15 cuadros por segundo, y el MP4 con menos compresión.
+
 ## [0.7.0] - 2026-12-18
 
 n8n de ida y vuelta, probado contra n8n real en Docker y 148 plantillas públicas, y una validación que separa errores de advertencias sin dejar de mostrar el diagrama.
@@ -193,6 +209,7 @@ Primera versión pública.
 - n8n pierde los message flows y los nombres de los pools; las uniones paralelas pasan como `No Op`, no como `Merge`.
 - Los emoji de los marcadores de tarea están probados en macOS; en Windows y Linux falta verificarlos.
 
+[0.8.0]: https://github.com/manfredengler/bpmn-craft/releases/tag/v0.8.0
 [0.7.0]: https://github.com/manfredengler/bpmn-craft/releases/tag/v0.7.0
 [0.6.0]: https://github.com/manfredengler/bpmn-craft/releases/tag/v0.6.0
 [0.5.0]: https://github.com/manfredengler/bpmn-craft/releases/tag/v0.5.0

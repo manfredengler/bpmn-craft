@@ -2,14 +2,47 @@
 
 use crate::{Diagram, Kind};
 
-/// Flows in their own colour, apart from the black of boxes, pools and lanes.
+/// Flows in their own colour, apart from the outlines of boxes, pools and lanes.
 const FLOW: &str = "#0e7490";
+/// Outlines: soft graphite, never pure black. Pools and lanes lighter still, with a tinted header.
+const LINE: [u8; 3] = [63, 63, 70];
+const RULE: &str = "#cfcfcb";
+const HEADER: &str = "#f1f1ef";
+
+/// The colour family of each kind, as many modelers use them (and the desktop editor too): start
+/// green, end red, intermediate amber, tasks blue, subprocesses violet, gateways yellow, data teal.
+pub fn kind_color(k: Kind) -> [u8; 3] {
+    match k {
+        Kind::StartEvent => [22, 163, 74],
+        Kind::EndEvent => [220, 38, 38],
+        Kind::IntermediateThrowEvent | Kind::IntermediateCatchEvent | Kind::BoundaryEvent => [217, 119, 6],
+        k if k.is_subprocess() || k == Kind::CallActivity => [124, 58, 237],
+        Kind::DataObject | Kind::DataStore => [13, 148, 136],
+        Kind::TextAnnotation | Kind::Group => [120, 113, 108],
+        k if k.is_gateway() => [202, 138, 4],
+        _ => [37, 99, 235],
+    }
+}
+
+fn mix(a: [u8; 3], b: [u8; 3], t: f64) -> String {
+    let c = |i: usize| (f64::from(a[i]) + (f64::from(b[i]) - f64::from(a[i])) * t).round() as u8;
+    format!("#{:02x}{:02x}{:02x}", c(0), c(1), c(2))
+}
 
 fn esc(s: &str) -> String {
     quick_xml::escape::escape(s).into_owned()
 }
 
 pub fn write(d: &Diagram) -> String {
+    write_with(d, None)
+}
+
+/// With `font` first in the `font-family` list (the editor's chosen font), else the system's.
+pub fn write_with(d: &Diagram, font: Option<&str>) -> String {
+    let family = match font {
+        Some(f) => format!("'{}', system-ui, sans-serif", esc(&f.replace('\'', ""))),
+        None => "system-ui, sans-serif".into(),
+    };
     let (mut maxx, mut maxy) = (0.0f64, 0.0f64);
     let mut body = String::new();
     let boxes = d.containers();
@@ -18,11 +51,16 @@ pub fn write(d: &Diagram) -> String {
         maxy = maxy.max(r.bottom() + 40.0);
         let name = d.lane(id).map(|l| l.name.as_str()).or_else(|| d.pool(id).map(|p| p.name.as_str())).unwrap_or_default();
         body += &format!(
-            "<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" fill=\"none\" stroke=\"#222\" stroke-width=\"1.5\"/>\n",
-            r.x, r.y, r.w, r.h
+            "<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" fill=\"none\" stroke=\"{RULE}\"/>\n<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" fill=\"{HEADER}\" stroke=\"{RULE}\"/>\n",
+            r.x,
+            r.y,
+            r.w,
+            r.h,
+            r.x,
+            r.y,
+            crate::geom::HEADER,
+            r.h
         );
-        let hx = r.x + crate::geom::HEADER;
-        body += &format!("<path d=\"M{hx} {}V{}\" stroke=\"#222\" stroke-width=\"1.5\"/>\n", r.y, r.bottom());
         let (cx, cy) = (r.x + crate::geom::HEADER / 2.0 + 4.0, r.y + r.h / 2.0);
         body += &format!(
             "<text x=\"{cx}\" y=\"{cy}\" font-size=\"12\" text-anchor=\"middle\" transform=\"rotate(-90 {cx} {cy})\">{}</text>\n",
@@ -44,7 +82,7 @@ pub fn write(d: &Diagram) -> String {
         } else {
             " marker-end=\"url(#arrow)\""
         };
-        body += &format!("<polyline points=\"{}\" fill=\"none\" stroke=\"{FLOW}\" stroke-width=\"1.5\"{style}/>\n", p.join(" "));
+        body += &format!("<polyline points=\"{}\" fill=\"none\" stroke=\"{FLOW}\" stroke-width=\"1.3\"{style}/>\n", p.join(" "));
         if f.default && pts.len() > 1 {
             // A short slash across the start of the flow.
             let ((ax, ay), (bx, by)) = (pts[0], pts[1]);
@@ -62,8 +100,9 @@ pub fn write(d: &Diagram) -> String {
         if !f.name.is_empty() {
             let m = pts.len() / 2;
             let ((ax, ay), (bx, by)) = (pts[m - 1], pts[m]);
+            // On a plate of the background, so the line never runs through the words.
             body += &format!(
-                "<text x=\"{}\" y=\"{}\" font-size=\"11\" text-anchor=\"middle\">{}</text>\n",
+                "<text x=\"{}\" y=\"{}\" font-size=\"11\" text-anchor=\"middle\" stroke=\"#fff\" stroke-width=\"4\" paint-order=\"stroke\">{}</text>\n",
                 (ax + bx) / 2.0 + 4.0,
                 (ay + by) / 2.0 - 6.0,
                 esc(&f.name)
@@ -99,15 +138,26 @@ pub fn write(d: &Diagram) -> String {
         }
     }
     format!(
-        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{maxx}\" height=\"{maxy}\" viewBox=\"0 0 {maxx} {maxy}\" font-family=\"system-ui, sans-serif\">\n\
-<defs><marker id=\"arrow\" viewBox=\"0 0 10 10\" refX=\"10\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto\"><path d=\"M0,0L10,5L0,10z\" fill=\"#0e7490\"/></marker>\
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{maxx}\" height=\"{maxy}\" viewBox=\"0 0 {maxx} {maxy}\" font-family=\"{family}\">\n\
+<style>text{{fill:#27272a}}</style>\n\
+<defs><filter id=\"lift\" x=\"-20%\" y=\"-20%\" width=\"140%\" height=\"150%\"><feDropShadow dx=\"0\" dy=\"2\" stdDeviation=\"3\" flood-color=\"#000\" flood-opacity=\"0.1\"/></filter><marker id=\"arrow\" viewBox=\"0 0 10 10\" refX=\"10\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto\"><path d=\"M0,0L10,5L0,10z\" fill=\"#0e7490\"/></marker>\
 <marker id=\"open\" viewBox=\"0 0 10 10\" refX=\"10\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M0,0L10,5L0,10\" fill=\"none\" stroke=\"#0e7490\" stroke-width=\"1.5\"/></marker></defs>\n\
 <rect width=\"100%\" height=\"100%\" fill=\"#fff\"/>\n{body}</svg>\n"
     )
 }
 
-/// The outline and marker of one node, without its label.
+/// The outline and marker of one node, without its label, in its kind's colours.
 fn shape(n: &crate::Node, r: crate::Rect, expanded: bool) -> String {
+    let k = n.kind;
+    let plain = matches!(k, Kind::TextAnnotation | Kind::Group);
+    let (line, fill) =
+        if plain { (mix(LINE, LINE, 0.0), "#fff".into()) } else { (mix(LINE, kind_color(k), 0.5), mix([255; 3], kind_color(k), 0.1)) };
+    // Drawn with placeholder colours (#222 outline, #fff fill), coloured here in one place.
+    let lift = if !expanded && (k.is_event() || k.is_activity()) { " filter=\"url(#lift)\"" } else { "" };
+    outline(n, r, expanded).replacen("/>", &format!("{lift}/>"), 1).replace("#222", &line).replace("#fff", &fill)
+}
+
+fn outline(n: &crate::Node, r: crate::Rect, expanded: bool) -> String {
     let mut body = String::new();
     let (x, y, w, h) = (r.x, r.y, r.w, r.h);
     let (cx, cy) = r.center();
@@ -151,7 +201,7 @@ fn shape(n: &crate::Node, r: crate::Rect, expanded: bool) -> String {
             "<rect x=\"{x}\" y=\"{y}\" width=\"{w}\" height=\"{h}\" rx=\"10\" fill=\"none\" stroke=\"#222\" stroke-width=\"1.5\" stroke-dasharray=\"8 4 2 4\"/>\n"
         );
     } else if k.is_event() {
-        let sw = if k == Kind::EndEvent { 4 } else { 2 };
+        let sw = if k == Kind::EndEvent { 3.5 } else { 1.5 };
         let dash = if n.interrupting { "" } else { " stroke-dasharray=\"5 3\"" };
         body += &format!("<circle cx=\"{cx}\" cy=\"{cy}\" r=\"18\" fill=\"#fff\" stroke=\"#222\" stroke-width=\"{sw}\"{dash}/>\n");
         if matches!(k, Kind::IntermediateThrowEvent | Kind::IntermediateCatchEvent | Kind::BoundaryEvent) {
@@ -167,7 +217,7 @@ fn shape(n: &crate::Node, r: crate::Rect, expanded: bool) -> String {
         }
     } else if k.is_gateway() {
         body += &format!(
-            "<polygon points=\"{cx},{y} {},{cy} {cx},{} {x},{cy}\" fill=\"#fff\" stroke=\"#222\" stroke-width=\"2\"/>\n",
+            "<polygon points=\"{cx},{y} {},{cy} {cx},{} {x},{cy}\" fill=\"#fff\" stroke=\"#222\" stroke-width=\"1.5\"/>\n",
             x + w,
             y + h
         );
@@ -219,7 +269,7 @@ fn activity(n: &crate::Node, r: crate::Rect, expanded: bool) -> String {
     let (x, y, w, h) = (r.x, r.y, r.w, r.h);
     let cx = x + w / 2.0;
     let k = n.kind;
-    let sw = if k == Kind::CallActivity { 4 } else { 2 };
+    let sw = if k == Kind::CallActivity { 3.0 } else { 1.5 };
     let dash = if k == Kind::EventSubProcess { " stroke-dasharray=\"2 3\"" } else { "" };
     let fill = if expanded { "none" } else { "#fff" };
     let mut body = format!(
