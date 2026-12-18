@@ -114,11 +114,18 @@ fn local(name: quick_xml::name::LocalName) -> String {
 }
 
 /// The attributes of `e` other than `known`, as written back (` key="value"`).
+/// Whether `s` is a plain XML name: a letter or `_` first, then letters, digits, `_ - . :`.
+fn xml_name(s: &str) -> bool {
+    let mut c = s.chars();
+    c.next().is_some_and(|f| f.is_alphabetic() || f == '_') && c.all(|ch| ch.is_alphanumeric() || "_-.:".contains(ch))
+}
+
 fn other_attrs(e: &BytesStart, known: &[&str]) -> String {
     let mut out = String::new();
     for a in e.attributes().flatten() {
         let key = String::from_utf8_lossy(a.key.as_ref()).into_owned();
-        if known.contains(&key.as_str()) {
+        // A broken name (`a"b`), read leniently, would make the saved file unreadable.
+        if known.contains(&key.as_str()) || !xml_name(&key) {
             continue;
         }
         let v = a.normalized_value(quick_xml::XmlVersion::Implicit1_0).map(|v| v.into_owned()).unwrap_or_default();
@@ -192,8 +199,10 @@ struct Reading {
     first_process_name: Option<String>,
     stack: Vec<Owner>,               // every open element
     process_raw: Vec<(String, Raw)>, // what each process keeps, by process id
-    placeholders: BTreeSet<String>,  // bpmn.io's stand-in data inputs, written anew
-    objects: Vec<DataObject>,        // every `dataObject` read
+    placeholders: BTreeSet<String>,
+    /// Ids of the nodes, pools and lanes read so far.
+    ids: BTreeSet<String>, // bpmn.io's stand-in data inputs, written anew
+    objects: Vec<DataObject>, // every `dataObject` read
 }
 
 /// A `dataObject`: the variable a drawn data object reference shows.
@@ -467,6 +476,17 @@ impl Reading {
         });
     }
 
+    /// A repeated id (a broken file) gets a suffix: everything else takes ids as unique, and
+    /// subprocesses or lanes with the same id would hold each other.
+    fn unique(&mut self, id: String) -> String {
+        let (mut out, mut k) = (id.clone(), 1);
+        while !self.ids.insert(out.clone()) {
+            k += 1;
+            out = format!("{id}_{k}");
+        }
+        out
+    }
+
     /// Reads an element that opens. Returns where to keep it whole when this model does not
     /// read it; the caller then skips to its end.
     fn open(&mut self, e: &BytesStart, empty: bool) -> Option<(Owner, Keep)> {
@@ -571,7 +591,8 @@ impl Reading {
                 Owner::Process(id.into())
             }
             "participant" => {
-                let mut pool = Pool { id: id.into(), name: attr(e, "name").unwrap_or_default(), ..Default::default() };
+                let id = self.unique(id.into());
+                let mut pool = Pool { id, name: attr(e, "name").unwrap_or_default(), ..Default::default() };
                 let a = other_attrs(e, &["id", "name", "processRef"]);
                 if !a.is_empty() {
                     pool.raw.defs.insert("participant".into(), a);
@@ -587,6 +608,7 @@ impl Reading {
                 Owner::Collaboration
             }
             "lane" => {
+                let id = &self.unique(id.into());
                 if let Some(p) = &self.process {
                     self.process_of.insert(id.into(), p.clone());
                 }
@@ -712,6 +734,7 @@ impl Reading {
             t if t.ends_with("EventDefinition") => return self.event_definition(e, t, owner),
             t => match Kind::from_tag(t).or((t == "subProcess").then_some(Kind::SubProcess)) {
                 Some(kind) => {
+                    let id = self.unique(id);
                     let n = self.node(e, &id, kind);
                     if let Some(p) = &self.process {
                         self.process_of.insert(id.clone(), p.clone());
@@ -1694,5 +1717,43 @@ pub(crate) mod tests {
         let again = parse(&write(&edited)).unwrap();
         assert_eq!(again.node("t").unwrap().raw, back.node("t").unwrap().raw);
         assert_eq!(again.node("t").unwrap().name, "Aprobar");
+    }
+
+    /// Found by fuzzing: a broken attribute name used to be kept, and the saved file did not open.
+    #[test]
+    fn broken_attribute_names_are_not_kept() {
+        let (d, _) = parse_partial(
+            r#"<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns,:di="x"><bpmn:process id="p"><bpmn:userTask iaa"=n "dme="A" id="a" ok="1"/></bpmn:process></bpmn:definitions>"#,
+        );
+        assert_eq!(d.node("a").unwrap().raw.attrs, r#" ok="1""#);
+        parse(&write(&d)).unwrap();
+    }
+
+    /// Found by fuzzing: subprocesses with repeated ids, nested in each other, held each other
+    /// as parent; a 30 kB file was written as 3 GB, or the layout never ended.
+    #[test]
+    fn repeated_ids_get_a_suffix() {
+        let inner = r#"<bpmn:subProcess id="a"><bpmn:subProcess id="b"><bpmn:task id="t"/></bpmn:subProcess></bpmn:subProcess>"#;
+        let xml = format!(
+            r#"<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"><bpmn:process id="p"><bpmn:subProcess id="b">{}</bpmn:subProcess>{inner}</bpmn:process></bpmn:definitions>"#,
+            inner.repeat(3)
+        );
+        let (d, _) = parse_partial(&xml);
+        assert_eq!(
+            d.nodes.iter().filter(|n| n.id.starts_with("b")).map(|n| n.id.as_str()).collect::<Vec<_>>(),
+            ["b", "b_2", "b_3", "b_4", "b_5"]
+        );
+        let written = write(&d);
+        assert!(written.len() < 10 * xml.len(), "{} bytes", written.len());
+        parse(&written).unwrap();
+    }
+
+    /// Found by fuzzing: a lane with the id of the lane it is in was its own parent.
+    #[test]
+    fn a_lane_with_a_repeated_id_is_not_its_own_parent() {
+        let xml = r#"<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"><bpmn:process id="p"><bpmn:laneSet><bpmn:lane id="l"><bpmn:childLaneSet><bpmn:lane id="l"><bpmn:flowNodeRef>t</bpmn:flowNodeRef></bpmn:lane></bpmn:childLaneSet></bpmn:lane></bpmn:laneSet><bpmn:task id="t"/></bpmn:process></bpmn:definitions>"#;
+        let d = parse(xml).unwrap();
+        assert_eq!(d.lanes.iter().map(|l| (l.id.as_str(), l.parent.as_deref())).collect::<Vec<_>>(), [("l", None), ("l_2", Some("l"))]);
+        parse(&write(&d)).unwrap();
     }
 }

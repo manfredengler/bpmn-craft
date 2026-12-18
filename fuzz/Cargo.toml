@@ -1,0 +1,49 @@
+# Fuzzing of the readers, optional and outside CI and the workspace (needs nightly):
+#   cargo install cargo-fuzz
+#   cargo +nightly fuzz run bpmn -- -max_total_time=300
+# See docs/pruebas.md.
+[package]
+name = "bpmn-craft-fuzz"
+version = "0.0.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+bpmn-craft-core = { path = "../crates/core" }
+
+# Its own workspace: not built, tested or checked with the rest.
+[workspace]
+members = ["."]
+
+[[bin]]
+name = "bpmn"
+path = "fuzz_targets/bpmn.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "mermaid"
+path = "fuzz_targets/mermaid.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "excalidraw"
+path = "fuzz_targets/excalidraw.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "n8n"
+path = "fuzz_targets/n8n.rs"
+test = false
+doc = false
+bench = false
