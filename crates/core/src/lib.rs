@@ -6,6 +6,7 @@ pub mod excalidraw;
 pub mod geom;
 pub mod history;
 pub use geom::Rect;
+pub mod icons;
 pub mod mermaid;
 pub mod n8n;
 pub mod svg;
@@ -161,16 +162,15 @@ impl Kind {
         !self.is_event() && !self.is_gateway() && !self.is_artifact()
     }
 
-    /// The small symbol drawn in a task's corner, as BPMN modelers do.
+    /// The icon (from [`icons`]) drawn in a task's corner, as BPMN modelers do; empty for none.
     pub fn marker(self) -> &'static str {
         match self {
-            Kind::UserTask => "👤",
-            Kind::ServiceTask => "⚙",
-            Kind::ScriptTask => "📜",
-            Kind::ManualTask => "✋",
-            Kind::SendTask => "✉",
-            Kind::ReceiveTask => "📨",
-            Kind::BusinessRuleTask => "📋",
+            Kind::UserTask => "user",
+            Kind::ServiceTask => "gear-six",
+            Kind::ScriptTask => "scroll",
+            Kind::ManualTask => "hand",
+            Kind::SendTask | Kind::ReceiveTask => "envelope-simple",
+            Kind::BusinessRuleTask => "table",
             _ => "",
         }
     }
@@ -266,21 +266,17 @@ impl Trigger {
         format!("{}EventDefinition", self.tag())
     }
 
-    /// The symbol drawn inside the event circle.
+    /// The icon (from [`icons`]) inside the event circle; empty for the triggers drawn as
+    /// plain geometry (terminate, escalation, link, cancel, multiple, parallel multiple).
     pub fn marker(self) -> &'static str {
         match self {
-            Trigger::Message => "✉",
-            Trigger::Timer => "🕓",
-            Trigger::Signal => "🔺",
-            Trigger::Error => "⚡",
-            Trigger::Conditional => "📄",
-            Trigger::Terminate => "⚫",
-            Trigger::Escalation => "⇧",
-            Trigger::Compensation => "⏪",
-            Trigger::Link => "➜",
-            Trigger::Cancel => "✕",
-            Trigger::Multiple => "⬠",
-            Trigger::ParallelMultiple => "✚",
+            Trigger::Message => "envelope-simple",
+            Trigger::Timer => "clock",
+            Trigger::Signal => "triangle",
+            Trigger::Error => "lightning",
+            Trigger::Conditional => "file-text",
+            Trigger::Compensation => "rewind",
+            _ => "",
         }
     }
 
